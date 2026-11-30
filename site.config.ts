@@ -1,0 +1,22 @@
+/**
+ * Single place for the site's identity. Change the name here and it changes everywhere
+ * (page titles, header, manifest, structured data).
+ */
+export const siteConfig = {
+  name: "Football Bible",
+  shortName: "Football Bible",
+  tagline: {
+    en: "Football reference and ratings",
+    es: "Referencia y valoraciones de fútbol",
+  },
+  description: {
+    en: "A searchable football database of clubs, national teams, players, managers and competitions, each graded from 0 to 10.",
+    es: "Una base de datos de fútbol con clubes, selecciones, jugadores, entrenadores y competiciones, cada uno valorado de 0 a 10.",
+  },
+  /** Public URL of the site, without a trailing slash. Set NEXT_PUBLIC_SITE_URL in production. */
+  url: (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, ""),
+  locales: ["en", "es"] as const,
+  defaultLocale: "en" as const,
+} as const;
+
+export type Locale = (typeof siteConfig.locales)[number];

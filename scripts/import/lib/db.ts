@@ -1,0 +1,67 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { env } from "./env";
+
+let client: SupabaseClient | null = null;
+
+/** Admin client using the secret key. It bypasses row level security, so it must only run in scripts. */
+export function db(): SupabaseClient {
+  if (!env.supabaseUrl || !env.supabaseSecretKey) {
+    throw new Error("Set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY in .env.local, or pass --dry-run.");
+  }
+  client ??= createClient(env.supabaseUrl, env.supabaseSecretKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  return client;
+}
+
+/**
+ * Inserts or updates rows in batches. With --dry-run nothing is written to the database;
+ * the rows go to data/out/<table>.json so they can be inspected.
+ */
+export async function upsert(
+  table: string,
+  rows: Record<string, unknown>[],
+  onConflict: string,
+  batchSize = 500,
+): Promise<number> {
+  if (rows.length === 0) return 0;
+  if (env.dryRun) {
+    const dir = join(process.cwd(), "data", "out");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, `${table}.json`), JSON.stringify(rows, null, 2));
+    console.log(`[dry-run] ${rows.length} rows for ${table} -> data/out/${table}.json`);
+    return rows.length;
+  }
+  for (let i = 0; i < rows.length; i += batchSize) {
+    const { error } = await db().from(table).upsert(rows.slice(i, i + batchSize), { onConflict });
+    if (error) throw new Error(`upsert ${table}: ${error.message}`);
+  }
+  return rows.length;
+}
+
+/** Wraps a job so every run is recorded in import_runs with its row counts or its error. */
+export async function runJob(job: string, source: string, fn: () => Promise<Record<string, number>>): Promise<void> {
+  const started = Date.now();
+  let runId: number | null = null;
+  if (!env.dryRun) {
+    const { data, error } = await db().from("import_runs").insert({ job, source }).select("id").single();
+    if (error) throw new Error(`import_runs: ${error.message}`);
+    runId = data.id;
+  }
+  try {
+    const stats = await fn();
+    if (runId !== null) {
+      await db().from("import_runs").update({ status: "ok", stats, finished_at: new Date().toISOString() }).eq("id", runId);
+    }
+    console.log(`${job}: done in ${((Date.now() - started) / 1000).toFixed(1)}s`, stats);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (runId !== null) {
+      await db().from("import_runs").update({ status: "failed", error: message, finished_at: new Date().toISOString() }).eq("id", runId);
+    }
+    console.error(`${job}: failed - ${message}`);
+    process.exitCode = 1;
+  }
+}
