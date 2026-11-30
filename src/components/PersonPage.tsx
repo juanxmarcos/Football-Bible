@@ -2,6 +2,8 @@ import Link from "next/link";
 import { siteConfig } from "../../site.config";
 import { AdSlot } from "@/components/AdSlot";
 import { Breadcrumbs, JsonLd } from "@/components/Breadcrumbs";
+import { GradePanel } from "@/components/Grades";
+import type { EntityGrades } from "@/lib/data/grades";
 import { Initials, TeamLink } from "@/components/TeamLink";
 import { getDictionary, type Locale } from "@/lib/i18n";
 import type { CareerRow, PersonDetail } from "@/lib/data/people";
@@ -62,7 +64,7 @@ function CareerTable({ rows, locale, appsLabel }: { rows: CareerRow[]; locale: L
 }
 
 /** Shared layout for player and manager pages; `role` decides which sections lead. */
-export function PersonPage({ person, role, locale }: { person: PersonDetail; role: "player" | "manager"; locale: Locale }) {
+export function PersonPage({ person, role, locale, grades }: { person: PersonDetail; role: "player" | "manager"; locale: Locale; grades: EntityGrades | null }) {
   const t = getDictionary(locale);
   const self = role === "player" ? urls.player(locale, person.slug) : urls.manager(locale, person.slug);
   const currentTeam = role === "player" ? person.currentTeam : person.currentManagedTeam;
@@ -174,6 +176,7 @@ export function PersonPage({ person, role, locale }: { person: PersonDetail; rol
         </div>
 
         <aside className="space-y-6">
+          <GradePanel grades={grades} locale={locale} />
           <section aria-labelledby="facts" className="card overflow-hidden">
             <h2 id="facts" className="border-b border-border px-3 py-2 text-sm font-semibold">{t.club.facts}</h2>
             <dl className="divide-y divide-border text-sm">

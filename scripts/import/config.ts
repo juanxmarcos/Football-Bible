@@ -29,3 +29,8 @@ export const CURRENT_SEASON_START = 2026;
 export function seasonSlug(startYear: number): string {
   return `${startYear}-${String((startYear + 1) % 100).padStart(2, "0")}`;
 }
+
+/** Former top divisions, imported for their champions only. `untilYear` is the last season start year that counts. */
+export const HISTORIC_LEAGUES = [
+  { slug: "english-first-division", wikidata: "Q754839", untilYear: 1991 },
+];

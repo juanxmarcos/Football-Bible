@@ -16,6 +16,11 @@
   --on-ink: #fafafa;
   --on-ink-muted: #a3a3a3;
   --card-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 16px rgb(0 0 0 / 0.04);
+  /* Grade colours, picked to read on both the dark badge and the light page. */
+  --grade-elite: #10b981;
+  --grade-strong: #65a30d;
+  --grade-average: #d97706;
+  --grade-weak: #dc2626;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -32,6 +37,10 @@
     --ink-surface: #141414;
     --ink-border: #262626;
     --card-shadow: none;
+    --grade-elite: #34d399;
+    --grade-strong: #a3e635;
+    --grade-average: #fbbf24;
+    --grade-weak: #f87171;
   }
 }
 

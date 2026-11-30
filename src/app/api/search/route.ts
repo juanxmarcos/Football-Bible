@@ -3,7 +3,7 @@ import { isLocale } from "@/lib/i18n";
 import { supabasePublic } from "@/lib/supabase/public";
 import { urls } from "@/lib/urls";
 
-export type SearchHit = { type: "club" | "national_team" | "player" | "manager" | "competition"; name: string; subtitle: string | null; href: string | null };
+export type SearchHit = { type: "club" | "national_team" | "player" | "manager" | "competition"; name: string; subtitle: string | null; href: string };
 
 /** Typeahead search: GET /api/search?q=ars&lang=en -> up to five results per type. */
 export async function GET(request: NextRequest) {
@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
     : type === "player" ? urls.player(lang, slug)
     : type === "manager" ? urls.manager(lang, slug)
     : type === "competition" ? urls.competition(lang, slug)
-    : null; // National team pages arrive in a later stage.
+    : urls.nationalTeam(lang, slug);
 
   const results: SearchHit[] = (data as { entity_type: SearchHit["type"]; name: string; slug: string; subtitle: string | null }[])
     .map((row) => ({ type: row.entity_type, name: row.name, subtitle: row.subtitle, href: href(row.entity_type, row.slug) }));

@@ -19,6 +19,7 @@ insert into public.competitions
 select v.slug, v.name, v.short_name, v.kind, v.team_kind, c.id, v.confederation, v.tier, v.founded_year, v.format_summary, v.sort_order, v.wikidata_id
 from (values
   ('premier-league','Premier League','PL','league','club','england','UEFA',1,1992,'20 clubs play each other home and away (38 matches). Bottom three are relegated.',10,'Q9448'),
+  ('english-first-division','First Division (England, 1888–1992)','FD','league','club','england','UEFA',1,1888,'England''s top division until the Premier League replaced it in 1992. Listed for its champions only.',15,'Q754839'),
   ('la-liga','La Liga','LL','league','club','spain','UEFA',1,1929,'20 clubs play each other home and away (38 matches). Bottom three are relegated.',20,'Q324867'),
   ('serie-a','Serie A','SA','league','club','italy','UEFA',1,1898,'20 clubs play each other home and away (38 matches). Bottom three are relegated.',30,'Q15804'),
   ('bundesliga','Bundesliga','BL','league','club','germany','UEFA',1,1963,'18 clubs play each other home and away (34 matches). Bottom two are relegated, 16th enters a play-off.',40,'Q82595'),
@@ -27,7 +28,7 @@ from (values
   ('europa-league','UEFA Europa League','UEL','cup','club',null,'UEFA',2,1971,'36 clubs play eight matches in a single league phase, followed by two-legged knockout rounds and a one-match final.',70,'Q18760'),
   ('world-cup','FIFA World Cup','WC','international','national',null,null,1,1930,'48 national teams in twelve groups of four, followed by a 32-team knockout bracket. Held every four years.',80,'Q19317'),
   ('european-championship','UEFA European Championship','EURO','international','national',null,'UEFA',1,1960,'24 national teams in six groups of four, followed by a 16-team knockout bracket. Held every four years.',90,'Q260858'),
-  ('copa-america','Copa América','CA','international','national',null,'CONMEBOL',1,1916,'CONMEBOL nations plus invited teams play a group stage followed by a knockout bracket.',100,'Q79784')
+  ('copa-america','Copa América','CA','international','national',null,'CONMEBOL',1,1916,'CONMEBOL nations plus invited teams play a group stage followed by a knockout bracket.',100,'Q178750')
 ) as v(slug, name, short_name, kind, team_kind, country_slug, confederation, tier, founded_year, format_summary, sort_order, wikidata_id)
 left join public.countries c on c.slug = v.country_slug
 on conflict (slug) do nothing;
@@ -36,6 +37,7 @@ insert into public.translations (entity_type, entity_id, locale, name, slug, des
 select 'competition', c.id, 'es', v.name, v.slug, v.description
 from (values
   ('premier-league','Premier League','premier-league','20 clubes se enfrentan a ida y vuelta (38 partidos). Descienden los tres últimos.'),
+  ('english-first-division','First Division (Inglaterra, 1888–1992)','first-division-inglaterra','Máxima categoría inglesa hasta que la Premier League la sustituyó en 1992. Solo se listan sus campeones.'),
   ('la-liga','LaLiga','la-liga','20 clubes se enfrentan a ida y vuelta (38 partidos). Descienden los tres últimos.'),
   ('serie-a','Serie A','serie-a','20 clubes se enfrentan a ida y vuelta (38 partidos). Descienden los tres últimos.'),
   ('bundesliga','Bundesliga','bundesliga','18 clubes se enfrentan a ida y vuelta (34 partidos). Descienden los dos últimos y el 16.º juega una promoción.'),

@@ -1,0 +1,155 @@
+import { cacheLife, cacheTag } from "next/cache";
+import { supabasePublic } from "@/lib/supabase/public";
+import type { Locale } from "@/lib/i18n";
+import { getTranslations, unwrap } from "./shared";
+
+export type EntityType = "club" | "national_team" | "player" | "manager";
+export type GradeLabel = { minScore: number; label: string; tone: string };
+export type GradeCategory = { id: number; entityType: EntityType; key: string; name: string; description: string | null; weight: number; formulaKey: string; params: Record<string, number>; isOverall: boolean };
+
+/** Categories, weights and labels as configured in the database, with names in the requested locale. */
+export async function getGradeConfig(locale: Locale): Promise<{ categories: GradeCategory[]; labels: GradeLabel[] }> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("grades");
+
+  const [catRes, labelRes] = await Promise.all([
+    supabasePublic.from("grade_categories").select("id, entity_type, key, name, description, weight, formula_key, params, is_overall").eq("is_active", true).order("sort_order"),
+    supabasePublic.from("grade_labels").select("id, min_score, label, tone").order("min_score", { ascending: false }),
+  ]);
+  const cats = unwrap(catRes, "grade categories");
+  const labels = unwrap(labelRes, "grade labels");
+  const [catTr, labelTr] = await Promise.all([getTranslations("grade_category", cats.map((c) => c.id), locale), getTranslations("grade_label", labels.map((l) => l.id), locale)]);
+  return {
+    categories: cats.map((c) => ({
+      id: c.id, entityType: c.entity_type, key: c.key, name: catTr.get(c.id)?.name ?? c.name, description: catTr.get(c.id)?.description ?? c.description,
+      weight: Number(c.weight), formulaKey: c.formula_key, params: c.params ?? {}, isOverall: c.is_overall,
+    })),
+    labels: labels.map((l) => ({ minScore: Number(l.min_score), label: labelTr.get(l.id)?.name ?? l.label, tone: l.tone })),
+  };
+}
+
+export function labelFor(value: number | null, labels: GradeLabel[]): GradeLabel | null {
+  if (value === null) return null;
+  return labels.find((l) => value >= l.minScore) ?? null;
+}
+
+export type EntityGrade = { key: string; name: string; weight: number; isOverall: boolean; value: number | null; isOverride: boolean; rationale: string | null; date: string | null };
+export type EntityGrades = { overall: EntityGrade | null; categories: EntityGrade[]; labels: GradeLabel[]; history: { date: string; value: number }[] };
+
+/** All grades of one entity, with the overall grade's history for the chart. */
+export async function getEntityGrades(locale: Locale, type: EntityType, id: number): Promise<EntityGrades | null> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("grades");
+
+  const { categories, labels } = await getGradeConfig(locale);
+  const mine = categories.filter((c) => c.entityType === type);
+  const rows = unwrap(
+    await supabasePublic.from("grades").select("category_id, value, is_override, computed_rationale, override_rationale, computed_at, overridden_at").eq("entity_type", type).eq("entity_id", id),
+    "entity grades",
+  );
+  if (rows.length === 0) return null;
+  const grades: EntityGrade[] = mine.map((c) => {
+    const g = rows.find((r) => r.category_id === c.id);
+    const rationale = (g?.is_override ? g.override_rationale : g?.computed_rationale) as Record<string, string> | null | undefined;
+    return {
+      key: c.key, name: c.name, weight: c.weight, isOverall: c.isOverall, value: g?.value === null || g?.value === undefined ? null : Number(g.value), isOverride: g?.is_override ?? false,
+      rationale: rationale?.[locale] ?? rationale?.en ?? null, date: ((g?.is_override ? g.overridden_at : g?.computed_at) as string | null | undefined)?.slice(0, 10) ?? null,
+    };
+  });
+  const overall = grades.find((g) => g.isOverall) ?? null;
+  if (!overall || overall.value === null) return null;
+  const overallCat = mine.find((c) => c.isOverall)!;
+  const history = unwrap(
+    await supabasePublic.from("grade_history").select("recorded_on, value").eq("entity_type", type).eq("entity_id", id).eq("category_id", overallCat.id).order("recorded_on").limit(400),
+    "grade history",
+  ).map((h) => ({ date: h.recorded_on, value: Number(h.value) }));
+  return { overall, categories: grades.filter((g) => !g.isOverall), labels, history };
+}
+
+export type RankingRow = { rank: number; id: number; name: string; slug: string; subtitle: string | null; values: Record<string, number | null> };
+export type Ranking = { categories: GradeCategory[]; sortKey: string; labels: GradeLabel[]; rows: RankingRow[]; competitions: { slug: string; name: string }[]; competition: string | null };
+
+const TEAM_KIND: Record<string, string> = { club: "club", national_team: "national" };
+
+/** Ids of the entities of one type that take part in a competition's current season. */
+async function entitiesInCompetition(type: EntityType, competitionSlug: string): Promise<number[] | null> {
+  const season = unwrap(
+    await supabasePublic.from("seasons").select("id, competitions!inner(slug, team_kind)").eq("competitions.slug", competitionSlug).eq("is_current", true).limit(1),
+    "ranking season",
+  )[0];
+  if (!season) return null;
+  const teamIds = unwrap(await supabasePublic.from("season_teams").select("team_id").eq("season_id", season.id).limit(200), "ranking teams").map((r) => r.team_id as number);
+  if (type === "club" || type === "national_team") return teamIds;
+  if (teamIds.length === 0) return [];
+  if (type === "manager") return unwrap(await supabasePublic.from("manager_spells").select("person_id").in("team_id", teamIds).eq("is_current", true).limit(500), "ranking managers").map((r) => r.person_id as number);
+  const national = (season.competitions as unknown as { team_kind: string }).team_kind === "national";
+  const rows = national
+    ? unwrap(await supabasePublic.from("season_squads").select("person_id").eq("season_id", season.id).limit(1000).range(0, 1999), "ranking squads")
+    : unwrap(await supabasePublic.from("player_spells").select("person_id").in("team_id", teamIds).eq("is_current", true).eq("is_national", false).limit(1000).range(0, 1999), "ranking players");
+  return [...new Set(rows.map((r) => r.person_id as number))];
+}
+
+/** Entities of one type ordered by one category (or the overall grade), optionally limited to a competition. */
+export async function getRanking(locale: Locale, type: EntityType, sortKey: string, competitionSlug: string | null, limit = 200): Promise<Ranking | null> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("grades");
+
+  const { categories, labels } = await getGradeConfig(locale);
+  const mine = categories.filter((c) => c.entityType === type);
+  const sortCat = mine.find((c) => c.key === sortKey);
+  if (!sortCat) return null;
+
+  // Competitions this type can be filtered by.
+  const comps = unwrap(await supabasePublic.from("competitions").select("id, slug, name, team_kind, sort_order, seasons!inner(is_current)").eq("seasons.is_current", true).order("sort_order"), "ranking competitions")
+    .filter((c) => (type === "national_team" ? c.team_kind === "national" : type === "club" || type === "manager" ? c.team_kind === "club" : true));
+  const compTr = await getTranslations("competition", comps.map((c) => c.id), locale);
+  const competitions = comps.map((c) => ({ slug: c.slug, name: compTr.get(c.id)?.name ?? c.name }));
+  const competition = competitionSlug && comps.some((c) => c.slug === competitionSlug) ? competitionSlug : null;
+
+  let query = supabasePublic.from("grades").select("entity_id, value").eq("entity_type", type).eq("category_id", sortCat.id).not("value", "is", null)
+    .order("value", { ascending: false }).order("entity_id").limit(limit);
+  if (competition) {
+    const ids = await entitiesInCompetition(type, competition);
+    if (!ids || ids.length === 0) return { categories: mine, sortKey, labels, rows: [], competitions, competition };
+    query = query.in("entity_id", ids);
+  }
+  const top = unwrap(await query, "ranking");
+  const ids = top.map((r) => r.entity_id as number);
+  if (ids.length === 0) return { categories: mine, sortKey, labels, rows: [], competitions, competition };
+
+  const all: { entity_id: number; category_id: number; value: number | null }[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    all.push(...unwrap(await supabasePublic.from("grades").select("entity_id, category_id, value").eq("entity_type", type).in("entity_id", ids.slice(i, i + 100)).limit(1000), "ranking values"));
+  }
+  const keyById = new Map(mine.map((c) => [c.id, c.key]));
+
+  const names = new Map<number, { name: string; slug: string; subtitle: string | null }>();
+  if (type === "club" || type === "national_team") {
+    const teams = unwrap(await supabasePublic.from("teams").select("id, name, slug, kind, countries(id, name), confederation").in("id", ids).eq("kind", TEAM_KIND[type]), "ranking team names");
+    const tr = await getTranslations("team", ids, locale);
+    const countryTr = await getTranslations("country", teams.map((t) => (t.countries as unknown as { id: number } | null)?.id).filter((v): v is number => Boolean(v)), locale);
+    for (const t of teams) {
+      const country = t.countries as unknown as { id: number; name: string } | null;
+      names.set(t.id, { name: tr.get(t.id)?.name ?? t.name, slug: tr.get(t.id)?.slug ?? t.slug, subtitle: type === "club" ? (country ? countryTr.get(country.id)?.name ?? country.name : null) : t.confederation });
+    }
+  } else {
+    const people: { id: number; name: string; slug: string }[] = [];
+    const teamOf = new Map<number, string>();
+    for (let i = 0; i < ids.length; i += 100) {
+      const batch = ids.slice(i, i + 100);
+      people.push(...unwrap(await supabasePublic.from("people").select("id, name, slug").in("id", batch), "ranking people"));
+      const spells = unwrap(await supabasePublic.from(type === "player" ? "player_spells" : "manager_spells").select("person_id, teams!inner(name)").in("person_id", batch).eq("is_current", true).limit(500), "ranking spells");
+      for (const s of spells) if (!teamOf.has(s.person_id)) teamOf.set(s.person_id, (s.teams as unknown as { name: string }).name);
+    }
+    for (const p of people) names.set(p.id, { name: p.name, slug: p.slug, subtitle: teamOf.get(p.id) ?? null });
+  }
+
+  const rows: RankingRow[] = top.filter((r) => names.has(r.entity_id)).map((r, i) => ({
+    rank: i + 1, id: r.entity_id, ...names.get(r.entity_id)!,
+    values: Object.fromEntries(all.filter((g) => g.entity_id === r.entity_id).map((g) => [keyById.get(g.category_id) ?? "", g.value === null ? null : Number(g.value)])),
+  }));
+  return { categories: mine, sortKey, labels, rows, competitions, competition };
+}

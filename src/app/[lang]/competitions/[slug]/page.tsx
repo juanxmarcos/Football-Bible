@@ -70,7 +70,7 @@ export default async function CompetitionPage({ params }: Props) {
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 space-y-8">
-          {current && season && season.standings.length > 0 && (
+          {current && season && season.standings.length > 0 && !season.standings.some((r) => r.stage?.kind === "group") && (
             <section aria-labelledby="standings">
               <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4">
                 <h2 id="standings" className="text-xl font-bold tracking-tight">{t.competition.standings} <span className="font-mono text-base font-normal text-muted">{current.label}</span></h2>

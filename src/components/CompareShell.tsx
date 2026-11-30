@@ -1,0 +1,50 @@
+import Link from "next/link";
+import { Breadcrumbs } from "@/components/Breadcrumbs";
+import { ComparePicker } from "@/components/ComparePicker";
+import { getDictionary, type Locale } from "@/lib/i18n";
+import { getRanking } from "@/lib/data/grades";
+import { TYPE_SEGMENTS, urls, type TypeSegment } from "@/lib/urls";
+
+/** Heading, type tabs, picker and suggested match-ups shared by the compare pages. */
+export async function CompareShell({ locale, segment, picked, children }: { locale: Locale; segment: TypeSegment; picked: { name: string; slug: string }[]; children?: React.ReactNode }) {
+  const t = getDictionary(locale);
+  const type = TYPE_SEGMENTS[segment];
+  // Suggestions: neighbours at the top of the rankings.
+  const top = picked.length === 0 ? (await getRanking(locale, type, "overall", null, 8))?.rows ?? [] : [];
+  const pairs = [[0, 1], [2, 3], [0, 2], [4, 5], [1, 3], [6, 7]].filter(([a, b]) => top[a] && top[b]).map(([a, b]) => [top[a], top[b]]);
+  return (
+    <div>
+      <Breadcrumbs items={[
+        { name: t.common.home, href: urls.home(locale) }, { name: t.grades.compare, href: urls.compare(locale) },
+        ...(picked.length ? [{ name: picked.map((p) => p.name).join(` ${t.grades.vs} `), href: urls.compare(locale, segment, picked.map((p) => p.slug)) }] : []),
+      ]} />
+      <h1 className="display text-3xl sm:text-5xl">{picked.length ? picked.map((p) => p.name).join(` ${t.grades.vs} `) : t.grades.compare}</h1>
+      {picked.length === 0 && <p className="mt-1 text-sm text-muted">{t.grades.compareIntro}</p>}
+      <nav aria-label={t.grades.compare} className="my-4 flex flex-wrap gap-1.5">
+        {(Object.keys(TYPE_SEGMENTS) as TypeSegment[]).map((seg) => (
+          <Link key={seg} href={urls.compare(locale, seg)} aria-current={seg === segment ? "page" : undefined}
+            className={`inline-block rounded-full px-3 py-1.5 text-sm font-medium ${seg === segment ? "bg-ink text-on-ink" : "bg-surface-2 text-muted hover:text-foreground"}`}>
+            {t.grades.types[TYPE_SEGMENTS[seg]]}
+          </Link>
+        ))}
+      </nav>
+      <ComparePicker key={`${segment}-${picked.map((p) => p.slug).join()}`} lang={locale} type={type} segment={segment} initial={picked}
+        labels={{ pick: t.grades.pick, compareNow: t.grades.compareNow, remove: t.grades.remove, needTwo: t.grades.needTwo, noResults: t.search.noResults }} />
+      {children}
+      {pairs.length > 0 && (
+        <section className="mt-8">
+          <h2 className="mb-2 text-xl font-bold tracking-tight">{t.grades.popular}</h2>
+          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {pairs.map(([a, b]) => (
+              <li key={`${a.slug}-${b.slug}`}>
+                <Link href={urls.compare(locale, segment, [a.slug, b.slug])} className="card block px-4 py-3 text-sm font-medium hover:shadow-md">
+                  {a.name} <span className="font-normal text-muted">{t.grades.vs}</span> {b.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}

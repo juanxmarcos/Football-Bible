@@ -6,7 +6,9 @@ import { AdSlot } from "@/components/AdSlot";
 import { Breadcrumbs, JsonLd } from "@/components/Breadcrumbs";
 import { Initials, TeamLink } from "@/components/TeamLink";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
+import { GradePanel } from "@/components/Grades";
 import { getClub, listCurrentClubSlugs } from "@/lib/data/clubs";
+import { getEntityGrades } from "@/lib/data/grades";
 import { ScorersTable } from "@/components/ScorersTable";
 import { getClubPeople, getScorers, type SquadPlayer } from "@/lib/data/people";
 import { formatDate, formatNumber } from "@/lib/format";
@@ -36,6 +38,7 @@ export default async function ClubPage({ params }: Props) {
   if (!club) notFound();
   const t = getDictionary(lang);
   const { manager, squad } = await getClubPeople(lang, club.id);
+  const grades = await getEntityGrades(lang, "club", club.id);
   const scorers = await getScorers(lang, { teamId: club.id }, 8);
   const squadGroups = (["GK", "DF", "MF", "FW", "other"] as const)
     .map((key) => ({ key, players: squad.filter((p: SquadPlayer) => (p.position ?? "other") === key) }))
@@ -233,6 +236,7 @@ export default async function ClubPage({ params }: Props) {
         </div>
 
         <aside className="space-y-6">
+          <GradePanel grades={grades} locale={lang} />
           <section aria-labelledby="facts" className="card">
             <h2 id="facts" className="border-b border-border px-3 py-2 text-sm font-semibold">{t.club.facts}</h2>
             <dl className="divide-y divide-border text-sm">

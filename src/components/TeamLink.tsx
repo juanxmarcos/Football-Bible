@@ -3,11 +3,10 @@ import type { Locale } from "@/lib/i18n";
 import type { TeamRef } from "@/lib/data/shared";
 import { urls } from "@/lib/urls";
 
-/** Team name linking to its page. National team pages arrive in a later stage, so those render as text for now. */
+/** Team name linking to its club or national team page. */
 export function TeamLink({ team, locale, className = "" }: { team: TeamRef; locale: Locale; className?: string }) {
-  if (team.kind !== "club") return <span className={className}>{team.name}</span>;
   return (
-    <Link href={urls.club(locale, team.slug)} className={`hover:underline ${className}`}>
+    <Link href={urls.team(locale, team)} className={`hover:underline ${className}`}>
       {team.name}
     </Link>
   );

@@ -67,10 +67,12 @@ export async function runJob(job: string, source: string, fn: () => Promise<Reco
 }
 
 /** Reads every row of a table. The API returns at most 1,000 rows per request, so this pages through. */
-export async function selectAll<T = Record<string, unknown>>(table: string, columns: string): Promise<T[]> {
+export async function selectAll<T = Record<string, unknown>>(table: string, columns: string, orderBy = "id"): Promise<T[]> {
   const out: T[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await db().from(table).select(columns).order("id").range(from, from + 999);
+    let query = db().from(table).select(columns);
+    for (const column of orderBy.split(",")) query = query.order(column);
+    const { data, error } = await query.range(from, from + 999);
     if (error) throw new Error(`select ${table}: ${error.message}`);
     out.push(...((data ?? []) as T[]));
     if (!data || data.length < 1000) return out;

@@ -1,0 +1,104 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { AdSlot } from "@/components/AdSlot";
+import { CompareShell } from "@/components/CompareShell";
+import { ScoreRing } from "@/components/Grades";
+import { getDictionary, isLocale, locales } from "@/lib/i18n";
+import { getComparison, type CompareRow } from "@/lib/data/compare";
+import { getRanking } from "@/lib/data/grades";
+import { formatNumber } from "@/lib/format";
+import { pageMetadata } from "@/lib/seo";
+import { TYPE_SEGMENTS, urls, type TypeSegment } from "@/lib/urls";
+
+type Props = PageProps<"/[lang]/compare/[type]/[matchup]">;
+
+/** The top two clubs are compared ahead of time (which also lets the build check this route); the rest on first visit. */
+export async function generateStaticParams() {
+  const top = (await getRanking("en", "club", "overall", null, 2))?.rows ?? [];
+  const matchup = top.length === 2 ? `${top[0].slug}-vs-${top[1].slug}` : "-";
+  return locales.map((lang) => ({ lang, type: "clubs", matchup }));
+}
+
+async function load(params: Props["params"]) {
+  const { lang, type, matchup } = await params;
+  if (!isLocale(lang) || !(type in TYPE_SEGMENTS)) return null;
+  const slugs = [...new Set(matchup.split("-vs-").filter(Boolean))];
+  if (slugs.length < 2 || slugs.length > 4) return null;
+  const comparison = await getComparison(lang, TYPE_SEGMENTS[type as TypeSegment], slugs);
+  return comparison ? { lang, segment: type as TypeSegment, comparison } : null;
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const data = await load(params);
+  if (!data) return {};
+  const { lang, segment, comparison } = data;
+  const t = getDictionary(lang);
+  const names = comparison.entities.map((e) => e.name).join(` ${t.grades.vs} `);
+  const slugs = comparison.entities.map((e) => e.slug);
+  return pageMetadata(lang, names, t.grades.compareDescription(names), { en: urls.compare("en", segment, slugs), es: urls.compare("es", segment, slugs) });
+}
+
+/** Indexes of the winning value(s) in a row, or none when the row is not a contest. */
+function winners(row: CompareRow): Set<number> {
+  const nums = row.values.map((v) => (typeof v === "number" ? v : null));
+  const present = nums.filter((v): v is number => v !== null);
+  if (!row.better || present.length < 2 || new Set(present).size === 1) return new Set();
+  const best = row.better === "high" ? Math.max(...present) : Math.min(...present);
+  return new Set(nums.flatMap((v, i) => (v === best ? [i] : [])));
+}
+
+export default async function MatchupPage({ params }: Props) {
+  const data = await load(params);
+  if (!data) notFound();
+  const { lang, segment, comparison } = data;
+  const t = getDictionary(lang);
+  const n = comparison.entities.length;
+  const show = (v: string | number | null) => (v === null ? "–" : typeof v === "number" ? (Number.isInteger(v) && v < 3000 && v > 1800 ? String(v) : formatNumber(v, lang)) : v);
+
+  const section = (title: string, rows: CompareRow[]) => (
+    <tbody>
+      <tr className="border-b border-border bg-surface-2"><th scope="colgroup" colSpan={n + 1} className="sticky left-0 px-3 py-1.5 text-left text-[10px] font-semibold uppercase tracking-widest text-muted">{title}</th></tr>
+      {rows.map((row) => {
+        const best = winners(row);
+        return (
+          <tr key={row.label} className="border-b border-border last:border-0">
+            <th scope="row" className="sticky left-0 z-10 w-28 bg-surface px-3 py-2 text-left text-xs font-medium text-muted shadow-[1px_0_0_var(--border)] sm:w-48 sm:text-sm">{row.label}</th>
+            {row.values.map((v, i) => (
+              <td key={i} className={`px-3 py-2 text-center ${best.has(i) ? "bg-accent/10 font-semibold" : ""}`} title={best.has(i) ? t.grades.best : undefined}>
+                {row.isGrade && row.isOverall ? <span className="inline-flex"><ScoreRing value={typeof v === "number" ? v : null} labels={comparison.labels} /></span>
+                  : row.isGrade ? <span className="font-mono tabular-nums">{typeof v === "number" ? v.toFixed(1) : "–"}</span>
+                  : <span className={typeof v === "number" ? "font-mono tabular-nums" : ""}>{show(v)}</span>}
+              </td>
+            ))}
+          </tr>
+        );
+      })}
+    </tbody>
+  );
+
+  return (
+    <CompareShell locale={lang} segment={segment} picked={comparison.entities.map(({ name, slug }) => ({ name, slug }))}>
+      <div className="my-5"><AdSlot placement="leaderboard" locale={lang} /></div>
+      {/* On a phone the label column stays pinned and the entity columns scroll sideways; on desktop all fit. */}
+      <div className="card overflow-x-auto">
+        <table className="w-full border-collapse text-sm" style={{ minWidth: `${7 + n * 7.5}rem` }}>
+          <thead className="border-b border-border">
+            <tr>
+              <td className="sticky left-0 z-10 bg-surface shadow-[1px_0_0_var(--border)] first:rounded-tl-2xl" />
+              {comparison.entities.map((e) => (
+                <th key={e.slug} scope="col" className="px-3 py-3 text-center align-bottom">
+                  <Link href={urls.entity(lang, comparison.type, e.slug)} className="block text-base font-bold leading-tight tracking-tight hover:underline">{e.name}</Link>
+                  {e.subtitle && <span className="block text-xs font-normal text-muted">{e.subtitle}</span>}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          {section(t.grades.overall, comparison.grades)}
+          {section(t.club.facts, comparison.facts)}
+        </table>
+      </div>
+      <p className="mt-2 text-xs text-muted"><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-accent/30 align-middle" /> {t.grades.best}. <Link href={urls.howWeGrade(lang)} className="text-accent hover:underline">{t.nav.howWeGrade} →</Link></p>
+    </CompareShell>
+  );
+}

@@ -121,11 +121,15 @@ export async function getCompetition(locale: Locale, slug: string): Promise<Comp
 export type StandingRow = {
   position: number; team: TeamRef; played: number; won: number; drawn: number; lost: number;
   goalsFor: number; goalsAgainst: number; points: number; pointsDeducted: number;
+  /** Group or phase this row belongs to; null for a plain league table. */
+  stage: { name: string; kind: string; order: number } | null;
 };
 
 export type MatchRow = {
   id: number; date: string | null; round: string | null; matchday: number | null;
   home: TeamRef; away: TeamRef; homeScore: number | null; awayScore: number | null; finished: boolean;
+  /** Penalty shoot-out score, when one decided the tie. */
+  homePens: number | null; awayPens: number | null;
 };
 
 export type SeasonDetail = {
@@ -152,10 +156,10 @@ export async function getSeason(locale: Locale, competitionId: number, seasonSlu
 
   const [standingRows, matchRows] = await Promise.all([
     supabasePublic.from("standings")
-      .select(`position, played, won, drawn, lost, goals_for, goals_against, points, points_deducted, team:teams(${TEAM})`)
+      .select(`position, played, won, drawn, lost, goals_for, goals_against, points, points_deducted, team:teams(${TEAM}), stage:stages(name, kind, sort_order)`)
       .eq("season_id", season.id).order("position"),
     supabasePublic.from("matches")
-      .select(`id, match_date, round, matchday, home_score, away_score, status,
+      .select(`id, match_date, round, matchday, home_score, away_score, home_pens, away_pens, status,
                home:teams!matches_home_team_id_fkey(${TEAM}), away:teams!matches_away_team_id_fkey(${TEAM})`)
       .eq("season_id", season.id).order("match_date").order("id").limit(1000),
   ]);
@@ -163,16 +167,18 @@ export async function getSeason(locale: Locale, competitionId: number, seasonSlu
   const standings: StandingRow[] = unwrap(standingRows, "standings").map((r) => ({
     position: r.position, team: r.team as unknown as TeamRef, played: r.played, won: r.won, drawn: r.drawn, lost: r.lost,
     goalsFor: r.goals_for, goalsAgainst: r.goals_against, points: r.points, pointsDeducted: r.points_deducted,
+    stage: r.stage ? (({ name, kind, sort_order }) => ({ name, kind, order: sort_order }))(r.stage as unknown as { name: string; kind: string; sort_order: number }) : null,
   }));
   const matches: MatchRow[] = unwrap(matchRows, "matches").map((m) => ({
     id: m.id, date: m.match_date, round: m.round, matchday: m.matchday,
     home: m.home as unknown as TeamRef, away: m.away as unknown as TeamRef,
-    homeScore: m.home_score, awayScore: m.away_score, finished: m.status === "finished",
+    homeScore: m.home_score, awayScore: m.away_score, finished: m.status === "finished", homePens: m.home_pens, awayPens: m.away_pens,
   }));
 
   const winner = season.winner as unknown as TeamRef | null;
   const names = new Map<number, TeamRef>();
-  for (const t of [...standings.map((s) => s.team), winner]) if (t) names.set(t.id, t);
+  for (const t of [...standings.map((s) => s.team), ...matches.flatMap((m) => [m.home, m.away]), winner]) if (t && !names.has(t.id)) names.set(t.id, t);
+  for (const s of standings) s.team = names.get(s.team.id)!;
   await localizeTeams([...names.values()], locale);
   for (const m of matches) {
     m.home = names.get(m.home.id) ?? m.home;

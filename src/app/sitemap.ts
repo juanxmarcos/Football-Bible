@@ -34,9 +34,19 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   }
 
-  const clubs = unwrap(await supabasePublic.from("teams").select("id, slug").eq("kind", "club").order("id").limit(5000), "sitemap clubs");
-  const clubTr = await getTranslations("team", clubs.map((c) => c.id), "es");
-  for (const club of clubs) add({ en: urls.club("en", club.slug), es: urls.club("es", clubTr.get(club.id)?.slug ?? club.slug) }, 0.7);
+  add(both(urls.nationalTeams), 0.8);
+  add(both(urls.howWeGrade), 0.6);
+  add(both(urls.compare), 0.6);
+  for (const segment of ["clubs", "national-teams", "players", "managers"]) {
+    add(both((l) => urls.rankings(l, segment)), 0.8);
+    add(both((l) => urls.compare(l, segment)), 0.5);
+  }
+  const teams = unwrap(await supabasePublic.from("teams").select("id, slug, kind").order("id").limit(1000), "sitemap teams");
+  const teamTr = await getTranslations("team", teams.map((c) => c.id), "es");
+  for (const team of teams) {
+    const es = { kind: team.kind, slug: teamTr.get(team.id)?.slug ?? team.slug };
+    add({ en: urls.team("en", team), es: urls.team("es", es) }, 0.7);
+  }
 
   for (const person of await listPeopleSlugs()) {
     if (person.isPlayer) add(both((l) => urls.player(l, person.slug)), 0.6);

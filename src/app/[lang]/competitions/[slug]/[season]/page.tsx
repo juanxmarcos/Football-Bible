@@ -34,14 +34,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   });
 }
 
-function MatchList({ matches, lang }: { matches: MatchRow[]; lang: "en" | "es" }) {
+function MatchList({ matches, lang, pens }: { matches: MatchRow[]; lang: "en" | "es"; pens: string }) {
   return (
     <ul className="card divide-y divide-border overflow-hidden text-sm">
       {matches.map((m) => (
         <li key={m.id} className="grid grid-cols-[4.5rem_minmax(0,1fr)_3.25rem_minmax(0,1fr)] items-center gap-2 px-2 py-1.5">
           <span className="font-mono text-xs text-muted">{m.date ? formatDate(m.date, lang, false) : ""}</span>
           <span className="truncate text-right"><TeamLink team={m.home} locale={lang} className={m.finished && m.homeScore! > m.awayScore! ? "font-semibold" : ""} /></span>
-          <span className="text-center font-mono tabular-nums">{m.finished ? `${m.homeScore}–${m.awayScore}` : "v"}</span>
+          <span className="text-center font-mono tabular-nums">
+            {m.finished ? `${m.homeScore}–${m.awayScore}` : "v"}
+            {m.homePens !== null && m.awayPens !== null && <span className="block text-[10px] leading-none text-muted">{m.homePens}–{m.awayPens} {pens}</span>}
+          </span>
           <span className="truncate"><TeamLink team={m.away} locale={lang} className={m.finished && m.awayScore! > m.homeScore! ? "font-semibold" : ""} /></span>
         </li>
       ))}
@@ -58,10 +61,15 @@ export default async function SeasonPage({ params }: Props) {
   if (!season) notFound();
   const t = getDictionary(lang);
 
+  const roundName = (name: string) => (/^Group /.test(name) ? `${t.rounds.Group} ${name.slice(6)}` : t.rounds[name] ?? name);
+  const groupTables = [...new Map(season.standings.filter((r) => r.stage?.kind === "group").map((r) => [r.stage!.name, r.stage!])).values()].sort((a, b) => a.order - b.order);
+
   // Group matches by matchday (or round name), newest played first, upcoming last.
   const rounds = new Map<string, MatchRow[]>();
   for (const m of season.matches) {
-    const key = m.matchday !== null ? `${t.competition.matchday} ${m.matchday}` : m.round ?? "";
+    // Leagues and league phases group by matchday; groups and knockout rounds by their own name.
+    const isGroup = /^Group /.test(m.round ?? "");
+    const key = m.matchday !== null && !isGroup ? `${t.competition.matchday} ${m.matchday}` : roundName(m.round ?? "");
     rounds.set(key, [...(rounds.get(key) ?? []), m]);
   }
   const played = [...rounds].filter(([, list]) => list.some((m) => m.finished)).reverse();
@@ -86,11 +94,25 @@ export default async function SeasonPage({ params }: Props) {
       ) : (
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
           <div className="min-w-0 space-y-8">
-            <section aria-labelledby="standings">
-              <h2 id="standings" className="mb-2 text-xl font-bold tracking-tight">{t.competition.standings}</h2>
-              <StandingsTable rows={season.standings} locale={lang} />
-              <p className="mt-1.5 max-w-3xl text-xs text-muted">{t.table.tieBreakNote}</p>
-            </section>
+            {groupTables.length > 0 ? (
+              <section aria-labelledby="standings">
+                <h2 id="standings" className="mb-2 text-xl font-bold tracking-tight">{t.rounds.groups}</h2>
+                <div className="grid gap-4 md:grid-cols-2">
+                  {groupTables.map((stage) => (
+                    <div key={stage.name}>
+                      <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">{roundName(stage.name)}</h3>
+                      <StandingsTable rows={season.standings.filter((r) => r.stage?.name === stage.name)} locale={lang} compact />
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : (
+              <section aria-labelledby="standings">
+                <h2 id="standings" className="mb-2 text-xl font-bold tracking-tight">{t.competition.standings}</h2>
+                <StandingsTable rows={season.standings} locale={lang} />
+                <p className="mt-1.5 max-w-3xl text-xs text-muted">{t.table.tieBreakNote}</p>
+              </section>
+            )}
 
             <div className="lg:hidden"><AdSlot placement="rectangle" locale={lang} /></div>
 
@@ -101,7 +123,7 @@ export default async function SeasonPage({ params }: Props) {
                   {played.map(([round, list]) => (
                     <div key={round}>
                       <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">{round}</h3>
-                      <MatchList matches={list} lang={lang} />
+                      <MatchList matches={list} lang={lang} pens={t.rounds.pens} />
                     </div>
                   ))}
                 </div>
@@ -114,7 +136,7 @@ export default async function SeasonPage({ params }: Props) {
                   {upcoming.slice(0, 6).map(([round, list]) => (
                     <div key={round}>
                       <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">{round}</h3>
-                      <MatchList matches={list} lang={lang} />
+                      <MatchList matches={list} lang={lang} pens={t.rounds.pens} />
                     </div>
                   ))}
                 </div>

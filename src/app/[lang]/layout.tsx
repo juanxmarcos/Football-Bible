@@ -37,6 +37,10 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
   const navItems = [
     { href: urls.competitions(lang), label: t.nav.competitions },
     { href: urls.clubs(lang), label: t.nav.clubs },
+    { href: urls.nationalTeams(lang), label: t.nav.nationalTeams },
+    { href: urls.rankings(lang), label: t.nav.rankings },
+    { href: urls.compare(lang), label: t.nav.compare },
+    { href: urls.howWeGrade(lang), label: t.nav.howWeGrade },
   ];
 
   return (

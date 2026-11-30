@@ -8,6 +8,20 @@ export const urls = {
   season: (l: Locale, slug: string, season: string) => `/${l}/competitions/${slug}/${season}`,
   clubs: (l: Locale) => `/${l}/clubs`,
   club: (l: Locale, slug: string) => `/${l}/clubs/${slug}`,
+  nationalTeams: (l: Locale) => `/${l}/national-teams`,
+  nationalTeam: (l: Locale, slug: string) => `/${l}/national-teams/${slug}`,
+  team: (l: Locale, team: { kind: string; slug: string }) => (team.kind === "club" ? `/${l}/clubs/${team.slug}` : `/${l}/national-teams/${team.slug}`),
   player: (l: Locale, slug: string) => `/${l}/players/${slug}`,
   manager: (l: Locale, slug: string) => `/${l}/managers/${slug}`,
+  howWeGrade: (l: Locale) => `/${l}/how-we-grade`,
+  rankings: (l: Locale, type = "clubs", category?: string, competition?: string | null) =>
+    `/${l}/rankings/${type}${competition ? `/${category ?? "overall"}/${competition}` : category && category !== "overall" ? `/${category}` : ""}`,
+  compare: (l: Locale, type?: string, slugs?: string[]) => `/${l}/compare${type ? `/${type}` : ""}${slugs && slugs.length ? `/${slugs.join("-vs-")}` : ""}`,
+  entity: (l: Locale, type: string, slug: string) =>
+    type === "club" ? `/${l}/clubs/${slug}` : type === "national_team" ? `/${l}/national-teams/${slug}` : type === "player" ? `/${l}/players/${slug}` : `/${l}/managers/${slug}`,
 };
+
+/** URL segment for each gradable type, e.g. /rankings/national-teams. */
+export const TYPE_SEGMENTS = { clubs: "club", "national-teams": "national_team", players: "player", managers: "manager" } as const;
+export type TypeSegment = keyof typeof TYPE_SEGMENTS;
+export const segmentOf = (type: string) => (Object.entries(TYPE_SEGMENTS).find(([, v]) => v === type)?.[0] ?? "clubs") as TypeSegment;

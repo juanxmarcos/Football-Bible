@@ -54,8 +54,11 @@ instead of the database (countries job only).
 | `npm run import:leagues` | Clubs, stadiums, seasons, matches; standings are computed from results | openfootball + Wikidata |
 | `npm run import:winners` | Every season of each league with its champion | Wikidata |
 | `npm run import:uefa` | Champions League current season; all Champions League and Europa League finals | football-data.org API + Wikidata |
+| `npm run import:national` | National teams; World Cup 2026 and Euro 2024 in full; winners of every World Cup, Euro and Copa América | football-data.org API + Wikidata |
 | `npm run import:people` | Current squads, coaches and scorers; career history | football-data.org API + Wikidata |
 | `npm run import:current` | Current season of each league: fixtures, results, official table | football-data.org API |
+| `npm run import:metrics` | Wikipedia language counts for teams (a grade input) | Wikidata |
+| `npm run grades` | Recomputes every grade; manual overrides are kept | computed |
 | `npm run import:all` | All of the above, in order | |
 
 `import:leagues` accepts `-- --league=serie-a` and `-- --from=2025` to refresh only part of the data.
@@ -66,6 +69,11 @@ Hand-maintained files in `data/mappings/`:
   if one cannot be matched the import stops and names it. Find the id with
   `npm run import:find-club -- Q38 lazio` (country Wikidata id, text) and add it to the file.
 - `points-deductions.json` — points removed by league rulings, which results alone cannot show.
+
+Grades: formulas live in `src/lib/grading/formulas.ts` and are documented on the site's "How we grade"
+page from the same file. Categories, weights, per-formula parameters and labels are rows in the
+`grade_categories` and `grade_labels` tables, so they change without a code change. Run `npm run grades`
+after every import.
 
 Known limits of the free sources:
 
@@ -78,6 +86,7 @@ Known limits of the free sources:
   career totals can lag. About 5% of players have no Wikidata match and show no career history.
 - Europa League fixtures for the current season are not available from any free source; that
   competition lists finals only (from 2009/10; earlier UEFA Cup finals are not yet imported).
+- Copa América has champions only (no match data from a free source), and runners-up for only four editions.
 - Full results start in 2010/11 (England, Germany), 2012/13 (Spain), 2013/14 (Italy), 2014/15 (France).
   Earlier seasons list only the champion.
 - Clubs level on points are ordered by goal difference, then goals scored; leagues that use

@@ -3,7 +3,7 @@
  * all editions. Seasons that already have full results keep the champion computed from them.
  * Usage: npm run import:winners [-- --league=serie-a]
  */
-import { LEAGUES, seasonSlug } from "./config";
+import { HISTORIC_LEAGUES, LEAGUES, seasonSlug } from "./config";
 import { upsertClubs } from "./lib/clubs";
 import { db, runJob, upsert } from "./lib/db";
 import { qid, sparql } from "./lib/wikidata";
@@ -12,7 +12,8 @@ const only = process.argv.find((a) => a.startsWith("--league="))?.split("=")[1];
 
 runJob("winners", "wikidata", async () => {
   const stats: Record<string, number> = {};
-  for (const league of LEAGUES.filter((l) => !only || l.slug === only)) {
+  const sources: { slug: string; wikidata: string; untilYear?: number }[] = [...LEAGUES, ...HISTORIC_LEAGUES];
+  for (const league of sources.filter((l) => !only || l.slug === only)) {
     const { data: competition } = await db().from("competitions").select("id, country_id").eq("slug", league.slug).single();
     const rows = await sparql(`
       SELECT ?season ?label ?start ?winner WHERE {
@@ -26,7 +27,7 @@ runJob("winners", "wikidata", async () => {
     for (const row of rows) {
       const fromLabel = row.label.match(/(1[89]\d\d|20\d\d)/);
       const year = fromLabel ? Number(fromLabel[1]) : row.start ? Number(row.start.slice(0, 4)) : NaN;
-      if (!Number.isInteger(year)) continue;
+      if (!Number.isInteger(year) || (league.untilYear !== undefined && year > league.untilYear)) continue;
       const current = byYear.get(year);
       if (!current || (!current.winner && row.winner)) {
         byYear.set(year, { label: row.label, wikidata: qid(row.season), winner: row.winner ? qid(row.winner) : undefined });

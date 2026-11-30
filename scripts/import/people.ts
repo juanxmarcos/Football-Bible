@@ -222,8 +222,30 @@ runJob("people", "football-data+wikidata", async () => {
     }
   }
 
+  // World Cup squads and national team coaches.
+  const tournamentSquads: { person: ApiPerson; teamId: number; seasonId: number }[] = [];
+  if (!onlyLeague) {
+    const withApiId = await selectAll<{ id: number; kind: string; football_data_id: number | null }>("teams", "id, kind, football_data_id");
+    const nationalByApiId = new Map(withApiId.filter((t) => t.football_data_id && t.kind === "national").map((t) => [t.football_data_id!, t.id]));
+    const { data: season } = await db().from("seasons").select("id, slug, competitions!inner(slug)").eq("competitions.slug", "world-cup").eq("is_current", true).maybeSingle();
+    if (season) {
+      const { teams } = await api<{ teams: ApiTeam[] }>(`/competitions/WC/teams?season=${season.slug}`);
+      for (const team of teams) {
+        const id = nationalByApiId.get(team.id);
+        if (!id) continue;
+        for (const player of team.squad ?? []) tournamentSquads.push({ person: player, teamId: id, seasonId: season.id as number });
+        if (team.coach?.id && team.coach.name) members.push({ person: team.coach, teamId: id, role: "manager" });
+      }
+      const top = await api<{ scorers: ApiScorer[] }>(`/competitions/WC/scorers?season=${season.slug}&limit=100`);
+      for (const scorer of top.scorers) {
+        const id = nationalByApiId.get(scorer.team.id);
+        if (id) scorers.push({ scorer, seasonId: season.id as number, teamId: id });
+      }
+    }
+  }
+
   // 2. Match to Wikidata, then fetch facts and careers for everyone matched.
-  const apiPeople = [...new Map([...members.map((m) => m.person), ...scorers.map((s) => s.scorer.player)].map((p) => [p.id, p])).values()];
+  const apiPeople = [...new Map([...tournamentSquads.map((m) => m.person), ...scorers.map((s) => s.scorer.player), ...members.map((m) => m.person)].map((p) => [p.id, p])).values()];
   const qidByApiId = await matchToWikidata(apiPeople);
   const matched = [...new Set(qidByApiId.values())];
   const facts = await personFacts(matched);
@@ -236,7 +258,7 @@ runJob("people", "football-data+wikidata", async () => {
   const beforeByQid = new Map(existing.filter((p) => p.wikidata_id).map((p) => [p.wikidata_id!, p]));
   const beforeByApi = new Map(existing.filter((p) => p.football_data_id).map((p) => [p.football_data_id!, p]));
   const usedSlugs = new Set(existing.map((p) => p.slug));
-  const playerApiIds = new Set([...members.filter((m) => m.role === "player").map((m) => m.person.id), ...scorers.map((s) => s.scorer.player.id)]);
+  const playerApiIds = new Set([...members.filter((m) => m.role === "player").map((m) => m.person.id), ...scorers.map((s) => s.scorer.player.id), ...tournamentSquads.map((m) => m.person.id)]);
 
   // A person first seen without a Wikidata match and matched later would collide on the API id: drop the old row.
   const stale = existing.filter((p) => !p.wikidata_id && p.football_data_id && qidByApiId.has(p.football_data_id)).map((p) => p.id);
@@ -250,7 +272,9 @@ runJob("people", "football-data+wikidata", async () => {
     if (q && usedQids.has(q)) q = undefined; // two API people matched one item: keep the first
     if (q) usedQids.add(q);
     const f = q ? facts.get(q) : undefined;
-    const before = (q ? beforeByQid.get(q) : undefined) ?? beforeByApi.get(p.id);
+    // Reuse an existing row found by API id only if it is the same person (same Wikidata item, or none yet).
+    const byApi = beforeByApi.get(p.id);
+    const before = (q ? beforeByQid.get(q) : undefined) ?? (byApi && (!byApi.wikidata_id || byApi.wikidata_id === q) ? byApi : undefined);
     let personSlug: string | undefined = before?.slug;
     if (!personSlug) {
       personSlug = slugify(p.name) || `person-${p.id}`;
@@ -335,6 +359,13 @@ runJob("people", "football-data+wikidata", async () => {
   }
   await upsert("manager_spells", managerSpells, "source,source_key");
 
+  // Tournament squads.
+  const squadRows = tournamentSquads.filter((m) => idByApi.has(m.person.id)).map((m) => ({
+    season_id: m.seasonId, team_id: m.teamId, person_id: idByApi.get(m.person.id)!, position: apiPosition(m.person.position),
+  }));
+  for (const seasonId of new Set(squadRows.map((r) => r.season_id))) await db().from("season_squads").delete().eq("season_id", seasonId);
+  await upsert("season_squads", [...new Map(squadRows.map((r) => [`${r.season_id}:${r.team_id}:${r.person_id}`, r])).values()], "season_id,team_id,person_id");
+
   // 5. This season's scorers.
   const stats = scorers.filter((s) => idByApi.has(s.scorer.player.id)).map((s) => ({
     person_id: idByApi.get(s.scorer.player.id)!, season_id: s.seasonId, team_id: s.teamId,
@@ -357,7 +388,7 @@ runJob("people", "football-data+wikidata", async () => {
   const refreshed = await db().rpc("refresh_search_index");
   if (refreshed.error) throw new Error(`refresh_search_index: ${refreshed.error.message}`);
   return {
-    squad_players: members.filter((m) => m.role === "player").length, managers: managerApiIds.size, matched_to_wikidata: usedQids.size,
+    squad_players: members.filter((m) => m.role === "player").length, tournament_squad_players: squadRows.length, managers: managerApiIds.size, matched_to_wikidata: usedQids.size,
     people: withQid.length + withoutQid.length, player_spells: playerSpells.length, manager_spells: managerSpells.length, scorers: stats.length,
   };
 });
