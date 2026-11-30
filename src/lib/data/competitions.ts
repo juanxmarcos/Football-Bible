@@ -1,6 +1,7 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { supabasePublic } from "@/lib/supabase/public";
 import type { Locale } from "@/lib/i18n";
+import { getTranslations, localizeTeams, resolveSlug, unwrap, type TeamRef } from "./shared";
 
 export type CompetitionListItem = {
   id: number;
@@ -9,6 +10,7 @@ export type CompetitionListItem = {
   kind: "league" | "cup" | "international";
   foundedYear: number | null;
   currentSeasonLabel: string | null;
+  currentSeasonSlug: string | null;
 };
 
 /** All competitions with their current season, with names in the requested locale. */
@@ -17,33 +19,169 @@ export async function listCompetitions(locale: Locale): Promise<CompetitionListI
   cacheLife("hours");
   cacheTag("competitions");
 
-  const { data, error } = await supabasePublic
-    .from("competitions")
-    .select("id, slug, name, kind, founded_year, sort_order, seasons(label, is_current)")
-    .order("sort_order");
-  if (error) throw new Error(`listCompetitions: ${error.message}`);
+  const data = unwrap(
+    await supabasePublic.from("competitions")
+      .select("id, slug, name, kind, founded_year, sort_order, seasons(label, slug, is_current)")
+      .eq("seasons.is_current", true).order("sort_order"),
+    "listCompetitions",
+  );
+  const tr = await getTranslations("competition", data.map((c) => c.id), locale);
 
-  const translated = new Map<number, { name: string | null; slug: string | null }>();
-  if (locale !== "en") {
-    const { data: tr, error: trError } = await supabasePublic
-      .from("translations")
-      .select("entity_id, name, slug")
-      .eq("entity_type", "competition")
-      .eq("locale", locale);
-    if (trError) throw new Error(`listCompetitions translations: ${trError.message}`);
-    for (const row of tr ?? []) translated.set(row.entity_id, row);
-  }
-
-  return (data ?? []).map((c) => {
-    const tr = translated.get(c.id);
-    const current = (c.seasons as { label: string; is_current: boolean }[]).find((s) => s.is_current);
+  return data.map((c) => {
+    const current = (c.seasons as { label: string; slug: string }[])[0];
     return {
       id: c.id,
-      slug: tr?.slug ?? c.slug,
-      name: tr?.name ?? c.name,
+      slug: tr.get(c.id)?.slug ?? c.slug,
+      name: tr.get(c.id)?.name ?? c.name,
       kind: c.kind,
       foundedYear: c.founded_year,
       currentSeasonLabel: current?.label ?? null,
+      currentSeasonSlug: current?.slug ?? null,
     };
   });
+}
+
+export type SeasonSummary = {
+  id: number; slug: string; label: string; startYear: number; isCurrent: boolean; hasDetail: boolean;
+  winner: TeamRef | null; runnerUp: TeamRef | null;
+};
+
+export type CompetitionDetail = {
+  id: number; slug: string; name: string; kind: "league" | "cup" | "international"; teamKind: "club" | "national";
+  foundedYear: number | null; format: string | null; country: string | null;
+  /** Slug of this competition in each locale, for language links. */
+  slugs: Record<string, string>;
+  seasons: SeasonSummary[];
+  /** Teams ordered by number of titles. */
+  mostSuccessful: { team: TeamRef; titles: number; lastTitle: string }[];
+};
+
+const TEAM = "id, slug, name, kind";
+
+export async function getCompetition(locale: Locale, slug: string): Promise<CompetitionDetail | null> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("competitions");
+
+  const id = await resolveSlug("competition", "competitions", slug, locale);
+  if (id === null) return null;
+
+  const c = unwrap(
+    await supabasePublic.from("competitions")
+      .select("id, slug, name, kind, team_kind, founded_year, format_summary, countries(id, name)").eq("id", id).single(),
+    "getCompetition",
+  );
+  const seasonRows = unwrap(
+    await supabasePublic.from("seasons")
+      .select(`id, slug, label, start_year, is_current, detail_level,
+               winner:teams!seasons_winner_team_id_fkey(${TEAM}), runner_up:teams!seasons_runner_up_team_id_fkey(${TEAM})`)
+      .eq("competition_id", id).order("start_year", { ascending: false }),
+    "getCompetition seasons",
+  );
+
+  const seasons: SeasonSummary[] = seasonRows.map((s) => ({
+    id: s.id, slug: s.slug, label: s.label, startYear: s.start_year, isCurrent: s.is_current, hasDetail: s.detail_level === "full",
+    winner: s.winner as unknown as TeamRef | null, runnerUp: s.runner_up as unknown as TeamRef | null,
+  }));
+  // The same club appears in many seasons: share one object per team so it is translated once.
+  const byId = new Map<number, TeamRef>();
+  for (const s of seasons) {
+    for (const key of ["winner", "runnerUp"] as const) {
+      const team = s[key];
+      if (!team) continue;
+      if (!byId.has(team.id)) byId.set(team.id, team);
+      s[key] = byId.get(team.id)!;
+    }
+  }
+  await localizeTeams([...byId.values()], locale);
+
+  const titles = new Map<number, { team: TeamRef; titles: number; lastTitle: string }>();
+  for (const s of seasons) {
+    if (!s.winner) continue;
+    const entry = titles.get(s.winner.id) ?? { team: s.winner, titles: 0, lastTitle: s.label };
+    entry.titles++;
+    titles.set(s.winner.id, entry);
+  }
+
+  const tr = (await getTranslations("competition", [id], locale)).get(id);
+  const esSlug = (await getTranslations("competition", [id], "es")).get(id)?.slug;
+  const country = c.countries as unknown as { id: number; name: string } | null;
+  const countryTr = country ? (await getTranslations("country", [country.id], locale)).get(country.id) : undefined;
+
+  return {
+    id, slug: tr?.slug ?? c.slug, name: tr?.name ?? c.name, kind: c.kind, teamKind: c.team_kind,
+    foundedYear: c.founded_year, format: tr?.description ?? c.format_summary,
+    country: countryTr?.name ?? country?.name ?? null,
+    slugs: { en: c.slug, es: esSlug ?? c.slug },
+    seasons,
+    mostSuccessful: [...titles.values()].sort((a, b) => b.titles - a.titles || a.team.name.localeCompare(b.team.name)),
+  };
+}
+
+export type StandingRow = {
+  position: number; team: TeamRef; played: number; won: number; drawn: number; lost: number;
+  goalsFor: number; goalsAgainst: number; points: number; pointsDeducted: number;
+};
+
+export type MatchRow = {
+  id: number; date: string | null; round: string | null; matchday: number | null;
+  home: TeamRef; away: TeamRef; homeScore: number | null; awayScore: number | null; finished: boolean;
+};
+
+export type SeasonDetail = {
+  id: number; slug: string; label: string; isCurrent: boolean; hasDetail: boolean;
+  standings: StandingRow[]; matches: MatchRow[];
+  /** Date of the most recent result in our data, so readers can see how fresh the table is. */
+  lastResultDate: string | null;
+  winner: TeamRef | null;
+};
+
+export async function getSeason(locale: Locale, competitionId: number, seasonSlug: string): Promise<SeasonDetail | null> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("competitions");
+
+  const rows = unwrap(
+    await supabasePublic.from("seasons")
+      .select(`id, slug, label, is_current, detail_level, winner:teams!seasons_winner_team_id_fkey(${TEAM})`)
+      .eq("competition_id", competitionId).eq("slug", seasonSlug).limit(1),
+    "getSeason",
+  );
+  const season = rows[0];
+  if (!season) return null;
+
+  const [standingRows, matchRows] = await Promise.all([
+    supabasePublic.from("standings")
+      .select(`position, played, won, drawn, lost, goals_for, goals_against, points, points_deducted, team:teams(${TEAM})`)
+      .eq("season_id", season.id).order("position"),
+    supabasePublic.from("matches")
+      .select(`id, match_date, round, matchday, home_score, away_score, status,
+               home:teams!matches_home_team_id_fkey(${TEAM}), away:teams!matches_away_team_id_fkey(${TEAM})`)
+      .eq("season_id", season.id).order("match_date").order("id").limit(1000),
+  ]);
+
+  const standings: StandingRow[] = unwrap(standingRows, "standings").map((r) => ({
+    position: r.position, team: r.team as unknown as TeamRef, played: r.played, won: r.won, drawn: r.drawn, lost: r.lost,
+    goalsFor: r.goals_for, goalsAgainst: r.goals_against, points: r.points, pointsDeducted: r.points_deducted,
+  }));
+  const matches: MatchRow[] = unwrap(matchRows, "matches").map((m) => ({
+    id: m.id, date: m.match_date, round: m.round, matchday: m.matchday,
+    home: m.home as unknown as TeamRef, away: m.away as unknown as TeamRef,
+    homeScore: m.home_score, awayScore: m.away_score, finished: m.status === "finished",
+  }));
+
+  const winner = season.winner as unknown as TeamRef | null;
+  const names = new Map<number, TeamRef>();
+  for (const t of [...standings.map((s) => s.team), winner]) if (t) names.set(t.id, t);
+  await localizeTeams([...names.values()], locale);
+  for (const m of matches) {
+    m.home = names.get(m.home.id) ?? m.home;
+    m.away = names.get(m.away.id) ?? m.away;
+  }
+
+  return {
+    id: season.id, slug: season.slug, label: season.label, isCurrent: season.is_current, hasDetail: season.detail_level === "full",
+    standings, matches, winner: winner ? names.get(winner.id) ?? winner : null,
+    lastResultDate: matches.filter((m) => m.finished && m.date).map((m) => m.date!).sort().at(-1) ?? null,
+  };
 }

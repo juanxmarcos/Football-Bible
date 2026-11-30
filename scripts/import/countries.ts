@@ -65,6 +65,7 @@ runJob("countries", "wikidata", async () => {
     const { data, error } = await db().from("countries").select("id, wikidata_id");
     if (error) throw new Error(error.message);
     const idByQid = new Map((data ?? []).map((c) => [c.wikidata_id, c.id]));
+    const esSlugs = uniqueSlugs(items, (row) => slugify(row.nameEs ?? row.nameEn), (row) => qid(row.country).toLowerCase());
     const translations = items
       .filter((row) => row.nameEs && idByQid.has(qid(row.country)))
       .map((row) => ({
@@ -72,7 +73,7 @@ runJob("countries", "wikidata", async () => {
         entity_id: idByQid.get(qid(row.country))!,
         locale: "es",
         name: row.nameEs,
-        slug: slugify(row.nameEs ?? row.nameEn),
+        slug: esSlugs.get(row)!,
       }));
     translated = await upsert("translations", translations, "entity_type,entity_id,locale");
   }

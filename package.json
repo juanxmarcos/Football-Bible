@@ -8,7 +8,11 @@
     "start": "next start",
     "lint": "eslint",
     "import:countries": "tsx --env-file=.env.local scripts/import/countries.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "import:leagues": "tsx --env-file=.env.local scripts/import/leagues.ts",
+    "import:find-club": "tsx scripts/import/find-club.mts",
+    "import:winners": "tsx --env-file=.env.local scripts/import/winners.ts",
+    "import:all": "npm run import:countries && npm run import:leagues && npm run import:winners"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.120.0",

@@ -1,0 +1,129 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { AdSlot } from "@/components/AdSlot";
+import { Breadcrumbs } from "@/components/Breadcrumbs";
+import { StandingsTable } from "@/components/StandingsTable";
+import { TeamLink } from "@/components/TeamLink";
+import { getDictionary, isLocale, locales } from "@/lib/i18n";
+import { getCompetition, getSeason, listCompetitions, type MatchRow } from "@/lib/data/competitions";
+import { formatDate } from "@/lib/format";
+import { pageMetadata } from "@/lib/seo";
+import { urls } from "@/lib/urls";
+
+type Props = PageProps<"/[lang]/competitions/[slug]/[season]">;
+
+/** Current seasons are built ahead of time; older seasons are built on first visit and then cached. */
+export async function generateStaticParams() {
+  const all = await Promise.all(
+    locales.map(async (lang) =>
+      (await listCompetitions(lang)).filter((c) => c.currentSeasonSlug).map((c) => ({ lang, slug: c.slug, season: c.currentSeasonSlug! })),
+    ),
+  );
+  return all.flat();
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { lang, slug, season: seasonSlug } = await params;
+  if (!isLocale(lang)) return {};
+  const competition = await getCompetition(lang, slug);
+  const season = competition?.seasons.find((s) => s.slug === seasonSlug);
+  if (!competition || !season) return {};
+  const t = getDictionary(lang);
+  return pageMetadata(lang, `${competition.name} ${season.label}`, t.competition.seasonDescription(competition.name, season.label), {
+    en: urls.season("en", competition.slugs.en, season.slug), es: urls.season("es", competition.slugs.es, season.slug),
+  });
+}
+
+function MatchList({ matches, lang }: { matches: MatchRow[]; lang: "en" | "es" }) {
+  return (
+    <ul className="divide-y divide-border rounded border border-border bg-surface text-sm">
+      {matches.map((m) => (
+        <li key={m.id} className="grid grid-cols-[4.5rem_minmax(0,1fr)_3.25rem_minmax(0,1fr)] items-center gap-2 px-2 py-1.5">
+          <span className="font-mono text-xs text-muted">{m.date ? formatDate(m.date, lang, false) : ""}</span>
+          <span className="truncate text-right"><TeamLink team={m.home} locale={lang} className={m.finished && m.homeScore! > m.awayScore! ? "font-semibold" : ""} /></span>
+          <span className="text-center font-mono tabular-nums">{m.finished ? `${m.homeScore}–${m.awayScore}` : "v"}</span>
+          <span className="truncate"><TeamLink team={m.away} locale={lang} className={m.finished && m.awayScore! > m.homeScore! ? "font-semibold" : ""} /></span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export default async function SeasonPage({ params }: Props) {
+  const { lang, slug, season: seasonSlug } = await params;
+  if (!isLocale(lang)) notFound();
+  const competition = await getCompetition(lang, slug);
+  if (!competition) notFound();
+  const season = await getSeason(lang, competition.id, seasonSlug);
+  if (!season) notFound();
+  const t = getDictionary(lang);
+
+  // Group matches by matchday (or round name), newest played first, upcoming last.
+  const rounds = new Map<string, MatchRow[]>();
+  for (const m of season.matches) {
+    const key = m.matchday !== null ? `${t.competition.matchday} ${m.matchday}` : m.round ?? "";
+    rounds.set(key, [...(rounds.get(key) ?? []), m]);
+  }
+  const played = [...rounds].filter(([, list]) => list.some((m) => m.finished)).reverse();
+  const upcoming = [...rounds].filter(([, list]) => list.every((m) => !m.finished));
+
+  return (
+    <div>
+      <Breadcrumbs items={[
+        { name: t.common.home, href: urls.home(lang) },
+        { name: t.nav.competitions, href: urls.competitions(lang) },
+        { name: competition.name, href: urls.competition(lang, competition.slug) },
+        { name: season.label, href: urls.season(lang, competition.slug, season.slug) },
+      ]} />
+      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{competition.name} <span className="font-mono font-normal text-muted">{season.label}</span></h1>
+      {season.winner && <p className="mt-1 text-sm"><span className="text-muted">{t.competition.champion}:</span> <TeamLink team={season.winner} locale={lang} className="font-medium" /></p>}
+      {season.lastResultDate && season.isCurrent && <p className="mt-1 text-xs text-muted">{t.common.dataThrough} {formatDate(season.lastResultDate, lang)}.</p>}
+
+      <div className="my-5"><AdSlot placement="leaderboard" locale={lang} /></div>
+
+      {season.standings.length === 0 ? (
+        <p className="rounded border border-border bg-surface p-4 text-sm text-muted">{t.competition.summaryOnly}</p>
+      ) : (
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
+          <div className="min-w-0 space-y-8">
+            <section aria-labelledby="standings">
+              <h2 id="standings" className="mb-2 text-lg font-semibold">{t.competition.standings}</h2>
+              <StandingsTable rows={season.standings} locale={lang} />
+              <p className="mt-1.5 max-w-3xl text-xs text-muted">{t.table.tieBreakNote}</p>
+            </section>
+
+            <div className="lg:hidden"><AdSlot placement="rectangle" locale={lang} /></div>
+
+            {played.length > 0 && (
+              <section aria-labelledby="results">
+                <h2 id="results" className="mb-2 text-lg font-semibold">{t.competition.results}</h2>
+                <div className="grid gap-4 xl:grid-cols-2">
+                  {played.map(([round, list]) => (
+                    <div key={round}>
+                      <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">{round}</h3>
+                      <MatchList matches={list} lang={lang} />
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+            {upcoming.length > 0 && (
+              <section aria-labelledby="fixtures">
+                <h2 id="fixtures" className="mb-2 text-lg font-semibold">{t.competition.fixtures}</h2>
+                <div className="grid gap-4 xl:grid-cols-2">
+                  {upcoming.slice(0, 6).map(([round, list]) => (
+                    <div key={round}>
+                      <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">{round}</h3>
+                      <MatchList matches={list} lang={lang} />
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
+          <aside className="hidden lg:block"><div className="sticky top-4"><AdSlot placement="sidebar" locale={lang} /></div></aside>
+        </div>
+      )}
+    </div>
+  );
+}

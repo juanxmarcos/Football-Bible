@@ -1,0 +1,29 @@
+/** Which competitions are imported and where each one's data comes from. Add a row to cover another league. */
+export type LeagueSource = {
+  slug: string;
+  /** File code in openfootball/football.json, e.g. "en.1". */
+  openfootball: string;
+  wikidata: string;
+  countrySlug: string;
+  /** Wikidata countries a club in this league may belong to (England's clubs are filed under the UK). */
+  clubCountries: string[];
+  pointsForWin: number;
+  /** Languages of the club names used by the source (English plus the local language). */
+  languages: string[];
+};
+
+export const LEAGUES: LeagueSource[] = [
+  { slug: "premier-league", openfootball: "en.1", wikidata: "Q9448", countrySlug: "england", clubCountries: ["Q145", "Q21", "Q25"], pointsForWin: 3, languages: ["en"] },
+  { slug: "la-liga", openfootball: "es.1", wikidata: "Q324867", countrySlug: "spain", clubCountries: ["Q29"], pointsForWin: 3, languages: ["en", "es"] },
+  { slug: "serie-a", openfootball: "it.1", wikidata: "Q15804", countrySlug: "italy", clubCountries: ["Q38"], pointsForWin: 3, languages: ["en", "it"] },
+  { slug: "bundesliga", openfootball: "de.1", wikidata: "Q82595", countrySlug: "germany", clubCountries: ["Q183"], pointsForWin: 3, languages: ["en", "de"] },
+  { slug: "ligue-1", openfootball: "fr.1", wikidata: "Q13394", countrySlug: "france", clubCountries: ["Q142", "Q235"], pointsForWin: 3, languages: ["en", "fr"] },
+];
+
+/** First and last season folders to try in openfootball. */
+export const FIRST_SEASON_START = 2010;
+export const CURRENT_SEASON_START = 2026;
+
+export function seasonSlug(startYear: number): string {
+  return `${startYear}-${String((startYear + 1) % 100).padStart(2, "0")}`;
+}

@@ -45,12 +45,32 @@ leagues, seasons and editions are added as rows, not schema changes.
 ## Data imports
 
 Scripts in `scripts/import/` are repeatable: every job upserts, so running it again refreshes data.
-They need `SUPABASE_SECRET_KEY` in `.env.local`. Add `-- --dry-run` to write the rows to
-`data/out/` instead of the database.
+They need `SUPABASE_SECRET_KEY` in `.env.local`. Add `-- --dry-run` to write rows to `data/out/`
+instead of the database (countries job only).
 
-```bash
-npm run import:countries -- --dry-run
-```
+| Command | What it loads | Source |
+|---|---|---|
+| `npm run import:countries` | Countries with English and Spanish names | Wikidata |
+| `npm run import:leagues` | Clubs, stadiums, seasons, matches; standings are computed from results | openfootball + Wikidata |
+| `npm run import:winners` | Every season of each league with its champion | Wikidata |
+| `npm run import:all` | The three above, in order | |
+
+`import:leagues` accepts `-- --league=serie-a` and `-- --from=2025` to refresh only part of the data.
+
+Hand-maintained files in `data/mappings/`:
+
+- `team-names.json` — results-source club name to Wikidata id. New names are matched automatically;
+  if one cannot be matched the import stops and names it. Find the id with
+  `npm run import:find-club -- Q38 lazio` (country Wikidata id, text) and add it to the file.
+- `points-deductions.json` — points removed by league rulings, which results alone cannot show.
+
+Known limits of the free sources:
+
+- openfootball is updated by volunteers and can lag weeks behind real fixtures.
+- Full results start in 2010/11 (England, Germany), 2012/13 (Spain), 2013/14 (Italy), 2014/15 (France).
+  Earlier seasons list only the champion.
+- Clubs level on points are ordered by goal difference, then goals scored; leagues that use
+  head-to-head results first can differ.
 
 Sources: [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing) and
 [openfootball](https://github.com/openfootball/football.json), both public domain (CC0).

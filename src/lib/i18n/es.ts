@@ -1,8 +1,13 @@
 import type en from "./en";
 
 const es: typeof en = {
-  nav: { competitions: "Competiciones", clubs: "Clubes", nationalTeams: "Selecciones", players: "Jugadores", managers: "Entrenadores", rankings: "Clasificaciones", compare: "Comparar", howWeGrade: "Cómo valoramos" },
+  nav: { competitions: "Competiciones", clubs: "Clubes", nationalTeams: "Selecciones", players: "Jugadores", managers: "Entrenadores", rankings: "Clasificaciones", compare: "Comparar", howWeGrade: "Cómo valoramos", menu: "Menú" },
   home: { competitions: "Competiciones", leagues: "Ligas nacionales", clubCups: "Competiciones europeas de clubes", international: "Torneos de selecciones", currentSeason: "Temporada actual", latestEdition: "Última edición" },
-  common: { language: "Idioma", founded: "Fundación" },
+  common: { language: "Idioma", founded: "Fundación", home: "Inicio", season: "Temporada", seasons: "Temporadas", country: "País", city: "Ciudad", stadium: "Estadio", capacity: "Aforo", website: "Sitio oficial", notAvailable: "—", advertisement: "Publicidad", dataThrough: "Resultados hasta el", noData: "Aún no hay datos." },
+  table: { pos: "#", team: "Equipo", club: "Club", played: "PJ", won: "G", drawn: "E", lost: "P", goalsFor: "GF", goalsAgainst: "GC", goalDifference: "DG", points: "Pts",
+    playedLong: "Partidos jugados", wonLong: "Ganados", drawnLong: "Empatados", lostLong: "Perdidos", goalsForLong: "Goles a favor", goalsAgainstLong: "Goles en contra", goalDifferenceLong: "Diferencia de goles", pointsLong: "Puntos", position: "Posición",
+    deduction: "puntos de sanción", tieBreakNote: "Los clubes empatados a puntos se ordenan por diferencia de goles y goles a favor. El orden oficial puede variar en las ligas que usan los enfrentamientos directos." },
+  competition: { format: "Formato", holders: "Campeón vigente", standings: "Clasificación", results: "Resultados", fixtures: "Próximos partidos", winners: "Campeones por temporada", winner: "Campeón", runnerUp: "Subcampeón", mostSuccessful: "Clubes más laureados", titles: "Títulos", lastTitle: "Último título", allSeasons: "Todas las temporadas", currentSeason: "Temporada actual", viewSeason: "Clasificación y resultados completos", champion: "Campeón", matchday: "Jornada", summaryOnly: "Aún no tenemos los resultados completos de esta temporada. Solo consta el campeón.", description: (name: string) => `${name}: formato, clasificación actual, campeones por temporada y clubes más laureados.`, seasonDescription: (name: string, season: string) => `${name} ${season}: clasificación, resultados y calendario.` },
+  club: { facts: "Datos", fullName: "Nombre completo", honours: "Palmarés", champions: "Campeón", runnersUp: "Subcampeón", seasonRecord: "Temporada a temporada", currentSeason: "Temporada actual", recentResults: "Últimos resultados", allClubs: "Clubes", clubsDescription: "Clubes de la temporada actual de cada liga.", description: (name: string) => `${name}: estadio, palmarés, historial liguero temporada a temporada y últimos resultados.` },
 };
 export default es;

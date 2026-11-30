@@ -10,7 +10,8 @@ export type OpenFootballMatch = {
   team1: string;
   team2: string;
   group?: string;
-  score?: { ft?: [number, number]; ht?: [number, number]; et?: [number, number]; p?: [number, number] };
+  /** Usually an object; some files give the full-time score as a bare [home, away] pair. */
+  score?: { ft?: [number, number]; ht?: [number, number]; et?: [number, number]; p?: [number, number] } | [number, number];
   goals1?: { name: string; minute?: number; offset?: number; penalty?: boolean; owngoal?: boolean }[];
   goals2?: { name: string; minute?: number; offset?: number; penalty?: boolean; owngoal?: boolean }[];
 };
@@ -21,4 +22,14 @@ export type OpenFootballSeason = { name: string; matches: OpenFootballMatch[] };
 export async function fetchSeason(seasonFolder: string, fileCode: string): Promise<OpenFootballSeason> {
   const response = await fetchWithRetry(`${BASE}/${seasonFolder}/${fileCode}.json`);
   return (await response.json()) as OpenFootballSeason;
+}
+
+type Pair = [number, number];
+
+/** Normalises the two score shapes the source uses. */
+export function readScore(match: OpenFootballMatch): { ft?: Pair; ht?: Pair; et?: Pair; p?: Pair } {
+  const score = match.score;
+  if (!score) return {};
+  if (Array.isArray(score)) return score.length === 2 && score.every((n) => Number.isInteger(n)) ? { ft: score } : {};
+  return score;
 }

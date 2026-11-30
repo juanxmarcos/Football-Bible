@@ -1,0 +1,56 @@
+import { supabasePublic } from "@/lib/supabase/public";
+import type { Locale } from "@/lib/i18n";
+
+export type TeamRef = { id: number; slug: string; name: string; kind: "club" | "national" };
+
+/** Throws on a database error so a failed query is never rendered as an empty page. */
+export function unwrap<T>(result: { data: T; error: { message: string } | null }, what: string): NonNullable<T> {
+  if (result.error) throw new Error(`${what}: ${result.error.message}`);
+  if (result.data === null || result.data === undefined) throw new Error(`${what}: no data`);
+  return result.data as NonNullable<T>;
+}
+
+/** Translated names and slugs for a set of rows; empty for the default locale. */
+export async function getTranslations(
+  entityType: string, ids: number[], locale: Locale,
+): Promise<Map<number, { name: string | null; slug: string | null; description: string | null }>> {
+  const out = new Map<number, { name: string | null; slug: string | null; description: string | null }>();
+  if (locale === "en" || ids.length === 0) return out;
+  const unique = [...new Set(ids)];
+  for (let i = 0; i < unique.length; i += 200) {
+    const rows = unwrap(
+      await supabasePublic.from("translations").select("entity_id, name, slug, description")
+        .eq("entity_type", entityType).eq("locale", locale).in("entity_id", unique.slice(i, i + 200)),
+      "translations",
+    );
+    for (const row of rows) out.set(row.entity_id, row);
+  }
+  return out;
+}
+
+/** Applies translated team names in place and returns the same refs. */
+export async function localizeTeams<T extends TeamRef | null>(teams: T[], locale: Locale): Promise<T[]> {
+  const present = teams.filter((t): t is NonNullable<T> => t !== null);
+  const tr = await getTranslations("team", present.map((t) => t.id), locale);
+  for (const team of present) {
+    const row = tr.get(team.id);
+    if (row?.name) team.name = row.name;
+    if (row?.slug) team.slug = row.slug;
+  }
+  return teams;
+}
+
+/** Finds a row id by its slug in the given locale: translated slug first, then the default one. */
+export async function resolveSlug(entityType: "competition" | "team", table: "competitions" | "teams", slug: string, locale: Locale, kind?: string): Promise<number | null> {
+  if (locale !== "en") {
+    const tr = unwrap(
+      await supabasePublic.from("translations").select("entity_id").eq("entity_type", entityType).eq("locale", locale).eq("slug", slug).limit(1),
+      "resolveSlug",
+    );
+    if (tr.length > 0) return tr[0].entity_id;
+  }
+  let query = supabasePublic.from(table).select("id").eq("slug", slug);
+  if (kind) query = query.eq("kind", kind);
+  const rows = unwrap(await query.limit(1), "resolveSlug");
+  return rows[0]?.id ?? null;
+}
