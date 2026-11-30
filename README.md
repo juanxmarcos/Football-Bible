@@ -96,6 +96,25 @@ Sources: [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing) and
 [openfootball](https://github.com/openfootball/football.json), both public domain (CC0).
 No crests, logos or player photos are used.
 
+## Admin
+
+`/admin` is for the site owner only (Supabase Auth, email and password).
+
+- First run: open `/admin/login`, choose "Create the admin account", confirm the email Supabase sends,
+  sign in, and enter the one-time setup code. That account becomes the only admin; the code stops working.
+- Find an entity to override any grade with your own value and reasoning (shown on the site as "Manual",
+  never touched by a recompute), or to correct its facts (edited fields are locked against imports).
+- Categories and weights, formula parameters and labels are edited there too.
+- Market value is entered per player with its source, link and date.
+
+## Deploying
+
+The site runs on Vercel. Set these environment variables in the Vercel project: `NEXT_PUBLIC_SUPABASE_URL`,
+`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_SITE_URL` (the public address, no trailing slash) and
+`REVALIDATE_SECRET`. Import scripts run outside Vercel and need the secret keys in their own environment.
+
+The site is installable as an app (web manifest and icons are included).
+
 ## Secrets
 
 `.env.local` is git-ignored. The secret key is used only by scripts and must never be given a

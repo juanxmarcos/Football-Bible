@@ -168,8 +168,8 @@ runJob("people", "football-data+wikidata", async () => {
   const [countries, teamsInDb, existing] = await Promise.all([
     selectAll<{ id: number; name: string; wikidata_id: string }>("countries", "id, name, wikidata_id"),
     selectAll<{ id: number; wikidata_id: string }>("teams", "id, wikidata_id"),
-    selectAll<{ id: number; slug: string; wikidata_id: string | null; football_data_id: number | null; is_player: boolean; is_manager: boolean }>(
-      "people", "id, slug, wikidata_id, football_data_id, is_player, is_manager"),
+    selectAll<{ id: number; slug: string; wikidata_id: string | null; football_data_id: number | null; is_player: boolean; is_manager: boolean; locked_fields: string[] } & Record<string, unknown>>(
+      "people", "id, slug, wikidata_id, football_data_id, is_player, is_manager, locked_fields, name, birth_date, birth_place, position, height_cm"),
   ]);
   const countryByName = new Map(countries.map((c) => [c.name.toLowerCase(), c.id]));
   const countryByQid = new Map(countries.map((c) => [c.wikidata_id, c.id]));
@@ -283,7 +283,7 @@ runJob("people", "football-data+wikidata", async () => {
       usedSlugs.add(personSlug);
     }
     const heightCm = f?.height ? Math.round(Number(f.height) * (Number(f.height) < 3 ? 100 : 1)) : null;
-    const row = {
+    const row: Record<string, unknown> = {
       slug: personSlug, name: p.name, birth_date: day(p.dateOfBirth ?? undefined), birth_place: f?.birthPlace ?? null,
       country_id: (p.nationality ? countryByName.get(p.nationality.toLowerCase()) : undefined) ?? (f?.country ? countryByQid.get(f.country) ?? null : null),
       is_player: playerApiIds.has(p.id) || (q ? hasCareer.has(q) : false) || Boolean(before?.is_player),
@@ -294,6 +294,8 @@ runJob("people", "football-data+wikidata", async () => {
       wikidata_id: q ?? null, football_data_id: p.id, wikipedia_en: f?.enwiki ?? null, wikipedia_es: f?.eswiki ?? null,
       source: q ? "football-data+wikidata" : "football-data",
     };
+    // Facts edited in the admin area are locked: keep the stored value.
+    for (const field of before?.locked_fields ?? []) if (field in row) row[field] = before![field];
     (q ? withQid : withoutQid).push(row);
   }
   // An API id that now belongs to a different Wikidata item must be released from its old row first.

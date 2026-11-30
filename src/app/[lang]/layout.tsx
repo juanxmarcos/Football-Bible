@@ -22,10 +22,13 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Prom
     metadataBase: new URL(siteConfig.url),
     title: { default: `${siteConfig.name} — ${siteConfig.tagline[lang]}`, template: `%s | ${siteConfig.name}` },
     description: siteConfig.description[lang],
+    applicationName: siteConfig.name,
+    appleWebApp: { capable: true, title: siteConfig.shortName, statusBarStyle: "black-translucent" },
+    icons: { icon: "/icon-192.png", apple: "/apple-icon.png" },
   };
 }
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: [{ media: "(prefers-color-scheme: light)", color: "#ffffff" }, { media: "(prefers-color-scheme: dark)", color: "#0a0a0a" }] };
 
 export default async function RootLayout({ children, params }: LayoutProps<"/[lang]">) {
   const { lang } = await params;

@@ -55,6 +55,7 @@ export async function runJob(job: string, source: string, fn: () => Promise<Reco
     if (runId !== null) {
       await db().from("import_runs").update({ status: "ok", stats, finished_at: new Date().toISOString() }).eq("id", runId);
     }
+    await refreshSite();
     console.log(`${job}: done in ${((Date.now() - started) / 1000).toFixed(1)}s`, stats);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -76,5 +77,18 @@ export async function selectAll<T = Record<string, unknown>>(table: string, colu
     if (error) throw new Error(`select ${table}: ${error.message}`);
     out.push(...((data ?? []) as T[]));
     if (!data || data.length < 1000) return out;
+  }
+}
+
+/** Tells the deployed site to drop its cached data, so new imports show at once. Skipped when not configured. */
+async function refreshSite(): Promise<void> {
+  const site = process.env.NEXT_PUBLIC_SITE_URL;
+  const secret = process.env.REVALIDATE_SECRET;
+  if (env.dryRun || !site || !secret || site.includes("localhost")) return;
+  try {
+    const response = await fetch(`${site.replace(/\/$/, "")}/api/revalidate`, { method: "POST", headers: { Authorization: `Bearer ${secret}` } });
+    if (!response.ok) console.warn(`Site refresh returned ${response.status}; pages will update when their cache expires.`);
+  } catch {
+    console.warn("Site refresh failed; pages will update when their cache expires.");
   }
 }
