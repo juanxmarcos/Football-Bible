@@ -53,7 +53,8 @@ instead of the database (countries job only).
 | `npm run import:countries` | Countries with English and Spanish names | Wikidata |
 | `npm run import:leagues` | Clubs, stadiums, seasons, matches; standings are computed from results | openfootball + Wikidata |
 | `npm run import:winners` | Every season of each league with its champion | Wikidata |
-| `npm run import:all` | The three above, in order | |
+| `npm run import:current` | Current season of each league: fixtures, results, official table | football-data.org API |
+| `npm run import:all` | All of the above, in order | |
 
 `import:leagues` accepts `-- --league=serie-a` and `-- --from=2025` to refresh only part of the data.
 
@@ -66,7 +67,10 @@ Hand-maintained files in `data/mappings/`:
 
 Known limits of the free sources:
 
-- openfootball is updated by volunteers and can lag weeks behind real fixtures.
+- openfootball is updated by volunteers and can lag weeks behind, so the current season comes from
+  football-data.org instead. Run `npm run import:current` on a schedule (daily is enough) to keep it fresh.
+  Their terms require the footer credit "Football data provided by the Football-Data.org API" and one
+  API key per website.
 - Full results start in 2010/11 (England, Germany), 2012/13 (Spain), 2013/14 (Italy), 2014/15 (France).
   Earlier seasons list only the champion.
 - Clubs level on points are ordered by goal difference, then goals scored; leagues that use

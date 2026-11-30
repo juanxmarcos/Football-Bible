@@ -25,8 +25,14 @@ async function importLeague(league: LeagueSource, fromYear: number): Promise<Rec
   if (!competition) throw new Error(`competition ${league.slug} is not seeded`);
 
   // 1. Download every available season.
+  // Once the current season has been loaded by import:current (fresher data), leave it alone.
+  const { count: currentFromApi } = await db().from("matches")
+    .select("id, seasons!inner(competition_id, is_current)", { count: "exact", head: true })
+    .eq("seasons.competition_id", competition.id).eq("seasons.is_current", true).eq("source", "football-data");
+  const lastYear = currentFromApi ? CURRENT_SEASON_START - 1 : CURRENT_SEASON_START;
+
   const files = new Map<number, OpenFootballSeason>();
-  for (let year = fromYear; year <= CURRENT_SEASON_START; year++) {
+  for (let year = fromYear; year <= lastYear; year++) {
     try {
       files.set(year, await fetchSeason(seasonSlug(year), league.openfootball));
     } catch {

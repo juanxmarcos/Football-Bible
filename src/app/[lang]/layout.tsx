@@ -73,8 +73,10 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
           </div>
         </header>
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:py-8">{children}</main>
-        <footer className="border-t border-border px-4 py-4 text-center text-xs text-muted">
-          {siteConfig.name} · {siteConfig.tagline[lang]}
+        <footer className="border-t border-border px-4 py-5 text-center text-xs text-muted">
+          <p>{siteConfig.name} · {siteConfig.tagline[lang]}</p>
+          {/* Credits required by the data sources' terms. */}
+          <p className="mt-1">{t.common.dataCredit}</p>
         </footer>
       </body>
     </html>
