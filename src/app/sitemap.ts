@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 import { siteConfig } from "../../site.config";
 import { locales, type Locale } from "@/lib/i18n";
 import { getCompetition, listCompetitions } from "@/lib/data/competitions";
+import { listPeopleSlugs } from "@/lib/data/people";
 import { getTranslations, unwrap } from "@/lib/data/shared";
 import { supabasePublic } from "@/lib/supabase/public";
 import { urls } from "@/lib/urls";
@@ -36,6 +37,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const clubs = unwrap(await supabasePublic.from("teams").select("id, slug").eq("kind", "club").order("id").limit(5000), "sitemap clubs");
   const clubTr = await getTranslations("team", clubs.map((c) => c.id), "es");
   for (const club of clubs) add({ en: urls.club("en", club.slug), es: urls.club("es", clubTr.get(club.id)?.slug ?? club.slug) }, 0.7);
+
+  for (const person of await listPeopleSlugs()) {
+    if (person.isPlayer) add(both((l) => urls.player(l, person.slug)), 0.6);
+    if (person.isManager) add(both((l) => urls.manager(l, person.slug)), 0.6);
+  }
 
   return entries;
 }

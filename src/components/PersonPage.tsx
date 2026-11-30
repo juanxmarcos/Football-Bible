@@ -1,0 +1,216 @@
+import Link from "next/link";
+import { siteConfig } from "../../site.config";
+import { AdSlot } from "@/components/AdSlot";
+import { Breadcrumbs, JsonLd } from "@/components/Breadcrumbs";
+import { Initials, TeamLink } from "@/components/TeamLink";
+import { getDictionary, type Locale } from "@/lib/i18n";
+import type { CareerRow, PersonDetail } from "@/lib/data/people";
+import { formatDate, formatNumber } from "@/lib/format";
+import { urls } from "@/lib/urls";
+
+const num = "px-2 py-1.5 text-right font-mono tabular-nums";
+const head = "px-2 py-1.5 text-right font-medium";
+
+function TeamCell({ row, locale }: { row: CareerRow; locale: Locale }) {
+  return row.team ? <TeamLink team={row.team} locale={locale} /> : <span>{row.teamName}</span>;
+}
+
+function years(row: CareerRow, present: string): string {
+  if (row.startYear === null && row.endYear === null) return "—";
+  const end = row.isCurrent || (row.endYear === null && row.startYear !== null) ? (row.isCurrent ? present : "") : String(row.endYear);
+  return `${row.startYear ?? ""}–${end}`;
+}
+
+/** Career table: years and team pinned on the left, numbers on the right, totals at the bottom. */
+function CareerTable({ rows, locale, appsLabel }: { rows: CareerRow[]; locale: Locale; appsLabel: string }) {
+  const t = getDictionary(locale);
+  const total = (key: "appearances" | "goals") => (rows.some((r) => r[key] !== null) ? rows.reduce((sum, r) => sum + (r[key] ?? 0), 0) : null);
+  return (
+    <div className="card overflow-x-auto">
+      <table className="w-full border-collapse text-sm">
+        <thead className="border-b border-border text-xs text-muted">
+          <tr>
+            <th scope="col" className="w-28 px-2 py-1.5 text-left font-medium">{t.person.years}</th>
+            <th scope="col" className="px-2 py-1.5 text-left font-medium">{t.person.team}</th>
+            <th scope="col" className={head}>{appsLabel}</th>
+            <th scope="col" className={head}>{t.person.goals}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, i) => (
+            <tr key={i} className="border-b border-border last:border-0">
+              <td className="whitespace-nowrap px-2 py-1.5 font-mono tabular-nums text-muted">{years(row, t.person.present)}</td>
+              <th scope="row" className="px-2 py-1.5 text-left font-medium"><TeamCell row={row} locale={locale} /></th>
+              <td className={num}>{row.appearances ?? t.common.notAvailable}</td>
+              <td className={num}>{row.goals ?? t.common.notAvailable}</td>
+            </tr>
+          ))}
+        </tbody>
+        {rows.length > 1 && total("appearances") !== null && (
+          <tfoot className="border-t border-border bg-surface-2 font-semibold">
+            <tr>
+              <td className="px-2 py-1.5" />
+              <th scope="row" className="px-2 py-1.5 text-left">{t.person.total}</th>
+              <td className={num}>{total("appearances")}</td>
+              <td className={num}>{total("goals") ?? t.common.notAvailable}</td>
+            </tr>
+          </tfoot>
+        )}
+      </table>
+    </div>
+  );
+}
+
+/** Shared layout for player and manager pages; `role` decides which sections lead. */
+export function PersonPage({ person, role, locale }: { person: PersonDetail; role: "player" | "manager"; locale: Locale }) {
+  const t = getDictionary(locale);
+  const self = role === "player" ? urls.player(locale, person.slug) : urls.manager(locale, person.slug);
+  const currentTeam = role === "player" ? person.currentTeam : person.currentManagedTeam;
+  const subtitle = [role === "player" && person.position ? t.person.positions[person.position] : role === "manager" ? t.club.manager : null, currentTeam?.name].filter(Boolean).join(" · ");
+
+  const facts: [string, React.ReactNode][] = [
+    [role === "player" ? t.person.currentClub : t.person.currentTeam, currentTeam ? <TeamLink team={currentTeam} locale={locale} className="text-accent" /> : null],
+    [t.person.age, person.age !== null ? <span className="font-mono">{person.age}</span> : null],
+    [t.person.born, person.birthDate ? formatDate(person.birthDate, locale) : null],
+    [t.person.died, person.deathDate ? formatDate(person.deathDate, locale) : null],
+    [t.person.birthPlace, person.birthPlace],
+    [t.person.nationality, person.country],
+    [t.person.position, role === "player" && person.position ? t.person.positions[person.position] : null],
+    [t.person.height, role === "player" && person.heightCm ? <span className="font-mono">{(person.heightCm / 100).toFixed(2)} m</span> : null],
+  ];
+
+  const managerTable = person.managerCareer.length > 0 && (
+    <section aria-labelledby="managerial">
+      <h2 id="managerial" className="mb-2 text-xl font-bold tracking-tight">{t.person.managerialCareer}</h2>
+      <div className="card overflow-x-auto">
+        <table className="w-full min-w-max border-collapse text-sm">
+          <thead className="border-b border-border text-xs text-muted">
+            <tr>
+              <th scope="col" className="w-28 px-2 py-1.5 text-left font-medium">{t.person.years}</th>
+              <th scope="col" className="sticky left-0 bg-surface px-2 py-1.5 text-left font-medium">{t.person.team}</th>
+              <th scope="col" className={head}><abbr title={t.table.playedLong} className="no-underline">{t.person.matches}</abbr></th>
+              <th scope="col" className={head}><abbr title={t.table.wonLong} className="no-underline">{t.table.won}</abbr></th>
+              <th scope="col" className={head}><abbr title={t.table.drawnLong} className="no-underline">{t.table.drawn}</abbr></th>
+              <th scope="col" className={head}><abbr title={t.table.lostLong} className="no-underline">{t.table.lost}</abbr></th>
+              <th scope="col" className={head}>{t.person.winPct}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {person.managerCareer.map((row, i) => (
+              <tr key={i} className="border-b border-border last:border-0">
+                <td className="whitespace-nowrap px-2 py-1.5 font-mono tabular-nums text-muted">{years(row, t.person.present)}</td>
+                <th scope="row" className="px-2 py-1.5 text-left font-medium"><TeamCell row={row} locale={locale} /></th>
+                {row.played > 0 ? (
+                  <>
+                    <td className={num}>{row.played}</td><td className={num}>{row.won}</td><td className={num}>{row.drawn}</td><td className={num}>{row.lost}</td>
+                    <td className={`${num} font-semibold`}>{formatNumber(Math.round((row.won / row.played) * 1000) / 10, locale)}</td>
+                  </>
+                ) : (
+                  <td colSpan={5} className={`${num} text-muted`}>{t.common.notAvailable}</td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-1.5 max-w-3xl text-xs text-muted">{t.person.recordNote}</p>
+    </section>
+  );
+
+  const playerTables = (
+    <>
+      {person.clubCareer.length > 0 && (
+        <section aria-labelledby="club-career">
+          <h2 id="club-career" className="mb-2 text-xl font-bold tracking-tight">{t.person.clubCareer}</h2>
+          <CareerTable rows={person.clubCareer} locale={locale} appsLabel={t.person.apps} />
+          <p className="mt-1.5 max-w-3xl text-xs text-muted">{t.person.statsNote}</p>
+        </section>
+      )}
+      {person.international.length > 0 && (
+        <section aria-labelledby="international">
+          <h2 id="international" className="mb-2 text-xl font-bold tracking-tight">{t.person.international}</h2>
+          <CareerTable rows={person.international} locale={locale} appsLabel={t.person.caps} />
+        </section>
+      )}
+      {person.youthCareer.length > 0 && (
+        <section aria-labelledby="youth">
+          <h2 id="youth" className="mb-2 text-xl font-bold tracking-tight">{t.person.youthCareer}</h2>
+          <CareerTable rows={person.youthCareer} locale={locale} appsLabel={t.person.apps} />
+        </section>
+      )}
+    </>
+  );
+
+  return (
+    <div>
+      <Breadcrumbs items={[
+        { name: t.common.home, href: urls.home(locale) },
+        ...(currentTeam && currentTeam.kind === "club" ? [{ name: currentTeam.name, href: urls.club(locale, currentTeam.slug) }] : []),
+        { name: person.name, href: self },
+      ]} />
+      <JsonLd data={{
+        "@context": "https://schema.org", "@type": "Person", name: person.name, url: `${siteConfig.url}${self}`,
+        jobTitle: role === "player" ? "Footballer" : "Football manager",
+        ...(person.birthDate ? { birthDate: person.birthDate } : {}),
+        ...(person.country ? { nationality: person.country } : {}),
+        ...(currentTeam ? { memberOf: { "@type": "SportsTeam", name: currentTeam.name } } : {}),
+      }} />
+
+      <div className="flex items-center gap-3">
+        <Initials name={person.name} size="lg" />
+        <div className="min-w-0">
+          <h1 className="display text-3xl sm:text-5xl">{person.name}</h1>
+          {subtitle && <p className="text-sm text-muted">{subtitle}</p>}
+        </div>
+      </div>
+
+      <div className="my-5"><AdSlot placement="leaderboard" locale={locale} /></div>
+
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="min-w-0 space-y-8">
+          {role === "manager" ? managerTable : playerTables}
+          <div className="lg:hidden"><AdSlot placement="rectangle" locale={locale} /></div>
+          {role === "manager" ? (person.isPlayer ? playerTables : null) : managerTable}
+        </div>
+
+        <aside className="space-y-6">
+          <section aria-labelledby="facts" className="card overflow-hidden">
+            <h2 id="facts" className="border-b border-border px-3 py-2 text-sm font-semibold">{t.club.facts}</h2>
+            <dl className="divide-y divide-border text-sm">
+              {facts.filter(([, value]) => value).map(([label, value]) => (
+                <div key={label} className="flex justify-between gap-4 px-3 py-1.5">
+                  <dt className="shrink-0 text-muted">{label}</dt>
+                  <dd className="min-w-0 text-right">{value}</dd>
+                </div>
+              ))}
+              {role === "player" && (
+                <div className="flex justify-between gap-4 px-3 py-1.5">
+                  <dt className="shrink-0 text-muted">{t.person.marketValue}</dt>
+                  <dd className="min-w-0 text-right">
+                    {person.marketValue ? (
+                      <>
+                        <span className="font-mono">{new Intl.NumberFormat(locale === "es" ? "es-ES" : "en-GB", { style: "currency", currency: person.marketValue.currency, notation: "compact" }).format(person.marketValue.value)}</span>
+                        <span className="block text-xs text-muted">
+                          {person.marketValue.sourceUrl ? <a href={person.marketValue.sourceUrl} rel="noopener nofollow" className="hover:underline">{person.marketValue.source}</a> : person.marketValue.source}
+                          {" · "}{formatDate(person.marketValue.asOf, locale)}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-muted">{t.person.marketValueNone}</span>
+                    )}
+                  </dd>
+                </div>
+              )}
+            </dl>
+          </section>
+          {person.isPlayer && person.isManager && (
+            <Link href={role === "player" ? urls.manager(locale, person.slug) : urls.player(locale, person.slug)} className="card block px-3 py-2 text-sm font-medium text-accent hover:underline">
+              {role === "player" ? t.person.alsoManager : t.person.alsoPlayer} →
+            </Link>
+          )}
+          <AdSlot placement="sidebar" locale={locale} />
+        </aside>
+      </div>
+    </div>
+  );
+}

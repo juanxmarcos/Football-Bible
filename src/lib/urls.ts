@@ -8,4 +8,6 @@ export const urls = {
   season: (l: Locale, slug: string, season: string) => `/${l}/competitions/${slug}/${season}`,
   clubs: (l: Locale) => `/${l}/clubs`,
   club: (l: Locale, slug: string) => `/${l}/clubs/${slug}`,
+  player: (l: Locale, slug: string) => `/${l}/players/${slug}`,
+  manager: (l: Locale, slug: string) => `/${l}/managers/${slug}`,
 };

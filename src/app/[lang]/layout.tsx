@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { siteConfig } from "../../../site.config";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
+import { SearchBox } from "@/components/SearchBox";
 import { urls } from "@/lib/urls";
 import "./globals.css";
 
@@ -57,6 +58,7 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
                 ))}
               </ul>
             </nav>
+            <SearchBox lang={lang} labels={t.search} />
             <nav aria-label={t.common.language} className="flex shrink-0 rounded-full border border-border bg-surface-2 p-0.5 text-xs font-semibold">
               {locales.map((l) => (
                 <Link

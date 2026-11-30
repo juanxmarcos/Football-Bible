@@ -1,0 +1,162 @@
+import { cacheLife, cacheTag } from "next/cache";
+import { supabasePublic } from "@/lib/supabase/public";
+import type { Locale } from "@/lib/i18n";
+import { getTranslations, localizeTeams, unwrap, type TeamRef } from "./shared";
+
+export type Position = "GK" | "DF" | "MF" | "FW";
+
+function ageOn(birth: string, on: Date): number {
+  const b = new Date(`${birth}T00:00:00Z`);
+  let age = on.getUTCFullYear() - b.getUTCFullYear();
+  if (on.getUTCMonth() < b.getUTCMonth() || (on.getUTCMonth() === b.getUTCMonth() && on.getUTCDate() < b.getUTCDate())) age--;
+  return age;
+}
+
+/** "Spain men's national football team" -> "Spain"; club labels lose their "F.C." suffix. */
+function cleanTeamLabel(label: string): string {
+  return label
+    .replace(/\s+(men's\s+)?national\s+(association\s+)?(football|soccer)\s+team$/i, "")
+    .replace(/\s+national\s+under-(\d+)\s+(association\s+)?(football|soccer)\s+team$/i, " U$1")
+    .replace(/\b((?:[A-Za-z]\.){2,})/g, (m) => m.replace(/\./g, ""))
+    .replace(/\s+(FC|AFC|CF)$/i, "")
+    .trim();
+}
+
+export type SquadPlayer = { id: number; slug: string; name: string; position: Position | null; age: number | null; country: string | null; shirtNumber: number | null; since: number | null; appearances: number | null; goals: number | null };
+export type ClubPeople = { manager: { slug: string; name: string; since: number | null } | null; squad: SquadPlayer[] };
+
+/** Current manager and squad of a team. */
+export async function getClubPeople(locale: Locale, teamId: number): Promise<ClubPeople> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("people");
+
+  const [squadRes, managerRes] = await Promise.all([
+    supabasePublic.from("player_spells")
+      .select("shirt_number, start_year, appearances, goals, people!inner(id, slug, name, position, birth_date, countries!people_country_id_fkey(id, name))")
+      .eq("team_id", teamId).eq("is_current", true).limit(200),
+    supabasePublic.from("manager_spells").select("start_year, people!inner(slug, name)").eq("team_id", teamId).eq("is_current", true)
+      .order("start_year", { ascending: false, nullsFirst: false }).limit(1),
+  ]);
+  const rows = unwrap(squadRes, "squad");
+  type P = { id: number; slug: string; name: string; position: Position | null; birth_date: string | null; countries: { id: number; name: string } | null };
+  const countryTr = await getTranslations("country", rows.map((r) => (r.people as unknown as P).countries?.id).filter((v): v is number => Boolean(v)), locale);
+  const now = new Date();
+  const order = { GK: 0, DF: 1, MF: 2, FW: 3 } as const;
+
+  // One row per player, even if Wikidata lists two open spells at the club.
+  const squad = new Map<number, SquadPlayer>();
+  for (const r of rows) {
+    const p = r.people as unknown as P;
+    if (squad.has(p.id)) continue;
+    squad.set(p.id, {
+      id: p.id, slug: p.slug, name: p.name, position: p.position, age: p.birth_date ? ageOn(p.birth_date, now) : null,
+      country: p.countries ? countryTr.get(p.countries.id)?.name ?? p.countries.name : null,
+      shirtNumber: r.shirt_number, since: r.start_year, appearances: r.appearances, goals: r.goals,
+    });
+  }
+  const m = unwrap(managerRes, "manager")[0];
+  const mp = m?.people as unknown as { slug: string; name: string } | undefined;
+  return {
+    manager: mp ? { slug: mp.slug, name: mp.name, since: m.start_year } : null,
+    squad: [...squad.values()].sort((a, b) => (a.position ? order[a.position] : 9) - (b.position ? order[b.position] : 9) || a.name.localeCompare(b.name)),
+  };
+}
+
+export type CareerRow = { team: TeamRef | null; teamName: string; startYear: number | null; endYear: number | null; isCurrent: boolean; appearances: number | null; goals: number | null };
+
+export type PersonDetail = {
+  id: number; slug: string; name: string; isPlayer: boolean; isManager: boolean;
+  birthDate: string | null; deathDate: string | null; age: number | null; birthPlace: string | null; country: string | null;
+  position: Position | null; heightCm: number | null; retired: boolean;
+  currentTeam: TeamRef | null;
+  clubCareer: CareerRow[]; youthCareer: CareerRow[]; international: CareerRow[];
+  managerCareer: (CareerRow & { played: number; won: number; drawn: number; lost: number })[];
+  currentManagedTeam: TeamRef | null;
+  marketValue: { value: number; currency: string; source: string; sourceUrl: string | null; asOf: string } | null;
+};
+
+/** A player or manager by slug. `role` checks the person really has that profile. */
+export async function getPerson(locale: Locale, slug: string, role: "player" | "manager"): Promise<PersonDetail | null> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("people");
+
+  const people = unwrap(
+    await supabasePublic.from("people")
+      .select("id, slug, name, is_player, is_manager, birth_date, death_date, birth_place, position, height_cm, retired, countries!people_country_id_fkey(id, name)")
+      .eq("slug", slug).eq(role === "player" ? "is_player" : "is_manager", true).limit(1),
+    "getPerson",
+  );
+  const p = people[0];
+  if (!p) return null;
+
+  const TEAM = "teams(id, slug, name, kind)";
+  const [playerRes, managerRes, valueRes] = await Promise.all([
+    supabasePublic.from("player_spells").select(`team_name, start_year, end_year, is_current, is_youth, is_national, appearances, goals, ${TEAM}`).eq("person_id", p.id).limit(200),
+    supabasePublic.from("manager_spells").select(`team_id, team_name, start_year, end_year, start_date, end_date, is_current, is_national, ${TEAM}`).eq("person_id", p.id).limit(100),
+    supabasePublic.from("market_values").select("value, currency, source, source_url, as_of").eq("person_id", p.id).eq("is_current", true).limit(1),
+  ]);
+  const playerSpells = unwrap(playerRes, "player spells");
+  const managerSpells = unwrap(managerRes, "manager spells");
+
+  const teams = new Map<number, TeamRef>();
+  const ref = (t: unknown): TeamRef | null => {
+    const team = t as TeamRef | null;
+    if (!team) return null;
+    if (!teams.has(team.id)) teams.set(team.id, team);
+    return teams.get(team.id)!;
+  };
+  const byStart = (a: CareerRow, b: CareerRow) => (a.startYear ?? 9999) - (b.startYear ?? 9999) || (a.endYear ?? 9999) - (b.endYear ?? 9999);
+  const toRow = (s: (typeof playerSpells)[number]): CareerRow => ({
+    team: ref(s.teams), teamName: cleanTeamLabel(s.team_name ?? ""), startYear: s.start_year, endYear: s.end_year, isCurrent: s.is_current,
+    appearances: s.appearances, goals: s.goals,
+  });
+
+  const clubCareer = playerSpells.filter((s) => !s.is_national && !s.is_youth).map(toRow).sort(byStart);
+  const youthCareer = playerSpells.filter((s) => !s.is_national && s.is_youth).map(toRow).sort(byStart);
+  const international = playerSpells.filter((s) => s.is_national).map(toRow).sort(byStart);
+
+  // Win/draw/loss per managerial spell, from the league matches we hold between its start and end dates.
+  const managerCareer = await Promise.all(managerSpells.map(async (s) => {
+    const row = { team: ref(s.teams), teamName: cleanTeamLabel(s.team_name ?? ""), startYear: s.start_year, endYear: s.end_year, isCurrent: s.is_current, appearances: null, goals: null, played: 0, won: 0, drawn: 0, lost: 0 };
+    if (s.team_id && s.start_date) {
+      let query = supabasePublic.from("matches").select("home_team_id, home_score, away_score")
+        .or(`home_team_id.eq.${s.team_id},away_team_id.eq.${s.team_id}`).eq("status", "finished").gte("match_date", s.start_date).limit(1000);
+      if (s.end_date) query = query.lte("match_date", s.end_date);
+      for (const m of unwrap(await query, "manager matches")) {
+        const own = m.home_team_id === s.team_id ? m.home_score! : m.away_score!;
+        const other = m.home_team_id === s.team_id ? m.away_score! : m.home_score!;
+        row.played++;
+        if (own > other) row.won++; else if (own === other) row.drawn++; else row.lost++;
+      }
+    }
+    return row;
+  }));
+  managerCareer.sort(byStart);
+
+  await localizeTeams([...teams.values()], locale);
+  const country = p.countries as unknown as { id: number; name: string } | null;
+  const countryTr = country ? (await getTranslations("country", [country.id], locale)).get(country.id) : undefined;
+  const value = unwrap(valueRes, "market value")[0];
+
+  return {
+    id: p.id, slug: p.slug, name: p.name, isPlayer: p.is_player, isManager: p.is_manager,
+    birthDate: p.birth_date, deathDate: p.death_date, age: p.birth_date && !p.death_date ? ageOn(p.birth_date, new Date()) : null,
+    birthPlace: p.birth_place, country: countryTr?.name ?? country?.name ?? null, position: p.position, heightCm: p.height_cm, retired: p.retired,
+    currentTeam: clubCareer.find((s) => s.isCurrent)?.team ?? null,
+    clubCareer, youthCareer, international, managerCareer,
+    currentManagedTeam: managerCareer.find((s) => s.isCurrent)?.team ?? null,
+    marketValue: value ? { value: Number(value.value), currency: value.currency, source: value.source, sourceUrl: value.source_url, asOf: value.as_of } : null,
+  };
+}
+
+/** Slugs for the sitemap. */
+export async function listPeopleSlugs(): Promise<{ slug: string; isPlayer: boolean; isManager: boolean }[]> {
+  const out: { slug: string; isPlayer: boolean; isManager: boolean }[] = [];
+  for (let from = 0; ; from += 1000) {
+    const rows = unwrap(await supabasePublic.from("people").select("slug, is_player, is_manager").order("id").range(from, from + 999), "people slugs");
+    out.push(...rows.map((r) => ({ slug: r.slug, isPlayer: r.is_player, isManager: r.is_manager })));
+    if (rows.length < 1000) return out;
+  }
+}

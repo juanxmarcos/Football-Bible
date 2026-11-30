@@ -7,6 +7,7 @@ import { Breadcrumbs, JsonLd } from "@/components/Breadcrumbs";
 import { Initials, TeamLink } from "@/components/TeamLink";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
 import { getClub, listCurrentClubSlugs } from "@/lib/data/clubs";
+import { getClubPeople, type SquadPlayer } from "@/lib/data/people";
 import { formatDate, formatNumber } from "@/lib/format";
 import { pageMetadata } from "@/lib/seo";
 import { urls } from "@/lib/urls";
@@ -33,12 +34,17 @@ export default async function ClubPage({ params }: Props) {
   const club = await getClub(lang, slug);
   if (!club) notFound();
   const t = getDictionary(lang);
+  const { manager, squad } = await getClubPeople(lang, club.id);
+  const squadGroups = (["GK", "DF", "MF", "FW", "other"] as const)
+    .map((key) => ({ key, players: squad.filter((p: SquadPlayer) => (p.position ?? "other") === key) }))
+    .filter((g) => g.players.length > 0);
   const current = club.seasons.find((s) => s.isCurrent);
   const num = "px-2 py-1.5 text-right font-mono tabular-nums";
   const head = "px-2 py-1.5 text-right font-medium";
 
   const facts: [string, React.ReactNode][] = [
     [t.club.fullName, club.officialName],
+    [t.club.manager, manager ? <Link href={urls.manager(lang, manager.slug)} className="text-accent hover:underline">{manager.name}</Link> : null],
     [t.common.founded, club.foundedYear ? <span className="font-mono">{club.foundedYear}</span> : null],
     [t.common.stadium, club.stadium?.name],
     [t.common.capacity, club.stadium?.capacity ? <span className="font-mono">{formatNumber(club.stadium.capacity, lang)}</span> : null],
@@ -94,6 +100,46 @@ export default async function ClubPage({ params }: Props) {
                   </div>
                 ))}
               </dl>
+            </section>
+          )}
+
+          {squad.length > 0 && (
+            <section aria-labelledby="squad">
+              <h2 id="squad" className="mb-2 text-xl font-bold tracking-tight">{t.club.squad}</h2>
+              <div className="card overflow-x-auto">
+                <table className="w-full min-w-max border-collapse text-sm">
+                  <thead className="border-b border-border text-xs text-muted">
+                    <tr>
+                      <th scope="col" className="sticky left-0 z-10 bg-surface px-2 py-1.5 text-left font-medium shadow-[1px_0_0_var(--border)]">{t.nav.players}</th>
+                      <th scope="col" className="px-2 py-1.5 text-left font-medium">{t.person.nationality}</th>
+                      <th scope="col" className={head}>{t.person.age}</th>
+                      <th scope="col" className={`${head} hidden sm:table-cell`}>{t.person.since}</th>
+                      <th scope="col" className={head}>{t.person.apps}</th>
+                      <th scope="col" className={head}>{t.person.goals}</th>
+                    </tr>
+                  </thead>
+                  {squadGroups.map((group) => (
+                    <tbody key={group.key}>
+                      <tr className="border-b border-border bg-surface-2">
+                        <th scope="colgroup" colSpan={6} className="sticky left-0 px-2 py-1 text-left text-[10px] font-semibold uppercase tracking-widest text-muted">{t.person.positionsPlural[group.key]}</th>
+                      </tr>
+                      {group.players.map((p) => (
+                        <tr key={p.id} className="border-b border-border last:border-0">
+                          <th scope="row" className="sticky left-0 z-10 max-w-[10.5rem] truncate bg-surface px-2 py-1.5 text-left font-medium shadow-[1px_0_0_var(--border)] sm:max-w-none">
+                            <Link href={urls.player(lang, p.slug)} className="hover:underline">{p.name}</Link>
+                          </th>
+                          <td className="whitespace-nowrap px-2 py-1.5 text-muted">{p.country ?? t.common.notAvailable}</td>
+                          <td className={num}>{p.age ?? t.common.notAvailable}</td>
+                          <td className={`${num} hidden text-muted sm:table-cell`}>{p.since ?? t.common.notAvailable}</td>
+                          <td className={num}>{p.appearances ?? t.common.notAvailable}</td>
+                          <td className={num}>{p.goals ?? t.common.notAvailable}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  ))}
+                </table>
+              </div>
+              <p className="mt-1.5 max-w-3xl text-xs text-muted">{t.club.squadNote} {t.person.statsNote}</p>
             </section>
           )}
 
