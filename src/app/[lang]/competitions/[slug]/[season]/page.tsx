@@ -36,7 +36,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 function MatchList({ matches, lang }: { matches: MatchRow[]; lang: "en" | "es" }) {
   return (
-    <ul className="divide-y divide-border rounded border border-border bg-surface text-sm">
+    <ul className="card divide-y divide-border overflow-hidden text-sm">
       {matches.map((m) => (
         <li key={m.id} className="grid grid-cols-[4.5rem_minmax(0,1fr)_3.25rem_minmax(0,1fr)] items-center gap-2 px-2 py-1.5">
           <span className="font-mono text-xs text-muted">{m.date ? formatDate(m.date, lang, false) : ""}</span>
@@ -75,19 +75,19 @@ export default async function SeasonPage({ params }: Props) {
         { name: competition.name, href: urls.competition(lang, competition.slug) },
         { name: season.label, href: urls.season(lang, competition.slug, season.slug) },
       ]} />
-      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{competition.name} <span className="font-mono font-normal text-muted">{season.label}</span></h1>
+      <h1 className="display text-3xl sm:text-5xl">{competition.name} <span className="font-mono font-normal text-muted">{season.label}</span></h1>
       {season.winner && <p className="mt-1 text-sm"><span className="text-muted">{t.competition.champion}:</span> <TeamLink team={season.winner} locale={lang} className="font-medium" /></p>}
       {season.lastResultDate && season.isCurrent && <p className="mt-1 text-xs text-muted">{t.common.dataThrough} {formatDate(season.lastResultDate, lang)}.</p>}
 
       <div className="my-5"><AdSlot placement="leaderboard" locale={lang} /></div>
 
       {season.standings.length === 0 ? (
-        <p className="rounded border border-border bg-surface p-4 text-sm text-muted">{t.competition.summaryOnly}</p>
+        <p className="card p-4 text-sm text-muted">{t.competition.summaryOnly}</p>
       ) : (
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
           <div className="min-w-0 space-y-8">
             <section aria-labelledby="standings">
-              <h2 id="standings" className="mb-2 text-lg font-semibold">{t.competition.standings}</h2>
+              <h2 id="standings" className="mb-2 text-xl font-bold tracking-tight">{t.competition.standings}</h2>
               <StandingsTable rows={season.standings} locale={lang} />
               <p className="mt-1.5 max-w-3xl text-xs text-muted">{t.table.tieBreakNote}</p>
             </section>
@@ -96,7 +96,7 @@ export default async function SeasonPage({ params }: Props) {
 
             {played.length > 0 && (
               <section aria-labelledby="results">
-                <h2 id="results" className="mb-2 text-lg font-semibold">{t.competition.results}</h2>
+                <h2 id="results" className="mb-2 text-xl font-bold tracking-tight">{t.competition.results}</h2>
                 <div className="grid gap-4 xl:grid-cols-2">
                   {played.map(([round, list]) => (
                     <div key={round}>
@@ -109,7 +109,7 @@ export default async function SeasonPage({ params }: Props) {
             )}
             {upcoming.length > 0 && (
               <section aria-labelledby="fixtures">
-                <h2 id="fixtures" className="mb-2 text-lg font-semibold">{t.competition.fixtures}</h2>
+                <h2 id="fixtures" className="mb-2 text-xl font-bold tracking-tight">{t.competition.fixtures}</h2>
                 <div className="grid gap-4 xl:grid-cols-2">
                   {upcoming.slice(0, 6).map(([round, list]) => (
                     <div key={round}>

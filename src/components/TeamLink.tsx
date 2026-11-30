@@ -18,9 +18,9 @@ export function Initials({ name, size = "md" }: { name: string; size?: "md" | "l
   const words = name.replace(/[^\p{L}\p{N} ]/gu, " ").split(/\s+/).filter((w) => w.length > 0);
   const significant = words.filter((w) => w.length > 2 || words.length === 1);
   const letters = (significant.length >= 2 ? significant.slice(0, 2).map((w) => w[0]) : [(significant[0] ?? words[0] ?? "?").slice(0, 2)]).join("").toUpperCase();
-  const box = size === "lg" ? "h-14 w-14 text-lg" : "h-7 w-7 text-[11px]";
+  const box = size === "lg" ? "h-16 w-16 rounded-2xl text-xl" : "h-8 w-8 text-[11px]";
   return (
-    <span aria-hidden="true" className={`${box} inline-flex shrink-0 items-center justify-center rounded bg-border font-semibold tracking-tight text-muted`}>
+    <span aria-hidden="true" className={`${box} inline-flex shrink-0 items-center justify-center rounded-xl bg-ink font-bold tracking-tight text-on-ink`}>
       {letters}
     </span>
   );

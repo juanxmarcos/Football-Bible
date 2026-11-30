@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { siteConfig } from "../../../site.config";
 import { AdSlot } from "@/components/AdSlot";
 import { CompetitionGroups } from "@/components/CompetitionGroups";
-import { isLocale } from "@/lib/i18n";
+import { getDictionary, isLocale } from "@/lib/i18n";
 import { listCompetitions } from "@/lib/data/competitions";
 import { pageMetadata } from "@/lib/seo";
 import { urls } from "@/lib/urls";
@@ -18,16 +18,32 @@ export async function generateMetadata({ params }: PageProps<"/[lang]">): Promis
 export default async function HomePage({ params }: PageProps<"/[lang]">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
+  const t = getDictionary(lang);
   const competitions = await listCompetitions(lang);
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-          <Link href={urls.home(lang)}>{siteConfig.name}</Link>
-        </h1>
-        <p className="mt-1 max-w-2xl text-sm text-muted">{siteConfig.description[lang]}</p>
-      </div>
+    <div className="space-y-8">
+      {/* Dark hero panel: headline on the left, intro on the right, then a scrolling row of competitions. */}
+      <section className="overflow-hidden rounded-3xl bg-ink px-5 py-8 text-on-ink sm:px-10 sm:py-12">
+        <div className="grid gap-6 lg:grid-cols-2 lg:items-end">
+          <h1 className="display text-4xl sm:text-6xl lg:text-7xl">
+            {t.home.heroLead} <span className="accent-text">{t.home.heroAccent}</span> {t.home.heroTail}
+          </h1>
+          <p className="max-w-md text-base text-on-ink-muted sm:text-lg lg:justify-self-end">{t.home.heroIntro}</p>
+        </div>
+        <h2 className="mb-3 mt-8 text-xs font-semibold uppercase tracking-widest text-on-ink-muted">{t.home.browse}</h2>
+        <ul className="-mx-5 flex snap-x gap-3 overflow-x-auto px-5 pb-1 sm:-mx-10 sm:px-10">
+          {competitions.map((c) => (
+            <li key={c.id} className="w-40 shrink-0 snap-start sm:w-44">
+              <Link href={urls.competition(lang, c.slug)} className="flex h-32 flex-col justify-between rounded-2xl border border-ink-border bg-ink-surface p-3 hover:border-on-ink-muted">
+                <span className="font-semibold leading-tight">{c.name}</span>
+                <span className="font-mono text-xs text-on-ink-muted">{c.currentSeasonLabel}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+
       <AdSlot placement="leaderboard" locale={lang} />
       <CompetitionGroups competitions={competitions} locale={lang} />
     </div>

@@ -19,7 +19,7 @@ export function AdSlot({ placement, locale }: { placement: keyof typeof PLACEMEN
     <div
       data-ad-slot={placement}
       aria-hidden="true"
-      className={`${PLACEMENTS[placement]} flex shrink-0 items-center justify-center rounded border border-dashed border-border text-[10px] uppercase tracking-widest text-muted/60`}
+      className={`${PLACEMENTS[placement]} flex shrink-0 items-center justify-center rounded-2xl border border-dashed border-border text-[10px] uppercase tracking-widest text-muted/60`}
     >
       {t.common.advertisement}
     </div>

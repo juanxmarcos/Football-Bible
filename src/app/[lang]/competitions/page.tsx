@@ -22,7 +22,7 @@ export default async function CompetitionsPage({ params }: PageProps<"/[lang]/co
   return (
     <div>
       <Breadcrumbs items={[{ name: t.common.home, href: urls.home(lang) }, { name: t.nav.competitions, href: urls.competitions(lang) }]} />
-      <h1 className="mb-4 text-2xl font-semibold tracking-tight">{t.nav.competitions}</h1>
+      <h1 className="mb-4 display text-3xl sm:text-4xl">{t.nav.competitions}</h1>
       <CompetitionGroups competitions={await listCompetitions(lang)} locale={lang} />
     </div>
   );

@@ -55,7 +55,7 @@ export default async function CompetitionPage({ params }: Props) {
         ...(competition.foundedYear ? { foundingDate: String(competition.foundedYear) } : {}),
       }} />
 
-      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{competition.name}</h1>
+      <h1 className="display text-3xl sm:text-5xl">{competition.name}</h1>
       <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
         {competition.country && <div className="flex gap-1.5"><dt className="text-muted">{t.common.country}:</dt><dd>{competition.country}</dd></div>}
         {competition.foundedYear && <div className="flex gap-1.5"><dt className="text-muted">{t.common.founded}:</dt><dd className="font-mono">{competition.foundedYear}</dd></div>}
@@ -70,7 +70,7 @@ export default async function CompetitionPage({ params }: Props) {
           {current && season && season.standings.length > 0 && (
             <section aria-labelledby="standings">
               <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4">
-                <h2 id="standings" className="text-lg font-semibold">{t.competition.standings} <span className="font-mono text-base font-normal text-muted">{current.label}</span></h2>
+                <h2 id="standings" className="text-xl font-bold tracking-tight">{t.competition.standings} <span className="font-mono text-base font-normal text-muted">{current.label}</span></h2>
                 <Link href={urls.season(lang, competition.slug, current.slug)} className="text-sm text-accent hover:underline">{t.competition.viewSeason} →</Link>
               </div>
               <StandingsTable rows={season.standings} locale={lang} />
@@ -82,8 +82,8 @@ export default async function CompetitionPage({ params }: Props) {
 
           {competition.mostSuccessful.length > 0 && (
             <section aria-labelledby="most-successful">
-              <h2 id="most-successful" className="mb-2 text-lg font-semibold">{t.competition.mostSuccessful}</h2>
-              <div className="overflow-x-auto rounded border border-border bg-surface">
+              <h2 id="most-successful" className="mb-2 text-xl font-bold tracking-tight">{t.competition.mostSuccessful}</h2>
+              <div className="card overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead className="border-b border-border text-xs text-muted">
                     <tr>
@@ -107,8 +107,8 @@ export default async function CompetitionPage({ params }: Props) {
           )}
 
           <section aria-labelledby="winners">
-            <h2 id="winners" className="mb-2 text-lg font-semibold">{t.competition.winners}</h2>
-            <div className="overflow-x-auto rounded border border-border bg-surface">
+            <h2 id="winners" className="mb-2 text-xl font-bold tracking-tight">{t.competition.winners}</h2>
+            <div className="card overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="border-b border-border text-xs text-muted">
                   <tr>

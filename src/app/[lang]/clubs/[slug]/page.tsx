@@ -65,7 +65,7 @@ export default async function ClubPage({ params }: Props) {
       <div className="flex items-center gap-3">
         <Initials name={club.name} size="lg" />
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{club.name}</h1>
+          <h1 className="display text-3xl sm:text-5xl">{club.name}</h1>
           <p className="text-sm text-muted">{[club.city, club.country].filter(Boolean).join(", ")}</p>
         </div>
       </div>
@@ -76,7 +76,7 @@ export default async function ClubPage({ params }: Props) {
         <div className="min-w-0 space-y-8">
           {current && (
             <section aria-labelledby="current">
-              <h2 id="current" className="mb-2 text-lg font-semibold">
+              <h2 id="current" className="mb-2 text-xl font-bold tracking-tight">
                 {t.club.currentSeason}{" "}
                 <Link href={urls.season(lang, current.competition.slug, current.seasonSlug)} className="text-base font-normal text-accent hover:underline">
                   {current.competition.name} <span className="font-mono">{current.seasonLabel}</span>
@@ -88,8 +88,8 @@ export default async function ClubPage({ params }: Props) {
                   [t.table.position, current.position], [t.table.playedLong, current.played], [t.table.wonLong, current.won], [t.table.drawnLong, current.drawn],
                   [t.table.lostLong, current.lost], [t.table.goalsForLong, current.goalsFor], [t.table.goalsAgainstLong, current.goalsAgainst], [t.table.pointsLong, current.points],
                 ] as const).map(([label, value]) => (
-                  <div key={label} className="rounded border border-border bg-surface px-1 py-2">
-                    <dd className="font-mono text-lg font-semibold tabular-nums">{value}</dd>
+                  <div key={label} className="card px-1 py-2">
+                    <dd className="font-mono text-xl font-bold tracking-tight tabular-nums">{value}</dd>
                     <dt className="text-[10px] leading-tight text-muted">{label}</dt>
                   </div>
                 ))}
@@ -99,10 +99,10 @@ export default async function ClubPage({ params }: Props) {
 
           {club.titles.length > 0 && (
             <section aria-labelledby="honours">
-              <h2 id="honours" className="mb-2 text-lg font-semibold">{t.club.honours}</h2>
+              <h2 id="honours" className="mb-2 text-xl font-bold tracking-tight">{t.club.honours}</h2>
               <ul className="space-y-2">
                 {club.titles.map((row) => (
-                  <li key={row.competition.slug} className="rounded border border-border bg-surface px-3 py-2 text-sm">
+                  <li key={row.competition.slug} className="card px-3 py-2 text-sm">
                     <Link href={urls.competition(lang, row.competition.slug)} className="font-medium hover:underline">{row.competition.name}</Link>
                     {row.won.length > 0 && (
                       <p className="mt-1"><span className="font-medium">{t.club.champions} ({row.won.length}):</span> <span className="font-mono text-xs text-muted">{row.won.join(", ")}</span></p>
@@ -120,8 +120,8 @@ export default async function ClubPage({ params }: Props) {
 
           {club.seasons.length > 0 && (
             <section aria-labelledby="seasons">
-              <h2 id="seasons" className="mb-2 text-lg font-semibold">{t.club.seasonRecord}</h2>
-              <div className="overflow-x-auto rounded border border-border bg-surface">
+              <h2 id="seasons" className="mb-2 text-xl font-bold tracking-tight">{t.club.seasonRecord}</h2>
+              <div className="card overflow-x-auto">
                 <table className="w-full min-w-max border-collapse text-sm">
                   <thead className="border-b border-border text-xs text-muted">
                     <tr>
@@ -162,8 +162,8 @@ export default async function ClubPage({ params }: Props) {
 
           {club.recentMatches.length > 0 && (
             <section aria-labelledby="recent">
-              <h2 id="recent" className="mb-2 text-lg font-semibold">{t.club.recentResults}</h2>
-              <ul className="divide-y divide-border rounded border border-border bg-surface text-sm">
+              <h2 id="recent" className="mb-2 text-xl font-bold tracking-tight">{t.club.recentResults}</h2>
+              <ul className="card divide-y divide-border overflow-hidden text-sm">
                 {club.recentMatches.map((m) => (
                   <li key={m.id} className="grid grid-cols-[5.5rem_minmax(0,1fr)_3.25rem_minmax(0,1fr)] items-center gap-2 px-2 py-1.5">
                     <span className="font-mono text-xs text-muted">{m.date ? formatDate(m.date, lang) : ""}</span>
@@ -178,7 +178,7 @@ export default async function ClubPage({ params }: Props) {
         </div>
 
         <aside className="space-y-6">
-          <section aria-labelledby="facts" className="rounded border border-border bg-surface">
+          <section aria-labelledby="facts" className="card">
             <h2 id="facts" className="border-b border-border px-3 py-2 text-sm font-semibold">{t.club.facts}</h2>
             <dl className="divide-y divide-border text-sm">
               {facts.filter(([, value]) => value).map(([label, value]) => (

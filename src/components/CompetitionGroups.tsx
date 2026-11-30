@@ -15,12 +15,12 @@ export function CompetitionGroups({ competitions, locale }: { competitions: Comp
     <div className="space-y-8">
       {groups.map((group) => (
         <section key={group.title}>
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">{group.title}</h2>
+          <h2 className="display mb-3 text-2xl">{group.title}</h2>
           <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {group.items.map((c) => (
               <li key={c.id}>
-                <Link href={urls.competition(locale, c.slug)} className="block rounded border border-border bg-surface px-3 py-2 hover:border-accent">
-                  <div className="font-medium">{c.name}</div>
+                <Link href={urls.competition(locale, c.slug)} className="card block px-4 py-3 transition-shadow hover:shadow-md">
+                  <div className="font-semibold">{c.name}</div>
                   <dl className="mt-1 flex flex-wrap gap-x-4 text-xs text-muted">
                     {c.currentSeasonLabel && (
                       <div className="flex gap-1">

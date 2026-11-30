@@ -23,7 +23,7 @@ export default async function ClubsPage({ params }: PageProps<"/[lang]/clubs">) 
   return (
     <div>
       <Breadcrumbs items={[{ name: t.common.home, href: urls.home(lang) }, { name: t.nav.clubs, href: urls.clubs(lang) }]} />
-      <h1 className="text-2xl font-semibold tracking-tight">{t.club.allClubs}</h1>
+      <h1 className="display text-3xl sm:text-4xl">{t.club.allClubs}</h1>
       <p className="mb-5 mt-1 text-sm text-muted">{t.club.clubsDescription}</p>
       <div className="space-y-8">
         {groups.map((group) => (
@@ -35,7 +35,7 @@ export default async function ClubsPage({ params }: PageProps<"/[lang]/clubs">) 
             <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
               {group.clubs.map((club) => (
                 <li key={club.id}>
-                  <Link href={urls.club(lang, club.slug)} className="flex items-center gap-2 rounded border border-border bg-surface px-2 py-1.5 hover:border-accent">
+                  <Link href={urls.club(lang, club.slug)} className="flex items-center gap-2 card px-2 py-1.5 hover:border-accent">
                     <Initials name={club.name} />
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-medium">{club.name}</span>
