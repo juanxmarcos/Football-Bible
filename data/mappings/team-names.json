@@ -1,4 +1,16 @@
 {
+  "austria": {
+    "LASK Linz": "Q392310"
+  },
+  "azerbaijan": {
+    "Sabah FK": "Q43082535"
+  },
+  "belgium": {
+    "Club Brugge KV": "Q190916"
+  },
+  "czech-republic": {
+    "SK Slavia Praha": "Q194393"
+  },
   "england": {
     "AFC Bournemouth": "Q19568",
     "Arsenal FC": "Q9617",
@@ -143,6 +155,9 @@
     "VfL Wolfsburg": "Q101859",
     "Werder Bremen": "Q51976"
   },
+  "greece": {
+    "PAE AEK": "Q201584"
+  },
   "italy": {
     "AC Cesena": "Q6664",
     "AC Milan": "Q1543",
@@ -192,6 +207,21 @@
     "US Sassuolo Calcio": "Q8603",
     "Venezia FC": "Q501245"
   },
+  "netherlands": {
+    "Feyenoord Rotterdam": "Q134241",
+    "PSV": "Q11938"
+  },
+  "norway": {
+    "FK Bodø/Glimt": "Q478167",
+    "Viking FK": "Q211177"
+  },
+  "portugal": {
+    "FC Porto": "Q128446",
+    "Sporting Clube de Portugal": "Q75729"
+  },
+  "slovakia": {
+    "ŠK Slovan Bratislava": "Q192253"
+  },
   "spain": {
     "Athletic Club": "Q8687",
     "Atlético Madrid": "Q8701",
@@ -237,5 +267,12 @@
     "UD Las Palmas": "Q11979",
     "Valencia CF": "Q10333",
     "Villarreal CF": "Q12297"
+  },
+  "turkey": {
+    "Fenerbahçe SK": "Q6601875",
+    "Galatasaray SK": "Q495299"
+  },
+  "ukraine": {
+    "FK Shakhtar Donetsk": "Q172969"
   }
 }

@@ -188,7 +188,8 @@ export async function upsertClubs(
 
   const rows = facts.map((f) => {
     const before = existing.get(f.id);
-    const name = DISPLAY_OVERRIDES[f.id] ?? pickName(f.label, sourceNames.get(f.id) ?? []);
+    // A known club keeps its name unless this run brings names from a results source.
+    const name = DISPLAY_OVERRIDES[f.id] ?? (before && !sourceNames.has(f.id) ? (before.name as string) : pickName(f.label, sourceNames.get(f.id) ?? []));
     let slug = before?.slug as string | undefined;
     if (!slug) {
       slug = slugify(name);
@@ -199,7 +200,7 @@ export async function upsertClubs(
     const row: Record<string, unknown> = {
       kind: "club", slug, name, official_name: f.label,
       // Monaco plays in France but is its own country; everything else takes the league's country.
-      country_id: (f.country === "Q235" ? countryByQid.get("Q235") : undefined) ?? defaultCountryId ?? (f.country ? countryByQid.get(f.country) ?? null : null),
+      country_id: (f.country === "Q235" ? countryByQid.get("Q235") : undefined) ?? defaultCountryId ?? (before?.country_id as number | null | undefined) ?? (f.country ? countryByQid.get(f.country) ?? null : null),
       city: f.venueCity ?? f.hq ?? null,
       founded_year: f.inception ? Number(f.inception.slice(0, 4)) : null,
       stadium_id: f.venue ? stadiumByQid.get(f.venue) ?? null : null,

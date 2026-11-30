@@ -8,6 +8,8 @@ import { StandingsTable } from "@/components/StandingsTable";
 import { TeamLink } from "@/components/TeamLink";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
 import { getCompetition, getSeason, listCompetitions } from "@/lib/data/competitions";
+import { ScorersTable } from "@/components/ScorersTable";
+import { getScorers } from "@/lib/data/people";
 import { formatDate } from "@/lib/format";
 import { pageMetadata } from "@/lib/seo";
 import { urls } from "@/lib/urls";
@@ -39,6 +41,7 @@ export default async function CompetitionPage({ params }: Props) {
 
   const current = competition.seasons.find((s) => s.isCurrent) ?? null;
   const season = current ? await getSeason(lang, competition.id, current.slug) : null;
+  const scorers = season ? await getScorers(lang, { seasonId: season.id }, 10) : [];
   const holders = competition.seasons.find((s) => s.winner)?.winner ?? null;
   const isLeague = competition.kind === "league";
 
@@ -75,6 +78,13 @@ export default async function CompetitionPage({ params }: Props) {
               </div>
               <StandingsTable rows={season.standings} locale={lang} />
               {season.lastResultDate && <p className="mt-1.5 text-xs text-muted">{t.common.dataThrough} {formatDate(season.lastResultDate, lang)}.</p>}
+            </section>
+          )}
+
+          {scorers.length > 0 && current && (
+            <section aria-labelledby="scorers">
+              <h2 id="scorers" className="mb-2 text-xl font-bold tracking-tight">{t.person.topScorers} <span className="font-mono text-base font-normal text-muted">{current.label}</span></h2>
+              <ScorersTable rows={scorers} locale={lang} />
             </section>
           )}
 

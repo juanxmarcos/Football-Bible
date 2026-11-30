@@ -7,7 +7,8 @@ import { Breadcrumbs, JsonLd } from "@/components/Breadcrumbs";
 import { Initials, TeamLink } from "@/components/TeamLink";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
 import { getClub, listCurrentClubSlugs } from "@/lib/data/clubs";
-import { getClubPeople, type SquadPlayer } from "@/lib/data/people";
+import { ScorersTable } from "@/components/ScorersTable";
+import { getClubPeople, getScorers, type SquadPlayer } from "@/lib/data/people";
 import { formatDate, formatNumber } from "@/lib/format";
 import { pageMetadata } from "@/lib/seo";
 import { urls } from "@/lib/urls";
@@ -35,6 +36,7 @@ export default async function ClubPage({ params }: Props) {
   if (!club) notFound();
   const t = getDictionary(lang);
   const { manager, squad } = await getClubPeople(lang, club.id);
+  const scorers = await getScorers(lang, { teamId: club.id }, 8);
   const squadGroups = (["GK", "DF", "MF", "FW", "other"] as const)
     .map((key) => ({ key, players: squad.filter((p: SquadPlayer) => (p.position ?? "other") === key) }))
     .filter((g) => g.players.length > 0);
@@ -140,6 +142,13 @@ export default async function ClubPage({ params }: Props) {
                 </table>
               </div>
               <p className="mt-1.5 max-w-3xl text-xs text-muted">{t.club.squadNote} {t.person.statsNote}</p>
+            </section>
+          )}
+
+          {scorers.length > 0 && (
+            <section aria-labelledby="scorers">
+              <h2 id="scorers" className="mb-2 text-xl font-bold tracking-tight">{t.club.topScorers}</h2>
+              <ScorersTable rows={scorers} locale={lang} showTeam={false} />
             </section>
           )}
 

@@ -1,13 +1,18 @@
 /**
- * Imports players and managers of clubs in a current season from Wikidata (CC0):
- * personal facts, club and national-team career, current squad membership and current manager.
- * Usage: npm run import:people [-- --club=arsenal]
+ * Imports players and managers of clubs in the current league seasons.
+ *  - Who is at each club now, the head coach and this season's scorers: football-data.org API.
+ *  - Career history, birthplace, height: Wikidata (CC0), matched by date of birth and name.
+ * Needs FOOTBALL_DATA_API_KEY in .env.local.
+ * Usage: npm run import:people [-- --league=premier-league]
  */
-import { db, runJob, upsert } from "./lib/db";
+import { CURRENT_SEASON_START, LEAGUES, seasonSlug } from "./config";
+import { resolveTeamNames } from "./lib/clubs";
+import { db, runJob, selectAll, upsert } from "./lib/db";
+import { fetchWithRetry } from "./lib/http";
 import { slugify } from "./lib/slug";
 import { qid, sparql } from "./lib/wikidata";
 
-const onlyClub = process.argv.find((a) => a.startsWith("--club="))?.split("=")[1];
+const onlyLeague = process.argv.find((a) => a.startsWith("--league="))?.split("=")[1];
 const values = (ids: string[]) => ids.map((id) => `wd:${id}`).join(" ");
 const chunk = <T,>(list: T[], size: number) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
 const year = (date?: string) => (date ? Number(date.slice(0, 4)) : null);
@@ -97,149 +102,262 @@ async function personFacts(people: string[]): Promise<Map<string, Facts>> {
   return out;
 }
 
-runJob("people", "wikidata", async () => {
-  // Clubs playing in a current season.
-  const { data: seasonTeams, error } = await db().from("season_teams")
-    .select("teams!inner(id, slug, wikidata_id, kind), seasons!inner(is_current)").eq("seasons.is_current", true).eq("teams.kind", "club");
-  if (error) throw new Error(error.message);
-  const clubs = [...new Map((seasonTeams ?? []).map((r) => r.teams as unknown as { id: number; slug: string; wikidata_id: string }).map((t) => [t.wikidata_id, t])).values()]
-    .filter((c) => !onlyClub || c.slug === onlyClub);
-  const clubQids = clubs.map((c) => c.wikidata_id);
+// ---------- football-data.org ----------
+type ApiPerson = { id: number; name: string; position?: string | null; dateOfBirth?: string | null; nationality?: string | null };
+type ApiTeam = { id: number; name: string; coach?: ApiPerson | null; squad?: ApiPerson[] };
+type ApiScorer = { player: ApiPerson; team: { id: number; name: string }; playedMatches: number | null; goals: number | null; assists: number | null };
 
-  // 1. Candidate squad members: an open-ended membership of the club.
-  const candidates = new Set<string>();
-  for (const batch of chunk(clubQids, 12)) {
-    const rows = await sparql(`
-      SELECT DISTINCT ?person WHERE {
-        VALUES ?club { ${values(batch)} }
-        ?person p:P54 ?st . ?st ps:P54 ?club . FILTER NOT EXISTS { ?st pq:P582 ?end }
-        ?person wdt:P31 wd:Q5 ; wdt:P21 wd:Q6581097 ; wdt:P569 ?born . FILTER (YEAR(?born) >= 1984)
-        FILTER NOT EXISTS { ?person wdt:P570 ?died }
-      }`);
-    for (const r of rows) candidates.add(qid(r.person));
-  }
+let lastCall = 0;
+async function api<T>(path: string): Promise<T> {
+  const wait = lastCall + 6500 - Date.now(); // free tier: 10 calls per minute
+  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+  lastCall = Date.now();
+  const response = await fetchWithRetry(`https://api.football-data.org/v4${path}`, { headers: { "X-Auth-Token": process.env.FOOTBALL_DATA_API_KEY ?? "" } });
+  return (await response.json()) as T;
+}
 
-  // 2. Current managers: the most recent open-ended head coach statement per club.
-  const managerByClub = new Map<string, { person: string; start?: string }>();
-  for (const batch of chunk(clubQids, 40)) {
+function apiPosition(label?: string | null): "GK" | "DF" | "MF" | "FW" | null {
+  if (!label) return null;
+  const l = label.toLowerCase();
+  if (l.includes("keeper")) return "GK";
+  if (/defen|back/.test(l)) return "DF";
+  if (l.includes("midfield")) return "MF";
+  if (/offen|forward|wing|striker|attack/.test(l)) return "FW";
+  return null;
+}
+
+// ---------- matching API people to Wikidata ----------
+const tokens = (name: string) => slugify(name).split("-").filter((t) => t.length >= 3);
+
+/** Finds the Wikidata item for each person: a footballer or manager born on the same day who shares a name. */
+async function matchToWikidata(people: ApiPerson[]): Promise<Map<number, string>> {
+  const withDob = people.filter((p) => p.dateOfBirth && /^\d{4}-\d{2}-\d{2}$/.test(p.dateOfBirth));
+  const byDob = new Map<string, { id: string; names: string[] }[]>();
+  for (const batch of chunk([...new Set(withDob.map((p) => p.dateOfBirth!))], 40)) {
     const rows = await sparql(`
-      SELECT ?club ?person ?start WHERE {
-        VALUES ?club { ${values(batch)} }
-        ?club p:P286 ?st . ?st ps:P286 ?person . FILTER NOT EXISTS { ?st pq:P582 ?end }
-        ?person wdt:P31 wd:Q5 . OPTIONAL { ?st pq:P580 ?start }
+      SELECT ?person ?dob ?name WHERE {
+        VALUES ?dob { ${batch.map((d) => `"${d}T00:00:00Z"^^xsd:dateTime`).join(" ")} }
+        ?person wdt:P569 ?dob ; wdt:P106 ?job . VALUES ?job { wd:Q937857 wd:Q628099 }
+        { ?person rdfs:label ?name } UNION { ?person skos:altLabel ?name }
+        FILTER (lang(?name) IN ("en", "es", "de", "fr", "it", "pt"))
       }`);
+    const byPerson = new Map<string, { id: string; dob: string; names: string[] }>();
     for (const r of rows) {
-      const club = qid(r.club);
-      const current = managerByClub.get(club);
-      if (!current || (r.start ?? "") > (current.start ?? "")) managerByClub.set(club, { person: qid(r.person), start: r.start });
+      const id = qid(r.person);
+      if (!byPerson.has(id)) byPerson.set(id, { id, dob: r.dob.slice(0, 10), names: [] });
+      byPerson.get(id)!.names.push(r.name);
     }
-  }
-  const managers = new Set([...managerByClub.values()].map((m) => m.person));
-
-  // 3. Careers decide who is really in a squad today: the open-ended club spell must be the player's latest.
-  const careers = await playerCareers([...new Set([...candidates, ...managers])]);
-  const byPerson = new Map<string, Spell[]>();
-  for (const s of careers) byPerson.set(s.person, [...(byPerson.get(s.person) ?? []), s]);
-
-  const clubSet = new Set(clubQids);
-  const squad = new Map<string, string>(); // person -> club
-  for (const person of candidates) {
-    const senior = (byPerson.get(person) ?? []).filter((s) => !s.national && !NOT_SENIOR.test(s.teamLabel));
-    const open = senior.filter((s) => !s.end && clubSet.has(s.team)).sort((a, b) => (b.start ?? "").localeCompare(a.start ?? ""))[0];
-    if (!open) continue;
-    const others = senior.filter((s) => s !== open);
-    // With a start date: nothing may have started later. Without one: every other spell must have ended.
-    const isLatest = open.start
-      ? others.every((s) => (s.start ?? "") <= open.start!)
-      : others.every((s) => Boolean(s.end));
-    if (isLatest) squad.set(person, open.team);
+    for (const c of byPerson.values()) byDob.set(c.dob, [...(byDob.get(c.dob) ?? []), c]);
   }
 
-  const people = [...new Set([...squad.keys(), ...managers])];
-  const facts = await personFacts(people);
-  const coaching = await managerCareers([...managers]);
+  const out = new Map<number, string>();
+  for (const p of withDob) {
+    const mine = new Set(tokens(p.name));
+    const scored = (byDob.get(p.dateOfBirth!) ?? [])
+      .map((c) => ({ id: c.id, score: Math.max(...c.names.map((n) => tokens(n).filter((t) => mine.has(t)).length)) }))
+      .filter((c) => c.score > 0)
+      .sort((a, b) => b.score - a.score);
+    // Accept a clear winner only: one candidate, or one that shares more of the name than any other.
+    if (scored.length === 1 || (scored.length > 1 && scored[0].score > scored[1].score)) out.set(p.id, scored[0].id);
+  }
+  return out;
+}
 
-  // 4. People rows. Existing slugs never change.
-  const [{ data: countries }, { data: existing }, { data: teams }] = await Promise.all([
-    db().from("countries").select("id, wikidata_id"),
-    db().from("people").select("id, slug, wikidata_id, is_player, is_manager").limit(100000),
-    db().from("teams").select("id, wikidata_id").limit(10000),
+runJob("people", "football-data+wikidata", async () => {
+  const slug = seasonSlug(CURRENT_SEASON_START);
+  const [countries, teamsInDb, existing] = await Promise.all([
+    selectAll<{ id: number; name: string; wikidata_id: string }>("countries", "id, name, wikidata_id"),
+    selectAll<{ id: number; wikidata_id: string }>("teams", "id, wikidata_id"),
+    selectAll<{ id: number; slug: string; wikidata_id: string | null; football_data_id: number | null; is_player: boolean; is_manager: boolean }>(
+      "people", "id, slug, wikidata_id, football_data_id, is_player, is_manager"),
   ]);
-  const countryByQid = new Map((countries ?? []).map((c) => [c.wikidata_id as string, c.id as number]));
-  const teamByQid = new Map((teams ?? []).map((t) => [t.wikidata_id as string, t.id as number]));
-  const before = new Map((existing ?? []).map((p) => [p.wikidata_id as string, p]));
-  const usedSlugs = new Set((existing ?? []).map((p) => p.slug as string));
+  const countryByName = new Map(countries.map((c) => [c.name.toLowerCase(), c.id]));
+  const countryByQid = new Map(countries.map((c) => [c.wikidata_id, c.id]));
+  const teamByQid = new Map(teamsInDb.map((t) => [t.wikidata_id, t.id]));
 
-  const rows = people.filter((id) => facts.has(id)).map((id) => {
-    const f = facts.get(id)!;
-    let slug = before.get(id)?.slug as string | undefined;
-    if (!slug) {
-      slug = slugify(f.name) || id.toLowerCase();
-      if (usedSlugs.has(slug) && f.born) slug = `${slug}-${f.born.slice(0, 4)}`;
-      if (usedSlugs.has(slug)) slug = `${slug}-${id.toLowerCase()}`;
-      usedSlugs.add(slug);
+  // 1. Squads, coaches and scorers from the API.
+  type Member = { person: ApiPerson; teamId: number; role: "player" | "manager" };
+  const members: Member[] = [];
+  const scorers: { scorer: ApiScorer; seasonId: number; teamId: number }[] = [];
+  for (const league of LEAGUES.filter((l) => !onlyLeague || l.slug === onlyLeague)) {
+    const { data: season } = await db().from("seasons").select("id, competitions!inner(slug)").eq("competitions.slug", league.slug).eq("slug", slug).single();
+    if (!season) throw new Error(`${league.slug}: season ${slug} is missing; run import:current first`);
+    const { teams } = await api<{ teams: ApiTeam[] }>(`/competitions/${league.footballData}/teams?season=${CURRENT_SEASON_START}`);
+    const { resolved, unresolved } = await resolveTeamNames(league.countrySlug, teams.map((t) => t.name), league.clubCountries, league.languages);
+    if (unresolved.length > 0) throw new Error(`Unresolved team names for ${league.slug}: ${unresolved.join(" | ")}`);
+    const teamId = (name: string) => teamByQid.get(resolved.get(name)!)!;
+
+    for (const t of teams) await db().from("teams").update({ football_data_id: t.id }).eq("wikidata_id", resolved.get(t.name)!);
+    for (const team of teams) {
+      for (const player of team.squad ?? []) members.push({ person: player, teamId: teamId(team.name), role: "player" });
+      if (team.coach?.id && team.coach.name) members.push({ person: team.coach, teamId: teamId(team.name), role: "manager" });
     }
-    const hadPlayingCareer = (byPerson.get(id) ?? []).length > 0;
-    const heightCm = f.height ? Math.round(Number(f.height) * (Number(f.height) < 3 ? 100 : 1)) : null;
-    return {
-      slug, name: f.name, birth_date: day(f.born), death_date: day(f.died), birth_place: f.birthPlace ?? null,
-      country_id: f.country ? countryByQid.get(f.country) ?? null : null,
-      is_player: squad.has(id) || hadPlayingCareer || Boolean(before.get(id)?.is_player),
-      is_manager: managers.has(id) || Boolean(before.get(id)?.is_manager),
-      position: position(f.position), position_detail: f.position ?? null,
+    const top = await api<{ scorers: ApiScorer[] }>(`/competitions/${league.footballData}/scorers?season=${CURRENT_SEASON_START}&limit=100`);
+    const teamIdByApiId = new Map(teams.map((t) => [t.id, teamId(t.name)]));
+    for (const scorer of top.scorers) {
+      const id = teamIdByApiId.get(scorer.team.id);
+      if (id) scorers.push({ scorer, seasonId: season.id as number, teamId: id });
+    }
+  }
+
+  // Champions League clubs from outside the five leagues: squads and coaches, plus the competition's scorers.
+  if (!onlyLeague) {
+    const withApiId = await selectAll<{ id: number; football_data_id: number | null }>("teams", "id, football_data_id");
+    const teamIdByApiId = new Map(withApiId.filter((t) => t.football_data_id).map((t) => [t.football_data_id!, t.id]));
+    const alreadyCovered = new Set(members.map((m) => m.teamId));
+    const { data: season } = await db().from("seasons").select("id, competitions!inner(slug)").eq("competitions.slug", "champions-league").eq("slug", slug).maybeSingle();
+    if (season) {
+      const { teams } = await api<{ teams: ApiTeam[] }>(`/competitions/CL/teams?season=${CURRENT_SEASON_START}`);
+      for (const team of teams) {
+        const id = teamIdByApiId.get(team.id);
+        if (!id || alreadyCovered.has(id)) continue;
+        for (const player of team.squad ?? []) members.push({ person: player, teamId: id, role: "player" });
+        if (team.coach?.id && team.coach.name) members.push({ person: team.coach, teamId: id, role: "manager" });
+      }
+      const top = await api<{ scorers: ApiScorer[] }>(`/competitions/CL/scorers?season=${CURRENT_SEASON_START}&limit=100`);
+      for (const scorer of top.scorers) {
+        const id = teamIdByApiId.get(scorer.team.id);
+        if (id) scorers.push({ scorer, seasonId: season.id as number, teamId: id });
+      }
+    }
+  }
+
+  // 2. Match to Wikidata, then fetch facts and careers for everyone matched.
+  const apiPeople = [...new Map([...members.map((m) => m.person), ...scorers.map((s) => s.scorer.player)].map((p) => [p.id, p])).values()];
+  const qidByApiId = await matchToWikidata(apiPeople);
+  const matched = [...new Set(qidByApiId.values())];
+  const facts = await personFacts(matched);
+  const careers = await playerCareers(matched);
+  const managerApiIds = new Set(members.filter((m) => m.role === "manager").map((m) => m.person.id));
+  const coaching = await managerCareers([...new Set([...managerApiIds].map((id) => qidByApiId.get(id)).filter((q): q is string => Boolean(q)))]);
+  const hasCareer = new Set(careers.map((s) => s.person));
+
+  // 3. People rows. Existing slugs never change.
+  const beforeByQid = new Map(existing.filter((p) => p.wikidata_id).map((p) => [p.wikidata_id!, p]));
+  const beforeByApi = new Map(existing.filter((p) => p.football_data_id).map((p) => [p.football_data_id!, p]));
+  const usedSlugs = new Set(existing.map((p) => p.slug));
+  const playerApiIds = new Set([...members.filter((m) => m.role === "player").map((m) => m.person.id), ...scorers.map((s) => s.scorer.player.id)]);
+
+  // A person first seen without a Wikidata match and matched later would collide on the API id: drop the old row.
+  const stale = existing.filter((p) => !p.wikidata_id && p.football_data_id && qidByApiId.has(p.football_data_id)).map((p) => p.id);
+  for (const batch of chunk(stale, 200)) await db().from("people").delete().in("id", batch);
+
+  const usedQids = new Set<string>();
+  const withQid: Record<string, unknown>[] = [];
+  const withoutQid: Record<string, unknown>[] = [];
+  for (const p of apiPeople) {
+    let q = qidByApiId.get(p.id);
+    if (q && usedQids.has(q)) q = undefined; // two API people matched one item: keep the first
+    if (q) usedQids.add(q);
+    const f = q ? facts.get(q) : undefined;
+    const before = (q ? beforeByQid.get(q) : undefined) ?? beforeByApi.get(p.id);
+    let personSlug: string | undefined = before?.slug;
+    if (!personSlug) {
+      personSlug = slugify(p.name) || `person-${p.id}`;
+      if (usedSlugs.has(personSlug) && p.dateOfBirth) personSlug = `${personSlug}-${p.dateOfBirth.slice(0, 4)}`;
+      if (usedSlugs.has(personSlug)) personSlug = `${personSlug}-${p.id}`;
+      usedSlugs.add(personSlug);
+    }
+    const heightCm = f?.height ? Math.round(Number(f.height) * (Number(f.height) < 3 ? 100 : 1)) : null;
+    const row = {
+      slug: personSlug, name: p.name, birth_date: day(p.dateOfBirth ?? undefined), birth_place: f?.birthPlace ?? null,
+      country_id: (p.nationality ? countryByName.get(p.nationality.toLowerCase()) : undefined) ?? (f?.country ? countryByQid.get(f.country) ?? null : null),
+      is_player: playerApiIds.has(p.id) || (q ? hasCareer.has(q) : false) || Boolean(before?.is_player),
+      is_manager: managerApiIds.has(p.id) || Boolean(before?.is_manager),
+      position: apiPosition(p.position) ?? position(f?.position), position_detail: p.position ?? f?.position ?? null,
       height_cm: heightCm && heightCm > 140 && heightCm < 230 ? heightCm : null,
-      retired: !squad.has(id) && hadPlayingCareer,
-      wikidata_id: id, wikipedia_en: f.enwiki ?? null, wikipedia_es: f.eswiki ?? null, source: "wikidata",
+      retired: !playerApiIds.has(p.id) && Boolean(q && hasCareer.has(q)),
+      wikidata_id: q ?? null, football_data_id: p.id, wikipedia_en: f?.enwiki ?? null, wikipedia_es: f?.eswiki ?? null,
+      source: q ? "football-data+wikidata" : "football-data",
     };
-  });
-  await upsert("people", rows, "wikidata_id");
+    (q ? withQid : withoutQid).push(row);
+  }
+  // An API id that now belongs to a different Wikidata item must be released from its old row first.
+  const moving = withQid
+    .filter((r) => { const b = beforeByApi.get(r.football_data_id as number); return b && b.wikidata_id && b.wikidata_id !== r.wikidata_id; })
+    .map((r) => r.football_data_id as number);
+  for (const batch of chunk(moving, 300)) await db().from("people").update({ football_data_id: null }).in("football_data_id", batch);
+  await upsert("people", withQid, "wikidata_id");
+  await upsert("people", withoutQid, "football_data_id");
 
-  const { data: after } = await db().from("people").select("id, wikidata_id").limit(100000);
-  const personId = new Map((after ?? []).map((p) => [p.wikidata_id as string, p.id as number]));
-  const ids = people.map((q) => personId.get(q)).filter((v): v is number => v !== undefined);
+  const after = await selectAll<{ id: number; wikidata_id: string | null; football_data_id: number | null }>("people", "id, wikidata_id, football_data_id");
+  const idByApi = new Map(after.filter((p) => p.football_data_id).map((p) => [p.football_data_id!, p.id]));
+  const idByQid = new Map(after.filter((p) => p.wikidata_id).map((p) => [p.wikidata_id!, p.id]));
+  const touched = apiPeople.map((p) => idByApi.get(p.id)).filter((v): v is number => v !== undefined);
 
-  // 5. Spells: replace this run's people wholesale so removed statements disappear too.
-  for (const batch of chunk(ids, 200)) {
-    await db().from("player_spells").delete().in("person_id", batch).eq("source", "wikidata");
-    await db().from("manager_spells").delete().in("person_id", batch).eq("source", "wikidata");
+  // 4. Spells: replace wholesale for the people in this run.
+  for (const batch of chunk(touched, 200)) {
+    await db().from("player_spells").delete().in("person_id", batch);
+    await db().from("manager_spells").delete().in("person_id", batch);
   }
   const num = (v?: string) => (v !== undefined && Number.isFinite(Number(v)) ? Math.round(Number(v)) : null);
-  const playerSpells = careers.filter((s) => personId.has(s.person) && facts.has(s.person)).map((s, i) => ({
-    person_id: personId.get(s.person)!, team_id: teamByQid.get(s.team) ?? null, team_name: s.teamLabel, team_wikidata_id: s.team,
-    is_national: s.national, start_year: year(s.start), end_year: year(s.end), start_date: day(s.start), end_date: day(s.end),
-    is_current: squad.get(s.person) === s.team && !s.end, is_youth: NOT_SENIOR.test(s.teamLabel),
-    shirt_number: num(s.number), appearances: num(s.apps), goals: num(s.goals), source: "wikidata", source_key: `p:${s.person}:${s.team}:${s.start ?? ""}:${i}`,
-  }));
+  const currentTeamOf = new Map(members.filter((m) => m.role === "player").map((m) => [idByApi.get(m.person.id)!, m.teamId]));
+  const playerSpells: Record<string, unknown>[] = careers.filter((s) => idByQid.has(s.person)).map((s, i) => {
+    const personId = idByQid.get(s.person)!;
+    const teamId = teamByQid.get(s.team) ?? null;
+    return {
+      person_id: personId, team_id: teamId, team_name: s.teamLabel, team_wikidata_id: s.team, is_national: s.national,
+      start_year: year(s.start), end_year: year(s.end), start_date: day(s.start), end_date: day(s.end),
+      is_current: !s.end && teamId !== null && currentTeamOf.get(personId) === teamId, is_youth: NOT_SENIOR.test(s.teamLabel),
+      shirt_number: num(s.number), appearances: num(s.apps), goals: num(s.goals), source: "wikidata", source_key: `p:${s.person}:${s.team}:${s.start ?? ""}:${i}`,
+    };
+  });
+  // Squad members whose career on Wikidata does not (yet) show the current club still belong to the squad.
+  for (const [personId, teamId] of currentTeamOf) {
+    const current = playerSpells.filter((s) => s.person_id === personId && s.is_current);
+    // Keep only the most recent matching spell as the current one.
+    current.sort((a, b) => Number(b.start_year ?? 0) - Number(a.start_year ?? 0)).slice(1).forEach((s) => { s.is_current = false; });
+    if (current.length === 0) {
+      playerSpells.push({
+        person_id: personId, team_id: teamId, team_name: null, team_wikidata_id: null, is_national: false, start_year: null, end_year: null, start_date: null, end_date: null,
+        is_current: true, is_youth: false, shirt_number: null, appearances: null, goals: null, source: "football-data", source_key: `fd:${personId}:${teamId}`,
+      });
+    }
+  }
   await upsert("player_spells", playerSpells, "source,source_key");
 
-  type ManagerSpellRow = {
-    person_id: number; team_id: number | null; team_name: string; team_wikidata_id: string; is_national: boolean;
-    start_year: number | null; end_year: number | null; start_date: string | null; end_date: string | null; is_current: boolean; source: string; source_key: string;
-  };
-  const managerSpells: ManagerSpellRow[] = coaching.filter((s) => personId.has(s.person)).map((s, i) => ({
-    person_id: personId.get(s.person)!, team_id: teamByQid.get(s.team) ?? null, team_name: s.teamLabel, team_wikidata_id: s.team,
-    is_national: s.national, start_year: year(s.start), end_year: year(s.end), start_date: day(s.start), end_date: day(s.end),
-    is_current: managerByClub.get(s.team)?.person === s.person && !s.end, source: "wikidata", source_key: `m:${s.person}:${s.team}:${s.start ?? ""}:${i}`,
-  }));
-  // A club's current manager is known from the club's own statement even if the person's career list lacks it.
-  for (const [club, m] of managerByClub) {
-    if (!personId.has(m.person) || managerSpells.some((s) => s.is_current && s.team_wikidata_id === club)) continue;
+  const currentManagerTeam = new Map(members.filter((m) => m.role === "manager").map((m) => [idByApi.get(m.person.id)!, m.teamId]));
+  const managerSpells: Record<string, unknown>[] = coaching.filter((s) => idByQid.has(s.person)).map((s, i) => {
+    const personId = idByQid.get(s.person)!;
+    const teamId = teamByQid.get(s.team) ?? null;
+    return {
+      person_id: personId, team_id: teamId, team_name: s.teamLabel, team_wikidata_id: s.team, is_national: s.national,
+      start_year: year(s.start), end_year: year(s.end), start_date: day(s.start), end_date: day(s.end),
+      is_current: !s.end && teamId !== null && currentManagerTeam.get(personId) === teamId, source: "wikidata", source_key: `m:${s.person}:${s.team}:${s.start ?? ""}:${i}`,
+    };
+  });
+  for (const [personId, teamId] of currentManagerTeam) {
+    if (managerSpells.some((s) => s.person_id === personId && s.is_current)) continue;
     managerSpells.push({
-      person_id: personId.get(m.person)!, team_id: teamByQid.get(club) ?? null, team_name: "", team_wikidata_id: club, is_national: false,
-      start_year: year(m.start), end_year: null, start_date: day(m.start), end_date: null, is_current: true, source: "wikidata", source_key: `m:${m.person}:${club}:current`,
+      person_id: personId, team_id: teamId, team_name: null, team_wikidata_id: null, is_national: false, start_year: null, end_year: null, start_date: null, end_date: null,
+      is_current: true, source: "football-data", source_key: `fd:m:${personId}:${teamId}`,
     });
   }
   await upsert("manager_spells", managerSpells, "source,source_key");
 
+  // 5. This season's scorers.
+  const stats = scorers.filter((s) => idByApi.has(s.scorer.player.id)).map((s) => ({
+    person_id: idByApi.get(s.scorer.player.id)!, season_id: s.seasonId, team_id: s.teamId,
+    appearances: s.scorer.playedMatches, goals: s.scorer.goals ?? 0, assists: s.scorer.assists, source: "football-data",
+  }));
+  for (const seasonId of new Set(stats.map((s) => s.season_id))) await db().from("player_season_stats").delete().eq("season_id", seasonId).eq("source", "football-data");
+  await upsert("player_season_stats", [...new Map(stats.map((s) => [`${s.person_id}:${s.season_id}:${s.team_id}`, s])).values()], "person_id,season_id,team_id");
+
   // 6. Wikipedia language count: a simple fame signal used later by the grade formulas.
   const today = new Date().toISOString().slice(0, 10);
-  const metrics = people.filter((q) => personId.has(q) && facts.has(q)).flatMap((q) => {
-    const base = { entity_id: personId.get(q)!, metric: "wikipedia_languages", value: facts.get(q)!.sitelinks, as_of: today, source: "wikidata" };
-    return [...(squad.has(q) || (byPerson.get(q) ?? []).length > 0 ? [{ ...base, entity_type: "player" }] : []), ...(managers.has(q) ? [{ ...base, entity_type: "manager" }] : [])];
+  const metrics = apiPeople.flatMap((p) => {
+    const q = qidByApiId.get(p.id);
+    const personId = idByApi.get(p.id);
+    if (!q || !personId || !facts.has(q) || idByQid.get(q) !== personId) return [];
+    const base = { entity_id: personId, metric: "wikipedia_languages", value: facts.get(q)!.sitelinks, as_of: today, source: "wikidata" };
+    return [...(playerApiIds.has(p.id) || hasCareer.has(q) ? [{ ...base, entity_type: "player" }] : []), ...(managerApiIds.has(p.id) ? [{ ...base, entity_type: "manager" }] : [])];
   });
   await upsert("entity_metrics", metrics, "entity_type,entity_id,metric");
 
   const refreshed = await db().rpc("refresh_search_index");
   if (refreshed.error) throw new Error(`refresh_search_index: ${refreshed.error.message}`);
-  return { clubs: clubs.length, squad_players: squad.size, managers: managers.size, people: rows.length, player_spells: playerSpells.length, manager_spells: managerSpells.length };
+  return {
+    squad_players: members.filter((m) => m.role === "player").length, managers: managerApiIds.size, matched_to_wikidata: usedQids.size,
+    people: withQid.length + withoutQid.length, player_spells: playerSpells.length, manager_spells: managerSpells.length, scorers: stats.length,
+  };
 });

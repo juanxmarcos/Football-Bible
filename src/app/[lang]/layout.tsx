@@ -34,6 +34,10 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
   // Wordmark: first word heavy, the rest light.
   const [nameFirst, ...rest] = siteConfig.name.split(" ");
   const nameRest = rest.join(" ");
+  const navItems = [
+    { href: urls.competitions(lang), label: t.nav.competitions },
+    { href: urls.clubs(lang), label: t.nav.clubs },
+  ];
 
   return (
     <html lang={lang} className={`${outfit.variable} ${geistMono.variable} h-full antialiased`}>
@@ -44,12 +48,9 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
               <span className="font-extrabold">{nameFirst}</span>
               {nameRest && <span className="font-light">{nameRest}</span>}
             </Link>
-            <nav aria-label={t.nav.menu} className="min-w-0 flex-1 overflow-x-auto">
+            <nav aria-label={t.nav.menu} className="hidden min-w-0 flex-1 md:block">
               <ul className="flex gap-1 whitespace-nowrap text-sm font-medium">
-                {[
-                  { href: urls.competitions(lang), label: t.nav.competitions },
-                  { href: urls.clubs(lang), label: t.nav.clubs },
-                ].map((item) => (
+                {navItems.map((item) => (
                   <li key={item.href}>
                     <Link href={item.href} className="inline-block rounded-full px-3 py-1.5 text-muted hover:bg-surface-2 hover:text-foreground">
                       {item.label}
@@ -58,6 +59,7 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
                 ))}
               </ul>
             </nav>
+            <div className="flex-1 md:hidden" />
             <SearchBox lang={lang} labels={t.search} />
             <nav aria-label={t.common.language} className="flex shrink-0 rounded-full border border-border bg-surface-2 p-0.5 text-xs font-semibold">
               {locales.map((l) => (
@@ -73,6 +75,18 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
               ))}
             </nav>
           </div>
+          {/* Phones: the menu gets its own scrolling row so nothing is cut off. */}
+          <nav aria-label={t.nav.menu} className="overflow-x-auto border-t border-border px-2 md:hidden">
+            <ul className="flex gap-1 whitespace-nowrap text-sm font-medium">
+              {navItems.map((item) => (
+                <li key={item.href}>
+                  <Link href={item.href} className="inline-block px-3 py-2 text-muted hover:text-foreground">
+                    {item.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
         </header>
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:py-8">{children}</main>
         <footer className="border-t border-border px-4 py-5 text-center text-xs text-muted">

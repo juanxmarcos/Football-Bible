@@ -53,7 +53,8 @@ instead of the database (countries job only).
 | `npm run import:countries` | Countries with English and Spanish names | Wikidata |
 | `npm run import:leagues` | Clubs, stadiums, seasons, matches; standings are computed from results | openfootball + Wikidata |
 | `npm run import:winners` | Every season of each league with its champion | Wikidata |
-| `npm run import:people` | Players and managers of current clubs: facts, careers, squads | Wikidata |
+| `npm run import:uefa` | Champions League current season; all Champions League and Europa League finals | football-data.org API + Wikidata |
+| `npm run import:people` | Current squads, coaches and scorers; career history | football-data.org API + Wikidata |
 | `npm run import:current` | Current season of each league: fixtures, results, official table | football-data.org API |
 | `npm run import:all` | All of the above, in order | |
 
@@ -72,8 +73,11 @@ Known limits of the free sources:
   football-data.org instead. Run `npm run import:current` on a schedule (daily is enough) to keep it fresh.
   Their terms require the footer credit "Football data provided by the Football-Data.org API" and one
   API key per website.
-- Squads, appearances and goals come from Wikidata, which volunteers update; recent transfers and
-  this season's numbers can lag. Assists are not available from any free source.
+- Current squads, coaches and this season's top 100 scorers per competition come from football-data.org.
+  Career history (clubs, appearances, goals, caps) comes from Wikidata, which volunteers update, so
+  career totals can lag. About 5% of players have no Wikidata match and show no career history.
+- Europa League fixtures for the current season are not available from any free source; that
+  competition lists finals only (from 2009/10; earlier UEFA Cup finals are not yet imported).
 - Full results start in 2010/11 (England, Germany), 2012/13 (Spain), 2013/14 (Italy), 2014/15 (France).
   Earlier seasons list only the champion.
 - Clubs level on points are ordered by goal difference, then goals scored; leagues that use

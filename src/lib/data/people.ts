@@ -114,8 +114,8 @@ export async function getPerson(locale: Locale, slug: string, role: "player" | "
   });
 
   const clubCareer = playerSpells.filter((s) => !s.is_national && !s.is_youth).map(toRow).sort(byStart);
-  const youthCareer = playerSpells.filter((s) => !s.is_national && s.is_youth).map(toRow).sort(byStart);
-  const international = playerSpells.filter((s) => s.is_national).map(toRow).sort(byStart);
+  const youthCareer = playerSpells.filter((s) => s.is_youth).map(toRow).sort(byStart);
+  const international = playerSpells.filter((s) => s.is_national && !s.is_youth).map(toRow).sort(byStart);
 
   // Win/draw/loss per managerial spell, from the league matches we hold between its start and end dates.
   const managerCareer = await Promise.all(managerSpells.map(async (s) => {
@@ -159,4 +159,39 @@ export async function listPeopleSlugs(): Promise<{ slug: string; isPlayer: boole
     out.push(...rows.map((r) => ({ slug: r.slug, isPlayer: r.is_player, isManager: r.is_manager })));
     if (rows.length < 1000) return out;
   }
+}
+
+/** A few well-known people to pre-build, which also lets the build validate these routes. The rest are built on first visit. */
+export async function listProminentSlugs(role: "player" | "manager", count = 20): Promise<string[]> {
+  const metrics = unwrap(
+    await supabasePublic.from("entity_metrics").select("entity_id").eq("entity_type", role).eq("metric", "wikipedia_languages")
+      .order("value", { ascending: false }).limit(count),
+    "prominent people",
+  );
+  const ids = metrics.map((m) => m.entity_id);
+  const query = supabasePublic.from("people").select("slug").eq(role === "player" ? "is_player" : "is_manager", true);
+  // Before any fame data exists, fall back to the first few people so the build still has pages to check.
+  const rows = unwrap(await (ids.length > 0 ? query.in("id", ids) : query.order("id").limit(count)), "prominent slugs");
+  // The build needs at least one path per route; with an empty database this placeholder simply renders "not found".
+  return rows.length > 0 ? rows.map((r) => r.slug) : ["-"];
+}
+
+export type ScorerRow = { person: { slug: string; name: string }; team: TeamRef; appearances: number | null; goals: number; assists: number | null };
+
+/** Top scorers of one season, or of one team across its current seasons. */
+export async function getScorers(locale: Locale, by: { seasonId: number } | { teamId: number }, limit = 10): Promise<ScorerRow[]> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("people");
+
+  let query = supabasePublic.from("player_season_stats")
+    .select("appearances, goals, assists, people!inner(slug, name), teams!inner(id, slug, name, kind), seasons!inner(is_current)")
+    .gt("goals", 0).order("goals", { ascending: false }).order("assists", { ascending: false, nullsFirst: false }).limit(limit);
+  query = "seasonId" in by ? query.eq("season_id", by.seasonId) : query.eq("team_id", by.teamId).eq("seasons.is_current", true);
+  const rows = unwrap(await query, "scorers").map((r) => ({
+    person: r.people as unknown as { slug: string; name: string }, team: r.teams as unknown as TeamRef,
+    appearances: r.appearances, goals: r.goals ?? 0, assists: r.assists,
+  }));
+  await localizeTeams(rows.map((r) => r.team), locale);
+  return rows;
 }

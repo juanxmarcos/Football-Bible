@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PersonPage } from "@/components/PersonPage";
-import { getDictionary, isLocale } from "@/lib/i18n";
-import { getPerson } from "@/lib/data/people";
+import { getDictionary, isLocale, locales } from "@/lib/i18n";
+import { getPerson, listProminentSlugs } from "@/lib/data/people";
 import { pageMetadata } from "@/lib/seo";
 import { urls } from "@/lib/urls";
 
 type Props = PageProps<"/[lang]/managers/[slug]">;
 
-/** Built on first visit and then cached: there are too many people to build them all up front. */
+/** The best-known people are built ahead of time; everyone else on first visit, then cached. */
 export async function generateStaticParams() {
-  return [];
+  const slugs = await listProminentSlugs("manager");
+  return locales.flatMap((lang) => slugs.map((slug) => ({ lang, slug })));
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

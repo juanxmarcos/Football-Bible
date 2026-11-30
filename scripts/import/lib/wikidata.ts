@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fetchWithRetry } from "./http";
 
 const ENDPOINT = "https://query.wikidata.org/sparql";
@@ -10,6 +13,19 @@ type Binding = Record<string, { type: string; value: string }>;
  * so keep each query narrow and page large result sets.
  */
 export async function sparql(query: string): Promise<Record<string, string>[]> {
+  // With IMPORT_CACHE=1, results are kept in data/out/sparql-cache so a re-run after a failure is fast.
+  const cacheDir = join(process.cwd(), "data", "out", "sparql-cache");
+  const cacheFile = join(cacheDir, `${createHash("sha1").update(query).digest("hex")}.json`);
+  if (process.env.IMPORT_CACHE === "1" && existsSync(cacheFile)) return JSON.parse(readFileSync(cacheFile, "utf8"));
+  const rows = await runQuery(query);
+  if (process.env.IMPORT_CACHE === "1") {
+    mkdirSync(cacheDir, { recursive: true });
+    writeFileSync(cacheFile, JSON.stringify(rows));
+  }
+  return rows;
+}
+
+async function runQuery(query: string): Promise<Record<string, string>[]> {
   const response = await fetchWithRetry(ENDPOINT, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/sparql-results+json" },
