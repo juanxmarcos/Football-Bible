@@ -156,7 +156,8 @@ runJob("open-archive", "github-datasets", async () => {
         ({ resolved } = await resolveTeamNames(country.slug, [...new Set(list.map(bare))], wikidataCountries, CLUB_LANGUAGES));
         const sourceNames = new Map<string, string[]>();
         for (const [name, id] of resolved) sourceNames.set(id, [...(sourceNames.get(id) ?? []), name]);
-        ids = await upsertClubs([...resolved.values()], country.id, "basic", sourceNames);
+        // If Wikidata's version of a club clashes with a page we already hold, fall back to matching by name below.
+        try { ids = await upsertClubs([...resolved.values()], country.id, "basic", sourceNames); } catch { resolved = new Map(); }
       }
       for (const n of list) {
         const id = resolved.get(bare(n)) ? ids.get(resolved.get(bare(n))!) : undefined;
