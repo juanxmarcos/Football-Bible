@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { siteConfig } from "../../site.config";
 import { AdSlot } from "@/components/AdSlot";
-import { Breadcrumbs, JsonLd } from "@/components/Breadcrumbs";
+import { JsonLd } from "@/components/Breadcrumbs";
 import { ExpandableSeasons } from "@/components/ExpandableSeasons";
 import { Flag } from "@/components/Flag";
 import { PageHero, type Banner } from "@/components/PageHero";
@@ -162,11 +162,6 @@ export function PersonPage({ person, role, locale, grades, banner }: { person: P
 
   return (
     <div>
-      <Breadcrumbs items={[
-        { name: t.common.home, href: urls.home(locale) },
-        ...(currentTeam && currentTeam.kind === "club" ? [{ name: currentTeam.name, href: urls.club(locale, currentTeam.slug) }] : []),
-        { name: person.name, href: self },
-      ]} />
       <JsonLd data={{
         "@context": "https://schema.org", "@type": "Person", name: person.name, url: `${siteConfig.url}${self}`,
         jobTitle: role === "player" ? "Footballer" : "Football manager",
@@ -175,7 +170,11 @@ export function PersonPage({ person, role, locale, grades, banner }: { person: P
         ...(currentTeam ? { memberOf: { "@type": "SportsTeam", name: currentTeam.name } } : {}),
       }} />
 
-      <PageHero locale={locale} banner={banner} title={person.name}
+      <PageHero locale={locale} banner={banner} crumbs={[
+        { name: t.common.home, href: urls.home(locale) },
+        ...(currentTeam && currentTeam.kind === "club" ? [{ name: currentTeam.name, href: urls.club(locale, currentTeam.slug) }] : []),
+        { name: person.name, href: self },
+      ]} title={person.name}
         badge={<PersonBadge name={person.name} photo={person.photo?.url} />}
         subtitle={subtitle ? <><Flag code={person.flag} /> {subtitle}</> : undefined}
         aside={<HeaderRing grades={grades} />} />

@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Breadcrumbs } from "@/components/Breadcrumbs";
+import { PageHero } from "@/components/PageHero";
+import { getDefaultBanner } from "@/lib/data/shared";
 import { ComparePicker } from "@/components/ComparePicker";
 import { getDictionary, type Locale } from "@/lib/i18n";
 import { getRanking } from "@/lib/data/grades";
@@ -14,13 +15,12 @@ export async function CompareShell({ locale, segment, picked, children }: { loca
   const pairs = [[0, 1], [2, 3], [0, 2], [4, 5], [1, 3], [6, 7]].filter(([a, b]) => top[a] && top[b]).map(([a, b]) => [top[a], top[b]]);
   return (
     <div>
-      <Breadcrumbs items={[
+      <PageHero locale={locale} banner={await getDefaultBanner(`compare-${segment}`)} crumbs={[
         { name: t.common.home, href: urls.home(locale) }, { name: t.grades.compare, href: urls.compare(locale) },
         ...(picked.length ? [{ name: picked.map((p) => p.name).join(` ${t.grades.vs} `), href: urls.compare(locale, segment, picked.map((p) => p.slug)) }] : []),
-      ]} />
-      <h1 className="display text-3xl sm:text-5xl">{picked.length ? picked.map((p) => p.name).join(` ${t.grades.vs} `) : t.grades.compare}</h1>
-      {picked.length === 0 && <p className="mt-1 text-sm text-muted">{t.grades.compareIntro}</p>}
-      <nav aria-label={t.grades.compare} className="my-4 flex flex-wrap gap-1.5">
+      ]}
+        title={picked.length ? picked.map((p) => p.name).join(` ${t.grades.vs} `) : t.grades.compare} subtitle={picked.length === 0 ? t.grades.compareIntro : undefined} />
+      <nav aria-label={t.grades.compare} className="mb-4 flex flex-wrap gap-1.5">
         {(Object.keys(TYPE_SEGMENTS) as TypeSegment[]).map((seg) => (
           <Link key={seg} href={urls.compare(locale, seg)} aria-current={seg === segment ? "page" : undefined}
             className={`inline-block rounded-full px-3 py-1.5 text-sm font-medium ${seg === segment ? "bg-ink text-on-ink" : "bg-surface-2 text-muted hover:text-foreground"}`}>

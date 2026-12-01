@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { siteConfig } from "../../../../../site.config";
 import { AdSlot } from "@/components/AdSlot";
-import { Breadcrumbs, JsonLd } from "@/components/Breadcrumbs";
+import { JsonLd } from "@/components/Breadcrumbs";
 import { CompetitionLogo } from "@/components/CompetitionGroups";
 import { StandingsTable } from "@/components/StandingsTable";
 import { PageHero } from "@/components/PageHero";
@@ -12,6 +12,7 @@ import { getDictionary, isLocale, locales } from "@/lib/i18n";
 import { getCompetition, getSeason, listCompetitions } from "@/lib/data/competitions";
 import { ScorersTable } from "@/components/ScorersTable";
 import { getScorers } from "@/lib/data/people";
+import { getCompetitionBanner } from "@/lib/data/shared";
 import { formatDate } from "@/lib/format";
 import { pageMetadata } from "@/lib/seo";
 import { urls } from "@/lib/urls";
@@ -49,18 +50,17 @@ export default async function CompetitionPage({ params }: Props) {
 
   return (
     <div>
-      <Breadcrumbs items={[
-        { name: t.common.home, href: urls.home(lang) },
-        { name: t.nav.competitions, href: urls.competitions(lang) },
-        { name: competition.name, href: urls.competition(lang, competition.slug) },
-      ]} />
       <JsonLd data={{
         "@context": "https://schema.org", "@type": "SportsOrganization", name: competition.name, sport: "Association football",
         url: `${siteConfig.url}${urls.competition(lang, competition.slug)}`,
         ...(competition.foundedYear ? { foundingDate: String(competition.foundedYear) } : {}),
       }} />
 
-      <PageHero locale={lang} banner={null} title={competition.name}
+      <PageHero locale={lang} banner={await getCompetitionBanner(competition.id, competition.slugs.en)} crumbs={[
+        { name: t.common.home, href: urls.home(lang) },
+        { name: t.nav.competitions, href: urls.competitions(lang) },
+        { name: competition.name, href: urls.competition(lang, competition.slug) },
+      ]} title={competition.name}
         badge={competition.logoUrl ? <CompetitionLogo url={competition.logoUrl} size={64} /> : <Initials name={competition.name} size="lg" />}
         subtitle={[competition.country, competition.foundedYear ? `${t.common.founded} ${competition.foundedYear}` : null].filter(Boolean).join(" · ")} />
       {holders && <p className="mt-3 text-sm"><span className="text-muted">{t.competition.holders}:</span> <TeamLink team={holders} locale={lang} className="font-medium" /></p>}

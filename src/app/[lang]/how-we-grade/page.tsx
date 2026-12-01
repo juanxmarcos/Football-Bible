@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Breadcrumbs } from "@/components/Breadcrumbs";
+import { PageHero } from "@/components/PageHero";
+import { getDefaultBanner } from "@/lib/data/shared";
 import { ScoreRing } from "@/components/Grades";
 import { getDictionary, isLocale } from "@/lib/i18n";
 import { getGradeConfig, type EntityType } from "@/lib/data/grades";
@@ -24,9 +25,7 @@ export default async function HowWeGradePage({ params }: PageProps<"/[lang]/how-
 
   return (
     <div className="mx-auto max-w-3xl">
-      <Breadcrumbs items={[{ name: t.common.home, href: urls.home(lang) }, { name: t.grades.title, href: urls.howWeGrade(lang) }]} />
-      <h1 className="display text-3xl sm:text-5xl">{t.grades.title}</h1>
-      <p className="mt-3 text-base leading-relaxed text-muted">{t.grades.intro}</p>
+      <PageHero locale={lang} banner={await getDefaultBanner("how-we-grade")} crumbs={[{ name: t.common.home, href: urls.home(lang) }, { name: t.grades.title, href: urls.howWeGrade(lang) }]} title={t.grades.title} subtitle={t.grades.intro} />
 
       <section className="mt-8">
         <h2 className="mb-3 text-xl font-bold tracking-tight">{t.grades.labelsTitle}</h2>

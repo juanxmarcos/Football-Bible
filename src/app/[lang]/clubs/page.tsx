@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Breadcrumbs } from "@/components/Breadcrumbs";
+import { PageHero } from "@/components/PageHero";
+import { getDefaultBanner } from "@/lib/data/shared";
 import { TeamBadge } from "@/components/TeamLink";
 import { getDictionary, isLocale } from "@/lib/i18n";
 import { listCurrentClubs } from "@/lib/data/clubs";
@@ -22,9 +23,7 @@ export default async function ClubsPage({ params }: PageProps<"/[lang]/clubs">) 
   const groups = await listCurrentClubs(lang);
   return (
     <div>
-      <Breadcrumbs items={[{ name: t.common.home, href: urls.home(lang) }, { name: t.nav.clubs, href: urls.clubs(lang) }]} />
-      <h1 className="display text-3xl sm:text-4xl">{t.club.allClubs}</h1>
-      <p className="mb-5 mt-1 text-sm text-muted">{t.club.clubsDescription}</p>
+      <PageHero locale={lang} banner={await getDefaultBanner("clubs")} crumbs={[{ name: t.common.home, href: urls.home(lang) }, { name: t.nav.clubs, href: urls.clubs(lang) }]} title={t.club.allClubs} subtitle={t.club.clubsDescription} />
       <div className="space-y-8">
         {groups.map((group) => (
           <section key={group.competition.slug}>

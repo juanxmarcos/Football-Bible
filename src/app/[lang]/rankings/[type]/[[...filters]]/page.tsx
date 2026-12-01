@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AdSlot } from "@/components/AdSlot";
-import { Breadcrumbs } from "@/components/Breadcrumbs";
+import { PageHero } from "@/components/PageHero";
+import { getDefaultBanner } from "@/lib/data/shared";
 import { ScoreRing } from "@/components/Grades";
 import { TeamBadge } from "@/components/TeamLink";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
@@ -52,11 +53,9 @@ export default async function RankingsPage({ params }: Props) {
 
   return (
     <div>
-      <Breadcrumbs items={[{ name: t.common.home, href: urls.home(lang) }, { name: t.grades.rankings, href: urls.rankings(lang) }, { name: t.grades.types[entityType], href: urls.rankings(lang, type) }]} />
-      <h1 className="display text-3xl sm:text-5xl">{t.grades.rankings}</h1>
-      <p className="mt-1 text-sm text-muted">{t.grades.rankingsIntro}</p>
+      <PageHero locale={lang} banner={await getDefaultBanner(`rankings-${type}`)} crumbs={[{ name: t.common.home, href: urls.home(lang) }, { name: t.grades.rankings, href: urls.rankings(lang) }, { name: t.grades.types[entityType], href: urls.rankings(lang, type) }]} title={t.grades.rankings} subtitle={t.grades.rankingsIntro} />
 
-      <nav aria-label={t.grades.rankings} className="mt-4 flex flex-wrap gap-1.5">
+      <nav aria-label={t.grades.rankings} className=" flex flex-wrap gap-1.5">
         {(Object.keys(TYPE_SEGMENTS) as TypeSegment[]).map((seg) => (
           <Link key={seg} href={urls.rankings(lang, seg)} aria-current={seg === type ? "page" : undefined} className={pill(seg === type)}>{t.grades.types[TYPE_SEGMENTS[seg]]}</Link>
         ))}

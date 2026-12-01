@@ -3,13 +3,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { siteConfig } from "../../../../../site.config";
 import { AdSlot } from "@/components/AdSlot";
-import { Breadcrumbs, JsonLd } from "@/components/Breadcrumbs";
+import { JsonLd } from "@/components/Breadcrumbs";
 import { TeamBadge, TeamLink } from "@/components/TeamLink";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
 import { ExpandableSeasons } from "@/components/ExpandableSeasons";
 import { Flag } from "@/components/Flag";
 import { PageHero } from "@/components/PageHero";
-import { getTeamBanner } from "@/lib/data/shared";
+import { getDefaultBanner, getTeamBanner } from "@/lib/data/shared";
 import { GradePanel, HeaderRing } from "@/components/Grades";
 import { getClub, listCurrentClubSlugs } from "@/lib/data/clubs";
 import { getEntityGrades } from "@/lib/data/grades";
@@ -71,11 +71,6 @@ export default async function ClubPage({ params }: Props) {
 
   return (
     <div>
-      <Breadcrumbs items={[
-        { name: t.common.home, href: urls.home(lang) },
-        { name: t.nav.clubs, href: urls.clubs(lang) },
-        { name: club.name, href: urls.club(lang, club.slug) },
-      ]} />
       <JsonLd data={{
         "@context": "https://schema.org", "@type": "SportsTeam", name: club.name, sport: "Association football",
         url: `${siteConfig.url}${urls.club(lang, club.slug)}`,
@@ -84,7 +79,11 @@ export default async function ClubPage({ params }: Props) {
         ...(club.stadium ? { location: { "@type": "StadiumOrArena", name: club.stadium.name } } : {}),
       }} />
 
-      <PageHero locale={lang} banner={banner} title={club.name}
+      <PageHero locale={lang} banner={banner ?? await getDefaultBanner(club.slug)} crumbs={[
+        { name: t.common.home, href: urls.home(lang) },
+        { name: t.nav.clubs, href: urls.clubs(lang) },
+        { name: club.name, href: urls.club(lang, club.slug) },
+      ]} title={club.name}
         badge={<TeamBadge team={{ id: club.id, name: club.name, kind: "club" }} size="lg" />}
         subtitle={<><Flag code={club.flag} /> {[club.city, club.country].filter(Boolean).join(", ")}</>}
         aside={<HeaderRing grades={grades} />} />

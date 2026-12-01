@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { siteConfig } from "../../../../site.config";
-import { Breadcrumbs } from "@/components/Breadcrumbs";
+import { PageHero } from "@/components/PageHero";
+import { getDefaultBanner } from "@/lib/data/shared";
 import { CompetitionGroups } from "@/components/CompetitionGroups";
 import { getDictionary, isLocale } from "@/lib/i18n";
 import { listCompetitions } from "@/lib/data/competitions";
@@ -21,8 +22,7 @@ export default async function CompetitionsPage({ params }: PageProps<"/[lang]/co
   const t = getDictionary(lang);
   return (
     <div>
-      <Breadcrumbs items={[{ name: t.common.home, href: urls.home(lang) }, { name: t.nav.competitions, href: urls.competitions(lang) }]} />
-      <h1 className="mb-4 display text-3xl sm:text-4xl">{t.nav.competitions}</h1>
+      <PageHero locale={lang} banner={await getDefaultBanner("competitions")} crumbs={[{ name: t.common.home, href: urls.home(lang) }, { name: t.nav.competitions, href: urls.competitions(lang) }]} title={t.nav.competitions} />
       <CompetitionGroups competitions={await listCompetitions(lang)} locale={lang} />
     </div>
   );

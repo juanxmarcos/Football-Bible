@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AdSlot } from "@/components/AdSlot";
-import { Breadcrumbs } from "@/components/Breadcrumbs";
+import { PageHero } from "@/components/PageHero";
+import { getCompetitionBanner, getTeamBanner } from "@/lib/data/shared";
 import { StandingsTable } from "@/components/StandingsTable";
 import { TeamLink } from "@/components/TeamLink";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
@@ -81,17 +82,19 @@ export default async function SeasonPage({ params }: Props) {
 
   return (
     <div>
-      <Breadcrumbs items={[
+      <PageHero locale={lang} banner={(season.winner ? await getTeamBanner(season.winner.id) : null) ?? await getCompetitionBanner(competition.id, competition.slug)} crumbs={[
         { name: t.common.home, href: urls.home(lang) },
         { name: t.nav.competitions, href: urls.competitions(lang) },
         { name: competition.name, href: urls.competition(lang, competition.slug) },
         { name: season.label, href: urls.season(lang, competition.slug, season.slug) },
-      ]} />
-      <h1 className="display text-3xl sm:text-5xl">{competition.name} <span className="font-mono font-normal text-muted">{season.label}</span></h1>
-      {season.winner && <p className="mt-1 text-sm"><span className="text-muted">{t.competition.champion}:</span> <TeamLink team={season.winner} locale={lang} className="font-medium" /></p>}
-      {season.lastResultDate && season.isCurrent && <p className="mt-1 text-xs text-muted">{t.common.dataThrough} {formatDate(season.lastResultDate, lang)}.</p>}
+      ]}
+        title={<>{competition.name} <span className="font-mono font-normal text-white/70">{season.label}</span></>}
+        subtitle={<>
+          {season.winner && <span><span className="text-white/70">{t.competition.champion}:</span> <TeamLink team={season.winner} locale={lang} className="font-medium" /></span>}
+          {season.lastResultDate && season.isCurrent && <span className="block text-xs text-white/70">{t.common.dataThrough} {formatDate(season.lastResultDate, lang)}.</span>}
+        </>} />
 
-      <div className="my-5"><AdSlot placement="leaderboard" locale={lang} /></div>
+      <div className="mb-5"><AdSlot placement="leaderboard" locale={lang} /></div>
 
       {season.standings.length === 0 ? (
         <p className="card p-4 text-sm text-muted">{t.competition.summaryOnly}</p>

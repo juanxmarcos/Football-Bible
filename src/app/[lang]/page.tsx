@@ -7,6 +7,7 @@ import { CompetitionGroups, CompetitionLogo } from "@/components/CompetitionGrou
 import { TopGraded } from "@/components/TopGraded";
 import { getDictionary, isLocale } from "@/lib/i18n";
 import { listCompetitions } from "@/lib/data/competitions";
+import { getDefaultBanner } from "@/lib/data/shared";
 import { pageMetadata } from "@/lib/seo";
 import { urls } from "@/lib/urls";
 
@@ -20,12 +21,19 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
   const t = getDictionary(lang);
-  const competitions = await listCompetitions(lang);
+  const [competitions, banner] = await Promise.all([listCompetitions(lang), getDefaultBanner("home")]);
 
   return (
     <div className="space-y-8">
       {/* Dark hero panel: headline on the left, intro on the right, then a scrolling row of competitions. */}
-      <section className="overflow-hidden rounded-3xl bg-ink px-5 py-8 text-on-ink sm:px-10 sm:py-12">
+      <section className="relative isolate overflow-hidden rounded-3xl bg-ink px-5 py-8 text-on-ink sm:px-10 sm:py-12">
+        {banner && (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={banner.url} alt="" aria-hidden="true" fetchPriority="high" className="absolute inset-0 -z-10 h-full w-full object-cover" />
+            <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-b from-black/60 via-black/65 to-black/85" />
+          </>
+        )}
         <div className="grid gap-6 lg:grid-cols-2 lg:items-end">
           <h1 className="display text-4xl sm:text-6xl lg:text-7xl">
             {t.home.heroLead} <span className="accent-text">{t.home.heroAccent}</span> {t.home.heroTail}
@@ -36,13 +44,18 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
         <ul className="-mx-5 flex snap-x gap-3 overflow-x-auto px-5 pb-1 sm:-mx-10 sm:px-10">
           {competitions.filter((c) => c.currentSeasonLabel).map((c) => (
             <li key={c.id} className="w-40 shrink-0 snap-start sm:w-44">
-              <Link href={urls.competition(lang, c.slug)} className="flex h-32 flex-col justify-between rounded-2xl border border-ink-border bg-ink-surface p-3 hover:border-on-ink-muted">
+              <Link href={urls.competition(lang, c.slug)} className="flex h-32 flex-col justify-between rounded-2xl border border-ink-border bg-ink-surface/80 p-3 backdrop-blur-sm hover:border-on-ink-muted">
                 <span className="flex items-start justify-between gap-2"><span className="font-semibold leading-tight">{c.name}</span><CompetitionLogo url={c.logoUrl} size={36} /></span>
                 <span className="font-mono text-xs text-on-ink-muted">{c.currentSeasonLabel}</span>
               </Link>
             </li>
           ))}
         </ul>
+        {banner && (
+          <p className="mt-3 truncate text-[10px] text-white/55">
+            {banner.caption} · {t.person.photo}: {banner.sourceUrl ? <a href={banner.sourceUrl} rel="noopener nofollow" className="hover:underline">{banner.credit ?? "Wikimedia Commons"}</a> : banner.credit}
+          </p>
+        )}
       </section>
 
       <TopGraded type="club" locale={lang} />

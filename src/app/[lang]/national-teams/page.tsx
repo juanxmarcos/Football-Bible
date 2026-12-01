@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Breadcrumbs } from "@/components/Breadcrumbs";
+import { PageHero } from "@/components/PageHero";
+import { getDefaultBanner } from "@/lib/data/shared";
 import { Flag } from "@/components/Flag";
 import { getDictionary, isLocale } from "@/lib/i18n";
 import { listNationalTeams } from "@/lib/data/national";
@@ -22,9 +23,7 @@ export default async function NationalTeamsPage({ params }: PageProps<"/[lang]/n
   const groups = await listNationalTeams(lang);
   return (
     <div>
-      <Breadcrumbs items={[{ name: t.common.home, href: urls.home(lang) }, { name: t.national.all, href: urls.nationalTeams(lang) }]} />
-      <h1 className="display text-3xl sm:text-4xl">{t.national.all}</h1>
-      <p className="mb-5 mt-1 text-sm text-muted">{t.national.allDescription}</p>
+      <PageHero locale={lang} banner={await getDefaultBanner("national-teams")} crumbs={[{ name: t.common.home, href: urls.home(lang) }, { name: t.national.all, href: urls.nationalTeams(lang) }]} title={t.national.all} subtitle={t.national.allDescription} />
       <div className="space-y-8">
         {groups.map((group) => (
           <section key={group.confederation ?? "other"}>

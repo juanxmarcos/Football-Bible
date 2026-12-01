@@ -13,7 +13,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const stripHtml = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/\s+/g, " ").trim();
 
 runJob("stadium-images", "commons", async () => {
-  const stadiums = (await selectAll<{ id: number; wikidata_id: string | null; image_remote_url: string | null }>("stadiums", "id, wikidata_id, image_remote_url")).filter((s) => s.wikidata_id);
+  const stadiums = (await selectAll<{ id: number; wikidata_id: string | null; image_url: string | null; image_remote_url: string | null }>("stadiums", "id, wikidata_id, image_url, image_remote_url")).filter((s) => s.wikidata_id);
   const byQid = new Map(stadiums.map((s) => [s.wikidata_id!, s]));
 
   const fileByStadium = new Map<number, string>();
@@ -41,29 +41,43 @@ runJob("stadium-images", "commons", async () => {
   }
 
   const publicBase = `${env.supabaseUrl}/storage/v1/object/public/photos/`;
+  const credit = (info: Info) => {
+    const author = stripHtml(info.extmetadata?.Artist?.value ?? info.extmetadata?.Credit?.value ?? "").slice(0, 80);
+    const licence = stripHtml(info.extmetadata?.LicenseShortName?.value ?? "");
+    return [author || "Wikimedia Commons", licence].filter(Boolean).join(" · ");
+  };
+  // Photographs only: diagrams, maps and logos make poor backdrops.
+  const usable = (info: Info | undefined): info is Info & { thumburl: string } => Boolean(info?.thumburl && /\.(jpe?g|webp)(\?|$)/i.test(info.thumburl));
+
+  // Phase 1 (fast): every stadium gets a link to its photo straight away, so pages have a backdrop today.
+  let linked = 0;
+  for (const stadium of stadiums) {
+    const info = infoByFile.get(fileByStadium.get(stadium.id) ?? "");
+    if (!usable(info) || stadium.image_url) continue;
+    await db().from("stadiums").update({ image_url: info.thumburl, image_source_url: info.descriptionurl ?? null, image_credit: credit(info) }).eq("id", stadium.id);
+    stadium.image_url = info.thumburl;
+    linked++;
+  }
+
+  // Phase 2 (slow, resumable): replace each link with our own compressed copy.
   let copied = 0, failed = 0, skipped = 0;
   for (const stadium of stadiums) {
     const info = infoByFile.get(fileByStadium.get(stadium.id) ?? "");
-    if (!info?.thumburl) continue;
-    if (stadium.image_remote_url === info.thumburl) { skipped++; continue; }
+    if (!usable(info)) continue;
+    if (stadium.image_url?.startsWith(publicBase) && stadium.image_remote_url === info.thumburl) { skipped++; continue; }
     try {
       const response = await fetchWithRetry(info.thumburl, {}, 3);
-      // Wide banner crop; pages darken it, so moderate quality is enough.
-      const banner = await sharp(Buffer.from(await response.arrayBuffer())).resize(1400, 520, { fit: "cover", position: "attention" }).webp({ quality: 68 }).toBuffer();
+      // Wide crop; pages darken it, so moderate quality is enough.
+      const banner = await sharp(Buffer.from(await response.arrayBuffer())).resize(1600, 700, { fit: "cover", position: "attention" }).webp({ quality: 68 }).toBuffer();
       const path = `stadiums/${stadium.id}.webp`;
       const { error } = await db().storage.from("photos").upload(path, banner, { contentType: "image/webp", upsert: true, cacheControl: "31536000" });
       if (error) throw new Error(error.message);
-      const author = stripHtml(info.extmetadata?.Artist?.value ?? info.extmetadata?.Credit?.value ?? "").slice(0, 80);
-      const licence = stripHtml(info.extmetadata?.LicenseShortName?.value ?? "");
-      await db().from("stadiums").update({
-        image_url: `${publicBase}${path}`, image_remote_url: info.thumburl, image_source_url: info.descriptionurl ?? null,
-        image_credit: [author || "Wikimedia Commons", licence].filter(Boolean).join(" · "),
-      }).eq("id", stadium.id);
+      await db().from("stadiums").update({ image_url: `${publicBase}${path}?v=2`, image_remote_url: info.thumburl, image_source_url: info.descriptionurl ?? null, image_credit: credit(info) }).eq("id", stadium.id);
       copied++;
     } catch {
       failed++;
     }
     await sleep(800);
   }
-  return { stadiums: stadiums.length, with_image: fileByStadium.size, copied, skipped, failed };
+  return { stadiums: stadiums.length, with_image: fileByStadium.size, linked, copied, skipped, failed };
 });

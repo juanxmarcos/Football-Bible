@@ -4,7 +4,7 @@ import { PersonPage } from "@/components/PersonPage";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
 import { getEntityGrades } from "@/lib/data/grades";
 import { getPerson, listProminentSlugs } from "@/lib/data/people";
-import { getTeamBanner } from "@/lib/data/shared";
+import { getCountryBanner, getDefaultBanner, getTeamBanner } from "@/lib/data/shared";
 import { pageMetadata } from "@/lib/seo";
 import { urls } from "@/lib/urls";
 
@@ -30,5 +30,5 @@ export default async function ManagerPage({ params }: Props) {
   if (!isLocale(lang)) notFound();
   const person = await getPerson(lang, slug, "manager");
   if (!person) notFound();
-  return <PersonPage person={person} role="manager" locale={lang} grades={await getEntityGrades(lang, "manager", person.id)} banner={person.currentManagedTeam ? await getTeamBanner(person.currentManagedTeam.id) : null} />;
+  return <PersonPage person={person} role="manager" locale={lang} grades={await getEntityGrades(lang, "manager", person.id)} banner={(person.currentManagedTeam ? await getTeamBanner(person.currentManagedTeam.id) : null) ?? await getCountryBanner({ iso2: person.flag }) ?? await getDefaultBanner(person.slug)} />;
 }

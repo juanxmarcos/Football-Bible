@@ -3,13 +3,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { siteConfig } from "../../../../../site.config";
 import { AdSlot } from "@/components/AdSlot";
-import { Breadcrumbs, JsonLd } from "@/components/Breadcrumbs";
+import { JsonLd } from "@/components/Breadcrumbs";
 import { TeamBadge } from "@/components/TeamLink";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
 import { GradePanel, HeaderRing } from "@/components/Grades";
 import { PageHero } from "@/components/PageHero";
 import { getEntityGrades } from "@/lib/data/grades";
 import { getNationalTeam } from "@/lib/data/national";
+import { getNationalBanner } from "@/lib/data/shared";
 import { pageMetadata } from "@/lib/seo";
 import { urls } from "@/lib/urls";
 
@@ -73,14 +74,13 @@ export default async function NationalTeamPage({ params }: Props) {
 
   return (
     <div>
-      <Breadcrumbs items={[
+      <JsonLd data={{ "@context": "https://schema.org", "@type": "SportsTeam", name: `${team.name} national football team`, sport: "Association football", url: `${siteConfig.url}${urls.nationalTeam(lang, team.slug)}` }} />
+
+      <PageHero locale={lang} banner={await getNationalBanner(team.id, team.slugs.en)} crumbs={[
         { name: t.common.home, href: urls.home(lang) },
         { name: t.national.all, href: urls.nationalTeams(lang) },
         { name: team.name, href: urls.nationalTeam(lang, team.slug) },
-      ]} />
-      <JsonLd data={{ "@context": "https://schema.org", "@type": "SportsTeam", name: `${team.name} national football team`, sport: "Association football", url: `${siteConfig.url}${urls.nationalTeam(lang, team.slug)}` }} />
-
-      <PageHero locale={lang} banner={null} title={team.name}
+      ]} title={team.name}
         badge={<TeamBadge team={{ id: team.id, name: team.code ?? team.name, kind: "national" }} size="lg" />}
         subtitle={[t.national.all, team.confederation].filter(Boolean).join(" · ")}
         aside={<HeaderRing grades={grades} />} />

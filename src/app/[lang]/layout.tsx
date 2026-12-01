@@ -48,7 +48,7 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
 
   return (
     <html lang={lang} className={`${outfit.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="flex min-h-full flex-col font-sans">
+      <body className="flex min-h-full flex-col overflow-x-clip font-sans">
         <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur">
           <div className="mx-auto flex w-full max-w-7xl items-center gap-3 px-4 py-2.5 sm:gap-6">
             <Link href={urls.home(lang)} className="shrink-0 text-lg uppercase leading-none tracking-tight">
@@ -95,7 +95,7 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
             </ul>
           </nav>
         </header>
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:py-8">{children}</main>
+        <main className="relative isolate mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:py-8">{children}</main>
         <footer className="border-t border-border px-4 py-5 text-center text-xs text-muted">
           <p>{siteConfig.name} · {siteConfig.tagline[lang]}</p>
           {/* Credits required by the data sources' terms. */}
