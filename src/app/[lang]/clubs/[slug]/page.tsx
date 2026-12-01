@@ -54,7 +54,10 @@ export default async function ClubPage({ params }: Props) {
   const squadGroups = (["GK", "DF", "MF", "FW", "other"] as const)
     .map((key) => ({ key, players: squad.filter((p: SquadPlayer) => (p.position ?? "other") === key) }))
     .filter((g) => g.players.length > 0);
-  const current = club.seasons.find((s) => s.isCurrent);
+  // The domestic league leads; other competitions of the season are listed beneath it.
+  const currentAll = club.seasons.filter((s) => s.isCurrent);
+  const current = currentAll.find((s) => s.kind === "league") ?? currentAll[0];
+  const currentOthers = currentAll.filter((s) => s !== current);
   const num = "px-2 py-1.5 text-right font-mono tabular-nums";
   const head = "px-2 py-1.5 text-right font-medium";
 
@@ -119,6 +122,18 @@ export default async function ClubPage({ params }: Props) {
                   </div>
                 ))}
               </dl>
+              {currentOthers.length > 0 && (
+                <ul className="mt-2 flex flex-wrap gap-2 text-sm">
+                  {currentOthers.map((s) => (
+                    <li key={s.competition.slug}>
+                      <Link href={urls.season(lang, s.competition.slug, s.seasonSlug)} className="card inline-block px-3 py-1.5 hover:border-accent">
+                        <span className="font-medium">{s.competition.name}</span>{" "}
+                        <span className="text-muted">{t.table.position.toLowerCase()} <span className="font-mono">{s.position}</span> · {s.played} {t.table.playedLong.toLowerCase()} · {s.points} {t.table.pointsLong.toLowerCase()}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
           )}
 
@@ -164,7 +179,7 @@ export default async function ClubPage({ params }: Props) {
 
           {scorers.length > 0 && (
             <section aria-labelledby="scorers">
-              <h2 id="scorers" className="mb-2 text-xl font-bold tracking-tight">{t.club.topScorers}</h2>
+              <h2 id="scorers" className="mb-2 text-xl font-bold tracking-tight">{t.club.topScorers} <span className="text-base font-normal text-muted">{t.club.allCompetitionsThisSeason}</span></h2>
               <ScorersTable rows={scorers} locale={lang} showTeam={false} />
             </section>
           )}
@@ -178,6 +193,9 @@ export default async function ClubPage({ params }: Props) {
                     <Link href={urls.competition(lang, row.competition.slug)} className="font-medium hover:underline">{row.competition.name}</Link>
                     {row.won.length > 0 && (
                       <p className="mt-1"><span className="font-medium">{t.club.champions} ({row.won.length}):</span> <span className="font-mono text-xs text-muted">{row.won.join(", ")}</span></p>
+                    )}
+                    {row.competition.key === "premier-league" && row.won.length > 0 && (
+                      <p className="mt-1 text-xs text-muted">{t.club.englishTitlesNote(row.won.length, row.won.filter((label) => Number(label.slice(0, 4)) >= 1992).length)}</p>
                     )}
                     {row.runnerUp.length > 0 && (
                       <p className="mt-1"><span className="font-medium">{t.club.runnersUp} ({row.runnerUp.length}):</span> <span className="font-mono text-xs text-muted">{row.runnerUp.join(", ")}</span></p>

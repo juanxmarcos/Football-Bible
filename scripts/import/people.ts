@@ -233,8 +233,8 @@ runJob("people", "football-data+wikidata", async () => {
 
   // 4. Spells: replace wholesale for the people in this run.
   for (const batch of chunk(touched, 200)) {
-    await db().from("player_spells").delete().in("person_id", batch);
-    await db().from("manager_spells").delete().in("person_id", batch);
+    await db().from("player_spells").delete().in("person_id", batch).neq("source", "verified");
+    await db().from("manager_spells").delete().in("person_id", batch).neq("source", "verified");
   }
   const num = (v?: string) => (v !== undefined && Number.isFinite(Number(v)) ? Math.round(Number(v)) : null);
   const currentTeamOf = new Map(members.filter((m) => m.role === "player").map((m) => [idByApi.get(m.person.id)!, m.teamId]));

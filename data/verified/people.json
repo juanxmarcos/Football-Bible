@@ -1,0 +1,46 @@
+{
+ "note": "Corrections to individual records, each with the source that settles it. Applied after every import by `npm run verified`.",
+ "people": [
+  {
+   "slug": "jose-mourinho",
+   "source": "Chelsea FC",
+   "url": "https://www.chelseafc.com/en/news/article/jose-mourinho-at-stamford-bridge0",
+   "verified_at": "2026-12-01",
+   "reason": "Wikidata lists a 2013-2016 spell at FC Barcelona, where he never was head coach; in that period he was in his second spell at Chelsea.",
+   "remove_manager_spells": [
+    {
+     "team_wikidata_id": "Q7156",
+     "start_year": 2013
+    }
+   ],
+   "add_manager_spells": [
+    {
+     "team_slug": "chelsea",
+     "team_name": "Chelsea F.C.",
+     "start_date": "2013-06-03",
+     "end_date": "2015-12-17"
+    }
+   ]
+  },
+  {
+   "slug": "lionel-messi",
+   "source": "Inter Miami CF",
+   "url": "https://www.intermiamicf.com/news/inter-miami-cf-signs-leo-messi-to-contract-extension",
+   "verified_at": "2026-12-01",
+   "reason": "Under contract with Inter Miami (a permanent signing, not a loan). Plays as a forward, also as an attacking midfielder.",
+   "set": {
+    "position": "FW",
+    "position_detail": "Forward",
+    "secondary_positions": [
+     "Attacking midfielder",
+     "Right winger"
+    ],
+    "retired": false
+   },
+   "current_club": {
+    "team_name": "Inter Miami CF",
+    "start_year": 2023
+   }
+  }
+ ]
+}

@@ -71,10 +71,10 @@ export function PersonPage({ person, role, locale, grades, banner }: { person: P
   const t = getDictionary(locale);
   const self = role === "player" ? urls.player(locale, person.slug) : urls.manager(locale, person.slug);
   const currentTeam = role === "player" ? person.currentTeam : person.currentManagedTeam;
-  const subtitle = [role === "player" && person.position ? t.person.positions[person.position] : role === "manager" ? t.club.manager : null, currentTeam?.name].filter(Boolean).join(" · ");
+  const subtitle = [role === "player" && person.position ? t.person.positions[person.position] : role === "manager" ? t.club.manager : null, currentTeam?.name ?? (role === "player" ? person.currentTeamName : null)].filter(Boolean).join(" · ");
 
   const facts: [string, React.ReactNode][] = [
-    [role === "player" ? t.person.currentClub : t.person.currentTeam, currentTeam ? <TeamLink team={currentTeam} locale={locale} className="text-accent" /> : null],
+    [role === "player" ? t.person.currentClub : t.person.currentTeam, currentTeam ? <TeamLink team={currentTeam} locale={locale} className="text-accent" /> : role === "player" ? person.currentTeamName : null],
     [t.person.age, person.age !== null ? <span className="font-mono">{person.age}</span> : null],
     [t.person.born, person.birthDate ? formatDate(person.birthDate, locale) : null],
     [t.person.died, person.deathDate ? formatDate(person.deathDate, locale) : null],

@@ -36,15 +36,20 @@ export function ExpandableSeasons({ groups, columns, seasonLabel, detailLabel, o
               <Fragment key={group.id}>
                 <tr className="border-b border-border last:border-0">
                   <th scope="row" className="sticky left-0 z-10 bg-surface p-0 text-left font-normal shadow-[1px_0_0_var(--border)]">
-                    <button type="button" onClick={() => toggle(group.id)} aria-expanded={isOpen} className="flex w-full items-center gap-1.5 whitespace-nowrap px-2 py-1.5 text-left font-mono font-semibold tabular-nums text-accent">
-                      <span aria-hidden="true" className={`inline-block text-[10px] transition-transform ${isOpen ? "rotate-90" : ""}`}>▶</span>
-                      {group.label}
-                    </button>
+                    {group.details.length > 1 ? (
+                      <button type="button" onClick={() => toggle(group.id)} aria-expanded={isOpen} className="flex w-full items-center gap-1.5 whitespace-nowrap px-2 py-1.5 text-left font-mono font-semibold tabular-nums text-accent">
+                        <span aria-hidden="true" className={`inline-block text-[10px] transition-transform ${isOpen ? "rotate-90" : ""}`}>▶</span>
+                        {group.label}
+                      </button>
+                    ) : (
+                      // One competition only: nothing to open, so no control and no duplicate row.
+                      <span className="block whitespace-nowrap px-2 py-1.5 pl-[1.4rem] font-mono font-semibold tabular-nums">{group.label}</span>
+                    )}
                   </th>
                   <td className="hidden px-2 py-1.5 text-muted sm:table-cell">{group.summary}</td>
                   {columns.map((c) => <td key={c.key} className={`${num} ${c.strong ? "font-semibold" : ""}`}>{show(group.totals[c.key])}</td>)}
                 </tr>
-                {isOpen && group.details.map((row) => (
+                {isOpen && group.details.length > 1 && group.details.map((row) => (
                   <tr key={`${group.id}-${row.label}`} className="border-b border-border bg-surface-2 last:border-0">
                     <th scope="row" className="sticky left-0 z-10 max-w-[9rem] truncate bg-surface-2 py-1.5 pl-7 pr-2 text-left text-xs font-medium shadow-[1px_0_0_var(--border)] sm:max-w-none sm:text-sm">
                       <span className="sm:hidden">{row.href ? <Link href={row.href} className="hover:underline">{row.label}</Link> : row.label}</span>

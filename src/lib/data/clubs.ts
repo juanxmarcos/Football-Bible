@@ -38,7 +38,7 @@ export async function listCurrentClubs(locale: Locale): Promise<ClubListGroup[]>
 }
 
 export type ClubSeasonRecord = {
-  competition: { slug: string; name: string }; seasonSlug: string; seasonLabel: string; isCurrent: boolean; startYear: number;
+  competition: { slug: string; name: string }; /** league, cup or international */ kind?: string; seasonSlug: string; seasonLabel: string; isCurrent: boolean; startYear: number;
   position: number; played: number; won: number; drawn: number; lost: number; goalsFor: number; goalsAgainst: number; points: number;
 };
 
@@ -74,7 +74,7 @@ export async function getClub(locale: Locale, slug: string): Promise<ClubDetail 
     supabasePublic.from("teams")
       .select("id, slug, name, kind, official_name, founded_year, city, website, countries(id, name, iso2), stadiums(name, capacity)").eq("id", id).single(),
     supabasePublic.from("standings")
-      .select("position, played, won, drawn, lost, goals_for, goals_against, points, seasons!inner(slug, label, is_current, start_year, competitions!inner(id, slug, name))")
+      .select("position, played, won, drawn, lost, goals_for, goals_against, points, seasons!inner(slug, label, is_current, start_year, competitions!inner(id, slug, name, kind))")
       .eq("team_id", id),
     supabasePublic.from("seasons").select("label, start_year, competitions!inner(id, slug, name, kind, sort_order)").eq("winner_team_id", id).limit(1000),
     supabasePublic.from("seasons").select("label, start_year, competitions!inner(id, slug, name, kind, sort_order)").eq("runner_up_team_id", id).limit(1000),
@@ -167,7 +167,7 @@ export async function getClub(locale: Locale, slug: string): Promise<ClubDetail 
       .map((s) => {
         const season = seasonOf(s);
         return {
-          competition: comp(season.competitions), seasonSlug: season.slug, seasonLabel: season.label, isCurrent: season.is_current, startYear: season.start_year,
+          competition: comp(season.competitions), kind: season.competitions.kind, seasonSlug: season.slug, seasonLabel: season.label, isCurrent: season.is_current, startYear: season.start_year,
           position: s.position, played: s.played, won: s.won, drawn: s.drawn, lost: s.lost, goalsFor: s.goals_for, goalsAgainst: s.goals_against, points: s.points,
         };
       })

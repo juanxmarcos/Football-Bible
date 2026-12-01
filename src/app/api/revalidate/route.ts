@@ -8,6 +8,8 @@ import { NextResponse, type NextRequest } from "next/server";
 export async function POST(request: NextRequest) {
   const secret = process.env.REVALIDATE_SECRET;
   if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) return NextResponse.json({ ok: false }, { status: 401 });
-  for (const tag of ["grades", "clubs", "people", "national", "competitions"]) revalidateTag(tag, "max");
+  // Expire at once rather than serving the old copy while a new one is built: every page must show the same
+  // published grades, not a mix of old and new depending on which was visited first.
+  for (const tag of ["grades", "clubs", "people", "national", "competitions"]) revalidateTag(tag, { expire: 0 });
   return NextResponse.json({ ok: true });
 }

@@ -62,6 +62,8 @@ const CLUB_COUNTRIES: Record<string, string> = {
 };
 const CLUB_LANGUAGES = ["en", "de", "fr", "es", "it", "pt", "nl", "tr", "cs", "sk", "nb", "da", "sv", "pl", "el", "uk", "hr", "sr", "az", "hu", "ro", "ru"];
 const UK = new Set(["england", "scotland", "wales", "northern-ireland"]);
+const EDITION_SLUGS: Record<string, string> = { "copa-america:1959-03": "1959-argentina", "copa-america:1959-12": "1959-ecuador" };
+const EDITION_LABELS: Record<string, string> = { "1959-argentina": "1959 (Argentina)", "1959-ecuador": "1959 (Ecuador)" };
 /** A club name without accents or the usual prefixes and suffixes, so "Fulham FC" and "Fulham" compare equal. */
 const plainName = (name: string) => name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\b(fc|cf|afc|sc|ac|cd|ud|as|ssc|sv|fk|pfc|club|calcio|football|de)\b/g, " ").replace(/\s+/g, " ").trim();
 
@@ -292,6 +294,50 @@ runJob("open-archive", "github-datasets", async () => {
     console.log(`open-archive: ${e.competition} ${e.label} (${prepared.length} matches)`);
   }
 
+  // ---------- Goalscorers for tournaments imported from other sources (World Cup, Euros) ----------
+  // Those sources list scorers for only some matches. The international dataset is complete, so each match's
+  // goals are replaced from it, but only when they add up to the recorded score; anything else is reported.
+  if (only === "tournament-goals") {
+    const NAMES: Record<string, string> = { "FIFA World Cup": "world-cup", "UEFA Euro": "european-championship" };
+    const results = (await csv("martj42/international_results/master/results.csv")).filter((r) => NAMES[r.tournament]);
+    const scorers = (await csv("martj42/international_results/master/goalscorers.csv"));
+    const goalsByKey = new Map<string, typeof scorers>();
+    for (const g of scorers) { if (!g.scorer || g.scorer === "NA") continue; const k = `${g.date}|${g.home_team}|${g.away_team}`; goalsByKey.set(k, [...(goalsByKey.get(k) ?? []), g]); }
+    const fixed: Record<string, number> = { replaced: 0, already_complete: 0, no_source_goals: 0, sum_mismatch: 0, match_not_found: 0 };
+    for (const [tournament, slug] of Object.entries(NAMES)) {
+      const { data: competition } = await db().from("competitions").select("id").eq("slug", slug).single();
+      const seasonIds = (((await db().from("seasons").select("id").eq("competition_id", competition!.id).limit(1000)).data ?? []) as { id: number }[]).map((x) => x.id);
+      const matches: { id: number; match_date: string; home_team_id: number; away_team_id: number; home_score: number | null; away_score: number | null; home_score_et: number | null; away_score_et: number | null }[] = [];
+      for (const part of chunk(seasonIds, 20)) matches.push(...((((await db().from("matches").select("id, match_date, home_team_id, away_team_id, home_score, away_score, home_score_et, away_score_et").in("season_id", part).eq("status", "finished").limit(2000)).data ?? [])) as typeof matches));
+      const byKey = new Map(matches.map((m) => [`${m.match_date}|${m.home_team_id}|${m.away_team_id}`, m]));
+      const existing = new Map<number, number>();
+      for (const part of chunk(matches.map((m) => m.id), 150)) for (const g of ((await db().from("match_goals").select("match_id").in("match_id", part).limit(5000)).data ?? []) as { match_id: number }[]) existing.set(g.match_id, (existing.get(g.match_id) ?? 0) + 1);
+      for (const r of results.filter((x) => x.tournament === tournament && x.home_score !== "NA" && x.home_score !== "")) {
+        const [home, away] = [await nation(r.home_team), await nation(r.away_team)];
+        // The source may list the fixture the other way round at a neutral venue.
+        // Sources disagree by a day when a match kicked off around midnight UTC.
+        const shift = (days: number) => new Date(Date.parse(`${r.date}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+        const m = [0, -1, 1].flatMap((d) => [byKey.get(`${shift(d)}|${home}|${away}`), byKey.get(`${shift(d)}|${away}|${home}`)]).find(Boolean);
+        if (!m) { fixed.match_not_found++; continue; }
+        const total = (m.home_score_et ?? m.home_score ?? 0) + (m.away_score_et ?? m.away_score ?? 0);
+        const goals = goalsByKey.get(`${r.date}|${r.home_team}|${r.away_team}`) ?? [];
+        // Goals are rewritten even when the count was already right: another source may spell a scorer differently
+        // ("Mbappé" / "Kylian Mbappé"), which splits one player's total in two.
+        if (goals.length === 0 && total > 0) { fixed.no_source_goals++; continue; }
+        if (total === 0) { fixed.already_complete++; continue; }
+        if (goals.length !== total) { fixed.sum_mismatch++; console.log(`open-archive: goals do not add up for ${r.date} ${r.home_team} v ${r.away_team}: ${goals.length} listed, score total ${total}`); continue; }
+        const teamOfGoal = async (g: Record<string, string>) => { const own = g.own_goal === "TRUE"; const scoringSide = (g.team === r.home_team) !== own ? r.home_team : r.away_team; return nation(scoringSide); };
+        const rows = [];
+        for (const g of goals) rows.push({ match_id: m.id, team_id: await teamOfGoal(g), player_name: g.scorer, minute: num(g.minute), added_minute: null, kind: g.own_goal === "TRUE" ? "own_goal" : g.penalty === "TRUE" ? "penalty" : "goal" });
+        await db().from("match_goals").delete().eq("match_id", m.id);
+        const { error } = await db().from("match_goals").insert(rows);
+        if (error) throw new Error(`match_goals: ${error.message}`);
+        fixed.replaced++;
+      }
+    }
+    return fixed;
+  }
+
   // ---------- International tournaments ----------
   if (!only || only === "international") {
     const TOURNAMENTS: Record<string, string> = { "Copa América": "copa-america", "UEFA Euro": "european-championship", "Confederations Cup": "confederations-cup", "African Cup of Nations": "africa-cup-of-nations", "Gold Cup": "gold-cup", "AFC Asian Cup": "asian-cup" };
@@ -323,8 +369,10 @@ runJob("open-archive", "github-datasets", async () => {
         if (last < FROM) continue;
         // An edition played in January is often named after the year before (Africa Cup of Nations 2021, played 2022).
         const year = slug === "european-championship" && first === 2021 ? 2020 : known.has(String(first)) ? first : known.has(String(first - 1)) ? first - 1 : first;
+        // Two editions in one calendar year get a slug of their own each (the 1959 Copa América was played twice).
+        const editionSlug = EDITION_SLUGS[`${slug}:${edition[0].date.slice(0, 7)}`] ?? String(year);
         await importEdition({
-          competition: slug, slug: String(year), label: String(year), startYear: year, endYear: last, format: "groups_knockout",
+          competition: slug, slug: editionSlug, label: EDITION_LABELS[editionSlug] ?? String(year), startYear: year, endYear: last, format: "groups_knockout",
           matches: edition.map((r) => {
             const key = `${r.date}|${r.home_team}|${r.away_team}`;
             const winner = shootoutWinner.get(key);

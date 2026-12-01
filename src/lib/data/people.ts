@@ -83,6 +83,8 @@ export type PersonDetail = {
   /** As a manager: in a job, between jobs, or retired. */
   managerStatus: ManagerStatus | null;
   currentTeam: TeamRef | null;
+  /** Name of the current club when it is not one of the clubs we hold a page for. */
+  currentTeamName: string | null;
   clubCareer: CareerRow[]; youthCareer: CareerRow[]; international: CareerRow[];
   managerCareer: (CareerRow & { played: number; won: number; drawn: number; lost: number })[];
   currentManagedTeam: TeamRef | null;
@@ -132,11 +134,11 @@ export async function getPerson(locale: Locale, slug: string, role: "player" | "
   const clubCareer = playerSpells.filter((s) => !s.is_national && !s.is_youth).map(toRow).sort(byStart);
   // A short spell that sits wholly inside a longer spell at another club is a loan from that club.
   for (const row of clubCareer) {
-    if (row.isLoan || row.startYear === null || row.isCurrent) continue;
-    const end = row.endYear ?? row.startYear;
+    if (row.isLoan || row.startYear === null || row.endYear === null || row.isCurrent) continue;
+    // The parent club must have signed him first and still hold him after the spell ends; a move that simply
+    // starts in the year the previous club was left (PSG 2021-2023, then Inter Miami from 2023) is not a loan.
     row.isLoan = clubCareer.some((parent) => parent !== row && parent.startYear !== null && parent.teamName !== row.teamName
-      && parent.startYear <= row.startYear! && (parent.isCurrent || (parent.endYear ?? 0) >= end)
-      && ((parent.isCurrent ? 9999 : parent.endYear ?? 0) - parent.startYear) > (end - row.startYear!) && (parent.startYear < row.startYear! || (parent.isCurrent ? 9999 : parent.endYear ?? 0) > end));
+      && parent.startYear < row.startYear! && (parent.isCurrent || (parent.endYear !== null && parent.endYear > row.endYear!)));
   }
   const youthCareer = playerSpells.filter((s) => s.is_youth).map(toRow).sort(byStart);
   const international = playerSpells.filter((s) => s.is_national && !s.is_youth).map(toRow).sort(byStart);
@@ -175,6 +177,7 @@ export async function getPerson(locale: Locale, slug: string, role: "player" | "
     birthPlace: p.birth_place, country: countryTr?.name ?? country?.name ?? null, flag: country?.iso2 ?? null, photo: p.photo_url ? { url: p.photo_url, credit: p.photo_credit, sourceUrl: p.photo_source_url } : null, position: p.position, heightCm: p.height_cm, retired: p.retired,
     managerStatus: managerSpells.length ? managerStatusOf(managerSpells.some((x) => x.is_current), Math.max(0, ...managerSpells.map((x) => x.end_year ?? x.start_year ?? 0)) || null, p.birth_date, p.death_date) : null,
     currentTeam: clubCareer.find((s) => s.isCurrent)?.team ?? null,
+    currentTeamName: clubCareer.find((s) => s.isCurrent)?.teamName ?? null,
     clubCareer, youthCareer, international, managerCareer,
     currentManagedTeam: managerCareer.find((s) => s.isCurrent)?.team ?? null,
     seasonStats: [...seasonStats.values()].map(({ seasonLabel, startYear, rows }) => ({ seasonLabel, startYear, rows })).sort((a, b) => b.startYear - a.startYear || b.seasonLabel.localeCompare(a.seasonLabel)),
@@ -207,7 +210,7 @@ export async function listProminentSlugs(role: "player" | "manager", count = 20)
   return rows.length > 0 ? rows.map((r) => r.slug) : ["-"];
 }
 
-export type ScorerRow = { person: { slug: string; name: string }; team: TeamRef; appearances: number | null; goals: number; assists: number | null };
+export type ScorerRow = { person: { slug: string; name: string }; team: TeamRef; appearances: number | null; goals: number; assists: number | null; /** Goals by competition, when the row adds several together. */ breakdown?: string };
 
 /** Top scorers of one season, or of one team across its current seasons. */
 export async function getScorers(locale: Locale, by: { seasonId: number } | { teamId: number }, limit = 10): Promise<ScorerRow[]> {
@@ -216,13 +219,31 @@ export async function getScorers(locale: Locale, by: { seasonId: number } | { te
   cacheTag("people");
 
   let query = supabasePublic.from("player_season_stats")
-    .select("appearances, goals, assists, people!inner(slug, name), teams!inner(id, slug, name, kind), seasons!inner(is_current)")
-    .gt("goals", 0).order("goals", { ascending: false }).order("assists", { ascending: false, nullsFirst: false }).limit(limit);
+    .select("appearances, goals, assists, people!inner(slug, name), teams!inner(id, slug, name, kind), seasons!inner(is_current, competitions!inner(id, name, sort_order))")
+    .gt("goals", 0).order("goals", { ascending: false }).order("assists", { ascending: false, nullsFirst: false }).limit("seasonId" in by ? limit : 200);
   query = "seasonId" in by ? query.eq("season_id", by.seasonId) : query.eq("team_id", by.teamId).eq("seasons.is_current", true);
-  const rows = unwrap(await query, "scorers").map((r) => ({
+  const raw = unwrap(await query, "scorers").map((r) => ({
     person: r.people as unknown as { slug: string; name: string }, team: r.teams as unknown as TeamRef,
+    competition: (r.seasons as unknown as { competitions: { id: number; name: string; sort_order: number | null } }).competitions,
     appearances: r.appearances, goals: r.goals ?? 0, assists: r.assists,
   }));
+  let rows: ScorerRow[];
+  if ("seasonId" in by) rows = raw.map(({ person, team, appearances, goals, assists }) => ({ person, team, appearances, goals, assists }));
+  else {
+    // A club's scorers: one line per player for the whole season, with the split by competition kept alongside.
+    const compTr = await getTranslations("competition", [...new Set(raw.map((r) => r.competition.id))], locale);
+    const byPerson = new Map<string, ScorerRow & { parts: { name: string; goals: number; order: number }[] }>();
+    for (const r of raw) {
+      const row = byPerson.get(r.person.slug) ?? { person: r.person, team: r.team, appearances: null, goals: 0, assists: null, parts: [] };
+      row.goals += r.goals;
+      if (r.appearances !== null) row.appearances = (row.appearances ?? 0) + r.appearances;
+      if (r.assists !== null) row.assists = (row.assists ?? 0) + r.assists;
+      row.parts.push({ name: compTr.get(r.competition.id)?.name ?? r.competition.name, goals: r.goals, order: r.competition.sort_order ?? 0 });
+      byPerson.set(r.person.slug, row);
+    }
+    rows = [...byPerson.values()].sort((a, b) => b.goals - a.goals || (b.assists ?? 0) - (a.assists ?? 0)).slice(0, limit)
+      .map(({ parts, ...row }) => ({ ...row, breakdown: parts.length > 1 ? parts.sort((a, b) => a.order - b.order).map((x) => `${x.name} ${x.goals}`).join(" · ") : parts[0]?.name }));
+  }
   await localizeTeams(rows.map((r) => r.team), locale);
   return rows;
 }

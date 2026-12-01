@@ -27,6 +27,7 @@ export function ScorersTable({ rows, locale, showTeam = true }: { rows: ScorerRo
               <th scope="row" className="px-2 py-1.5 text-left font-medium">
                 <Link href={urls.player(locale, r.person.slug)} className="hover:underline">{r.person.name}</Link>
                 {showTeam && <span className="block text-xs font-normal text-muted sm:hidden">{r.team.name}</span>}
+                {r.breakdown && <span className="block text-xs font-normal text-muted">{r.breakdown}</span>}
               </th>
               {showTeam && <td className="hidden px-2 py-1.5 sm:table-cell"><TeamLink team={r.team} locale={locale} /></td>}
               <td className={num}>{r.appearances ?? t.common.notAvailable}</td>

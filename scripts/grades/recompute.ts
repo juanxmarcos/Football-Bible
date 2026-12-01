@@ -346,6 +346,18 @@ runJob("grades", "computed", async () => {
     put("national_team", id, "overall", F.overall(nationalCats.map((c) => ({ name: { en: c.name, es: esName("grade_category", c.id, c.name) }, weight: Number(c.weight), value: effective("national_team", id, c.key) }))));
   }
 
+  // ---------- publish guard ----------
+  // A recompute that suddenly grades far fewer entities than are published means an import went wrong upstream.
+  // Stop before writing, so the previous grades stay up. Pass --force after checking the cause.
+  const overallIds = new Set(categories.filter((c) => c.is_overall).map((c) => c.id));
+  for (const type of ["club", "player", "manager", "national_team"]) {
+    const published = existing.filter((g) => g.entity_type === type && overallIds.has(g.category_id)).length;
+    const fresh = [...out].filter(([key, r]) => key.startsWith(`${type}:`) && key.endsWith(":overall") && r.value !== null).length;
+    if (published >= 20 && fresh < published * 0.75 && !process.argv.includes("--force")) {
+      throw new Error(`publish guard: ${type} overall grades would drop from ${published} to ${fresh}. Nothing was written; the published grades are unchanged.`);
+    }
+  }
+
   // ---------- write ----------
   const now = new Date().toISOString();
   const rows = [...out].map(([key, result]) => {
