@@ -3,6 +3,7 @@ import type { Locale } from "@/lib/i18n";
 import { siteConfig } from "../../site.config";
 import { getNationalFlags, getTeamCrests, type TeamRef } from "@/lib/data/shared";
 import { Flag } from "./Flag";
+import { Photo } from "./Photo";
 import { urls } from "@/lib/urls";
 
 const BADGE = { sm: 20, md: 32, lg: 64 } as const;
@@ -40,8 +41,8 @@ export function PersonBadge({ name, photo, size = "lg" }: { name: string; photo:
   if (!photo || !siteConfig.images.photos) return size === "sm" ? null : <Initials name={name} size="lg" />;
   const px = size === "lg" ? 64 : 24;
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={photo} alt="" width={px} height={px} loading="lazy" decoding="async" className={`inline-block shrink-0 bg-surface-2 object-cover object-top ${size === "lg" ? "rounded-2xl" : "rounded-full align-[-6px]"}`} style={{ width: px, height: px }} />
+    <Photo src={photo} size={px} fallback={size === "sm" ? null : <Initials name={name} size="lg" />}
+      className={`inline-block shrink-0 bg-surface-2 object-cover object-top ${size === "lg" ? "rounded-2xl" : "rounded-full align-[-6px]"}`} />
   );
 }
 
