@@ -6,7 +6,8 @@ import { getTranslations, unwrap } from "./shared";
 
 export type EntityType = "club" | "national_team" | "player" | "manager";
 export type GradeLabel = { minScore: number; label: string; tone: string };
-export type GradeCategory = { id: number; entityType: EntityType; key: string; name: string; description: string | null; weight: number; formulaKey: string; params: Record<string, number>; isOverall: boolean };
+export type GradeCategory = { id: number; entityType: EntityType; key: string; name: string; description: string | null; weight: number; formulaKey: string; params: Record<string, number>; isOverall: boolean; /** Which published number the category belongs to. */ measure: Measure };
+export type Measure = "career" | "current" | "popularity" | "info";
 
 /** Categories, weights and labels as configured in the database, with names in the requested locale. */
 export async function getGradeConfig(locale: Locale): Promise<{ categories: GradeCategory[]; labels: GradeLabel[] }> {
@@ -15,7 +16,7 @@ export async function getGradeConfig(locale: Locale): Promise<{ categories: Grad
   cacheTag("grades");
 
   const [catRes, labelRes] = await Promise.all([
-    supabasePublic.from("grade_categories").select("id, entity_type, key, name, description, weight, formula_key, params, is_overall").eq("is_active", true).order("sort_order"),
+    supabasePublic.from("grade_categories").select("id, entity_type, key, name, description, weight, formula_key, params, is_overall, measure").eq("is_active", true).order("sort_order"),
     supabasePublic.from("grade_labels").select("id, min_score, label, tone").order("min_score", { ascending: false }),
   ]);
   const cats = unwrap(catRes, "grade categories");
@@ -24,7 +25,7 @@ export async function getGradeConfig(locale: Locale): Promise<{ categories: Grad
   return {
     categories: cats.map((c) => ({
       id: c.id, entityType: c.entity_type, key: c.key, name: catTr.get(c.id)?.name ?? c.name, description: catTr.get(c.id)?.description ?? c.description,
-      weight: Number(c.weight), formulaKey: c.formula_key, params: c.params ?? {}, isOverall: c.is_overall,
+      weight: Number(c.weight), formulaKey: c.formula_key, params: c.params ?? {}, isOverall: c.is_overall, measure: c.measure as Measure,
     })),
     labels: labels.map((l) => ({ minScore: Number(l.min_score), label: labelTr.get(l.id)?.name ?? l.label, tone: l.tone })),
   };
@@ -35,7 +36,7 @@ export function labelFor(value: number | null, labels: GradeLabel[]): GradeLabel
   return labels.find((l) => value >= l.minScore) ?? null;
 }
 
-export type EntityGrade = { key: string; name: string; weight: number; isOverall: boolean; value: number | null; isOverride: boolean; rationale: string | null; date: string | null };
+export type EntityGrade = { key: string; name: string; weight: number; measure: Measure; isOverall: boolean; value: number | null; isOverride: boolean; rationale: string | null; date: string | null };
 export type EntityGrades = { overall: EntityGrade | null; categories: EntityGrade[]; labels: GradeLabel[]; history: { date: string; value: number }[] };
 
 /** All grades of one entity, with the overall grade's history for the chart. */
@@ -55,7 +56,7 @@ export async function getEntityGrades(locale: Locale, type: EntityType, id: numb
     const g = rows.find((r) => r.category_id === c.id);
     const rationale = (g?.is_override ? g.override_rationale : g?.computed_rationale) as Record<string, string> | null | undefined;
     return {
-      key: c.key, name: c.name, weight: c.weight, isOverall: c.isOverall, value: g?.value === null || g?.value === undefined ? null : Number(g.value), isOverride: g?.is_override ?? false,
+      key: c.key, name: c.name, weight: c.weight, measure: c.measure, isOverall: c.isOverall, value: g?.value === null || g?.value === undefined ? null : Number(g.value), isOverride: g?.is_override ?? false,
       rationale: rationale?.[locale] ?? rationale?.en ?? null, date: ((g?.is_override ? g.overridden_at : g?.computed_at) as string | null | undefined)?.slice(0, 10) ?? null,
     };
   });

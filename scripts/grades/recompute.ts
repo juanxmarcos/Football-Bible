@@ -7,7 +7,7 @@
 import { db, runJob, selectAll, upsert } from "../import/lib/db";
 import * as F from "../../src/lib/grading/formulas";
 
-type Category = { id: number; entity_type: string; key: string; name: string; weight: number; formula_key: string; params: Record<string, number>; is_overall: boolean };
+type Category = { id: number; entity_type: string; key: string; name: string; weight: number; formula_key: string; params: Record<string, number>; is_overall: boolean; measure: string };
 type Team = { id: number; kind: string; name: string; gradable: boolean; stadiums: { capacity: number | null } | null };
 type Season = { id: number; competition_id: number; label: string; start_year: number; end_year: number; is_current: boolean; winner_team_id: number | null; runner_up_team_id: number | null };
 type Spell = { person_id: number; team_id: number | null; start_year: number | null; end_year: number | null; is_current: boolean; is_youth: boolean; is_national: boolean; appearances: number | null; goals: number | null };
@@ -16,9 +16,33 @@ type ManagerSpell = { person_id: number; team_id: number | null; team_name: stri
 const THIS_YEAR = new Date().getUTCFullYear();
 const TODAY = new Date().toISOString().slice(0, 10);
 
+type ExistingGrade = { entity_type: string; entity_id: number; category_id: number; override_value: number | null; value: number | null };
+
+/**
+ * What is published now, as far as the recompute needs it: manual overrides (never overwritten) and the
+ * headline grades (for the publish guard). Reading every grade row back would mean well over 100,000 rows.
+ */
+async function existingGrades(): Promise<ExistingGrade[]> {
+  const out: ExistingGrade[] = [];
+  const { data: overall } = await db().from("grade_categories").select("id").eq("is_overall", true);
+  const page = async (build: (from: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>) => {
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await build(from);
+      if (error) throw new Error(`select grades: ${error.message}`);
+      out.push(...((data ?? []) as ExistingGrade[]));
+      if (!data || data.length < 1000) return;
+    }
+  };
+  const columns = "entity_type, entity_id, category_id, override_value, value";
+  await page((from) => db().from("grades").select(columns).not("override_value", "is", null).order("entity_id").order("category_id").range(from, from + 999));
+  for (const c of overall ?? []) await page((from) => db().from("grades").select(columns).eq("category_id", c.id).not("value", "is", null).order("value", { ascending: false }).order("entity_id").range(from, from + 999));
+  // An overridden headline grade was read twice: keep one copy.
+  return [...new Map(out.map((g) => [`${g.entity_type}:${g.entity_id}:${g.category_id}`, g])).values()];
+}
+
 runJob("grades", "computed", async () => {
   const [categories, teams, competitions, seasons, standings, seasonTeams, people, spells, managerSpells, stats, squads, metrics, matches, existing, compEs, alumni] = await Promise.all([
-    selectAll<Category>("grade_categories", "id, entity_type, key, name, weight, formula_key, params, is_overall"),
+    selectAll<Category>("grade_categories", "id, entity_type, key, name, weight, formula_key, params, is_overall, measure"),
     selectAll<Team>("teams", "id, kind, name, gradable, stadiums(capacity)"),
     selectAll<{ id: number; slug: string; kind: string; name: string; tier: number | null; team_kind: string; country_id: number | null; strength: number }>("competitions", "id, slug, kind, name, tier, team_kind, country_id, strength"),
     selectAll<Season>("seasons", "id, competition_id, label, start_year, end_year, is_current, winner_team_id, runner_up_team_id"),
@@ -31,10 +55,20 @@ runJob("grades", "computed", async () => {
     selectAll<{ season_id: number; team_id: number; person_id: number }>("season_squads", "season_id, team_id, person_id", "season_id,team_id,person_id"),
     selectAll<{ entity_type: string; entity_id: number; metric: string; value: number }>("entity_metrics", "entity_type, entity_id, metric, value", "entity_type,entity_id,metric"),
     selectAll<{ season_id: number; round: string | null; match_date: string | null; home_team_id: number; away_team_id: number; home_score: number | null; away_score: number | null; status: string }>("matches", "season_id, round, match_date, home_team_id, away_team_id, home_score, away_score, status"),
-    selectAll<{ entity_type: string; entity_id: number; category_id: number; override_value: number | null; value: number | null }>("grades", "entity_type, entity_id, category_id, override_value, value"),
+    existingGrades(),
     db().from("translations").select("entity_type, entity_id, name").in("entity_type", ["competition", "grade_category"]).eq("locale", "es").limit(1000).then((r) => r.data ?? []),
     selectAll<{ team_id: number; person_name: string; person_id: number | null; wikipedia_languages: number }>("club_alumni", "team_id, person_name, person_id, wikipedia_languages", "team_id,rank"),
   ]);
+
+  // Career totals that cannot be true (a vandalised or mistyped source record) are treated as unknown rather than believed:
+  // more than 1,000 matches or 900 goals in one spell, far more goals than matches, or more caps or international goals than anyone has.
+  let implausible = 0;
+  for (const s of spells) {
+    const apps = s.appearances, goals = s.goals;
+    const bad = (apps !== null && apps > (s.is_national ? 230 : 1000)) || (goals !== null && goals > (s.is_national ? 150 : 900)) || (apps !== null && goals !== null && goals > 30 && goals > apps * 1.5);
+    if (bad) { s.appearances = null; s.goals = null; implausible++; }
+  }
+  if (implausible) console.log(`grades: ignored ${implausible} career spells with implausible totals`);
 
   const esName = (type: string, id: number, fallback: string) => compEs.find((t) => t.entity_type === type && t.entity_id === id)?.name ?? fallback;
   const compBySlug = new Map(competitions.map((c) => [c.slug, c]));
@@ -85,6 +119,13 @@ runJob("grades", "computed", async () => {
   const effective = (type: string, id: number, key: string) => {
     const c = cat(type, key);
     return (c ? overrides.get(`${type}:${id}:${c.id}`) : undefined) ?? got(type, id, key);
+  };
+
+  /** The "current" measure of an entity: the weighted average of its current-measure components. */
+  const putCurrent = (type: string, id: number) => {
+    const parts = categories.filter((c) => c.entity_type === type && c.measure === "current" && c.key !== "current");
+    if (!cat(type, "current") || parts.length === 0) return;
+    put(type, id, "current", F.overall(parts.map((c) => ({ name: { en: c.name, es: esName("grade_category", c.id, c.name) }, weight: Number(c.weight), value: effective(type, id, c.key) }))));
   };
 
   // ---------- clubs: performance, history, fanbase ----------
@@ -213,7 +254,8 @@ runJob("grades", "computed", async () => {
   // Active players in a squad we cover, plus every former player with a recorded senior career.
   const withCareer = new Set(spells.filter((s) => !s.is_youth && !s.is_national).map((s) => s.person_id));
   const playerIds = new Set([...spells.filter((s) => s.is_current && !s.is_national).map((s) => s.person_id), ...squads.map((s) => s.person_id), ...people.filter((p) => p.is_player && p.retired && withCareer.has(p.id)).map((p) => p.id)]);
-  const playerCats = categories.filter((c) => c.entity_type === "player" && !c.is_overall);
+  // The headline grade is the career (all-time) measure; current and popularity are published beside it, not blended in.
+  const playerCats = categories.filter((c) => c.entity_type === "player" && !c.is_overall && c.measure === "career");
   for (const id of playerIds) {
     const person = personById.get(id);
     if (!person) continue;
@@ -237,7 +279,8 @@ runJob("grades", "computed", async () => {
       return [{ label: season.label, apps: 0, goals: 0, assists: null, strength, seasonMax: 1, current: year === currentYear, team: (10 - (9 * (row.position - 1)) / Math.max(1, size - 1)) * strength, conceded: Math.round((100 * row.goals_against) / row.played) / 100, teamOnly: true }];
     }) : [];
     const defender = person.position === "DF" || person.position === "GK";
-    const lines = defender ? clubLines : [...own, ...clubLines.filter((c) => !own.some((o) => o.label === c.label))].sort((a, b) => b.label.localeCompare(a.label));
+    void defender;
+    const lines = [...own, ...clubLines.filter((c) => !own.some((o) => o.label === c.label))].sort((a, b) => b.label.localeCompare(a.label));
     // A spell with no end date that is not the current one is taken as a single season, not as lasting until today.
     const endOf = (s: Spell) => s.end_year ?? (s.is_current ? THIS_YEAR + 1 : s.start_year! + 1);
     const wonAtClubs = (list: Season[]) => clubSpells.reduce((a, s) => a + (s.team_id && s.start_year ? wonDuring(list, s.team_id, s.start_year, endOf(s)) : 0), 0);
@@ -250,7 +293,7 @@ runJob("grades", "computed", async () => {
       leagueTitles: wonAtClubs(topLeagueSeasons), clTitles: wonAtClubs(clSeasons) + wonAtClubs(libertadoresSeasons), elTitles: wonAtClubs(secondTierSeasons), domesticCups: wonAtClubs(domesticCupSeasons), clubWorld: wonAtClubs(worldSeasons),
       worldCups: wonWithNation(wcSeasons), continentalTitles: wonWithNation(contSeasons),
     }, params("player", "honours")));
-    put("player", id, "peak", F.playerPeak({ position: person.position, seasons: lines, careerApps, careerGoals, age: person.retired ? 99 : age(person.birth_date), honours: effective("player", id, "honours") }, params("player", "peak")));
+    put("player", id, "peak", F.playerPeak({ position: person.position, seasons: lines, careerApps, careerGoals }, params("player", "peak")));
     const lastYear = person.retired ? Math.max(...senior.map((s) => s.end_year ?? s.start_year ?? 0)) : THIS_YEAR;
     put("player", id, "longevity", F.playerLongevity({ apps: careerApps + caps, years: starts.length ? Math.max(0, (lastYear || THIS_YEAR) - Math.min(...starts)) : null }, params("player", "longevity")));
     put("player", id, "popularity", F.popularity("player_popularity", { social: socialBy.get(`player:${id}`) ?? null, pageviews: pageviewsBy.get(`player:${id}`) ?? null, languages: lang("player", id) }, params("player", "popularity")));
@@ -262,10 +305,12 @@ runJob("grades", "computed", async () => {
   const squadByTeam = new Map<number, number[]>();
   for (const s of spells.filter((x) => x.is_current && !x.is_national && x.team_id)) squadByTeam.set(s.team_id!, [...new Set([...(squadByTeam.get(s.team_id!) ?? []), s.person_id])]);
   const graded = (ids: number[], key: string) => ids.map((id) => ({ id, name: personById.get(id)?.name ?? "", grade: effective("player", id, key) })).filter((p): p is { id: number; name: string; grade: number } => p.grade !== null);
-  const clubCats = categories.filter((c) => c.entity_type === "club" && !c.is_overall);
+  // The headline grade is the career (all-time) measure; current and popularity are published beside it, not blended in.
+  const clubCats = categories.filter((c) => c.entity_type === "club" && !c.is_overall && c.measure === "career");
   for (const club of gradedClubs) {
     const squad = graded(squadByTeam.get(club.id) ?? [], "overall").sort((a, b) => b.grade - a.grade);
     put("club", club.id, "squad", F.squadQuality("club_squad", { grades: squad.map((p) => p.grade), best: squad[0] ? { name: squad[0].name, grade: squad[0].grade } : null }, params("club", "squad")));
+    putCurrent("club", club.id);
     put("club", club.id, "overall", F.overall(clubCats.map((c) => ({ name: { en: c.name, es: esName("grade_category", c.id, c.name) }, weight: Number(c.weight), value: effective("club", club.id, c.key) }))));
   }
 
@@ -277,34 +322,40 @@ runJob("grades", "computed", async () => {
   }
   const managerSpellsByPerson = new Map<number, ManagerSpell[]>();
   for (const s of managerSpells) managerSpellsByPerson.set(s.person_id, [...(managerSpellsByPerson.get(s.person_id) ?? []), s]);
-  const managerCats = categories.filter((c) => c.entity_type === "manager" && !c.is_overall);
+  // The headline grade is the career (all-time) measure; current and popularity are published beside it, not blended in.
+  const managerCats = categories.filter((c) => c.entity_type === "manager" && !c.is_overall && c.measure === "career");
   const seasonEnd = (s: Season) => (compById.get(s.competition_id)!.kind === "international" ? `${s.start_year}-07-15` : `${s.end_year}-06-01`);
   const shiftYears = (date: string, years: number) => `${Number(date.slice(0, 4)) + years}${date.slice(4)}`;
   const strengthOfSeason = (id: number) => Number(compById.get(seasonById.get(id)?.competition_id ?? -1)?.strength ?? 1);
   for (const [id, mine] of managerSpellsByPerson) {
     // Every manager with a record is graded: in a job, between jobs or retired.
-    const dated = mine.map((s) => ({ ...s, from: s.start_date ?? (s.start_year ? `${s.start_year}-07-01` : null), to: s.end_date ?? (s.end_year ? `${s.end_year}-06-30` : s.is_current || !s.end_year ? TODAY : null) }));
+    // A spell with no end date that is not the current job is taken as one season, not as lasting until today:
+    // otherwise a caretaker from twenty years ago would be credited with everything the club has won since.
+    const dated = mine.map((s) => ({ ...s, from: s.start_date ?? (s.start_year ? `${s.start_year}-07-01` : null), to: s.end_date ?? (s.end_year ? `${s.end_year}-06-30` : s.is_current ? TODAY : s.start_year ? `${s.start_year + 1}-06-30` : null) }));
     const record = { played: 0, won: 0, drawn: 0, lost: 0 };
     const titles = { leagueTitles: 0, clTitles: 0, elTitles: 0, domesticCups: 0, clubWorld: 0, worldCups: 0, continentalTitles: 0 };
     let strengthSum = 0, expectedSum = 0, expectedWeight = 0;
+    let currentJob: { teamName: string; played: number; won: number; drawn: number; lost: number; expectedPpg: number | null } | null = null;
     const managed = new Set<number>();
     for (const s of dated) {
       if (!s.team_id || !s.from || !s.to) continue;
       // The same club in the five years either side of the spell: what it averaged without this manager.
       const [windowFrom, windowTo] = [shiftYears(s.from, -5), shiftYears(s.to, 5)];
-      const spell = { played: 0, points: 0 }, around = { played: 0, points: 0 };
+      const spell = { played: 0, points: 0, won: 0, drawn: 0, lost: 0 }, around = { played: 0, points: 0 }, before = { played: 0, points: 0 };
       for (const m of matchesByTeam.get(s.team_id) ?? []) {
         const date = m.match_date!;
         if (date < windowFrom || date > windowTo) continue;
         const own = m.home_team_id === s.team_id ? m.home_score! : m.away_score!;
         const other = m.home_team_id === s.team_id ? m.away_score! : m.home_score!;
         const points = own > other ? 3 : own === other ? 1 : 0;
-        if (date < s.from || date > s.to) { around.played++; around.points += points; continue; }
+        if (date < s.from || date > s.to) { around.played++; around.points += points; if (date < s.from) { before.played++; before.points += points; } continue; }
         spell.played++; spell.points += points;
+        if (own > other) spell.won++; else if (own === other) spell.drawn++; else spell.lost++;
         record.played++; strengthSum += strengthOfSeason(m.season_id);
         if (own > other) record.won++; else if (own === other) record.drawn++; else record.lost++;
       }
       if (spell.played > 0) managed.add(s.team_id);
+      if (s.is_current) currentJob = { teamName: teamById.get(s.team_id)?.name ?? s.team_name ?? "", played: spell.played, won: spell.won, drawn: spell.drawn, lost: spell.lost, expectedPpg: before.played >= 30 ? Math.round((100 * before.points) / before.played) / 100 : null };
       if (spell.played > 0 && around.played >= 30) { expectedSum += spell.played * (around.points / around.played); expectedWeight += spell.played; }
       const during = (list: Season[]) => list.filter((x) => x.winner_team_id === s.team_id && seasonEnd(x) >= s.from! && seasonEnd(x) <= s.to!).length;
       titles.leagueTitles += during(topLeagueSeasons); titles.clTitles += during(clSeasons) + during(libertadoresSeasons); titles.elTitles += during(secondTierSeasons);
@@ -315,6 +366,8 @@ runJob("grades", "computed", async () => {
     put("manager", id, "trophies", F.managerTrophies(titles, params("manager", "trophies")));
     put("manager", id, "record", F.managerRecord({ played: record.played, won: record.won, strength: record.played ? Math.max(0.5, Math.min(1, strengthSum / record.played)) : 1, teams: managed.size }, params("manager", "record")));
     put("manager", id, "popularity", F.popularity("manager_popularity", { social: socialBy.get(`manager:${id}`) ?? null, pageviews: pageviewsBy.get(`manager:${id}`) ?? null, languages: lang("manager", id) }, params("manager", "popularity")));
+    const job = currentJob as { teamName: string; played: number; won: number; drawn: number; lost: number; expectedPpg: number | null } | null;
+    put("manager", id, "current", F.managerCurrent(job ?? { teamName: null, played: 0, won: 0, drawn: 0, lost: 0, expectedPpg: null }, params("manager", "current")));
     put("manager", id, "overall", F.overall(managerCats.map((c) => ({ name: { en: c.name, es: esName("grade_category", c.id, c.name) }, weight: Number(c.weight), value: effective("manager", id, c.key) }))));
   }
 
@@ -324,7 +377,8 @@ runJob("grades", "computed", async () => {
   const reached = (seasonId: number, team: number) => seasonTeams.find((st) => st.season_id === seasonId && st.team_id === team)?.stage_reached ?? null;
   const nationalIds = new Set(seasonTeams.filter((st) => st.season_id === wcCurrent?.id || contCurrent.some((s) => s.id === st.season_id)).map((st) => st.team_id));
   for (const s of contCurrent) { if (s.winner_team_id) nationalIds.add(s.winner_team_id); if (s.runner_up_team_id) nationalIds.add(s.runner_up_team_id); }
-  const nationalCats = categories.filter((c) => c.entity_type === "national_team" && !c.is_overall);
+  // The headline grade is the career (all-time) measure; current and popularity are published beside it, not blended in.
+  const nationalCats = categories.filter((c) => c.entity_type === "national_team" && !c.is_overall && c.measure === "career");
   for (const id of nationalIds) {
     if (teamById.get(id)?.kind !== "national") continue;
     const cont = contCurrent.map((s) => ({ season: s, result: reached(s.id, id) ?? (s.winner_team_id === id ? "Winner" : s.runner_up_team_id === id ? "Runner-up" : null) })).find((x) => x.result);
@@ -339,6 +393,7 @@ runJob("grades", "computed", async () => {
     const squad = graded(squads.filter((s) => s.team_id === id && s.season_id === wcCurrent?.id).map((s) => s.person_id), "overall").sort((a, b) => b.grade - a.grade);
     put("national_team", id, "squad", F.squadQuality("national_squad", { grades: squad.map((p) => p.grade), best: squad[0] ? { name: squad[0].name, grade: squad[0].grade } : null }, params("national_team", "squad")));
     put("national_team", id, "fanbase", F.nationalFanbase({ languages: lang("national_team", id) }, params("national_team", "fanbase")));
+    putCurrent("national_team", id);
     put("national_team", id, "overall", F.overall(nationalCats.map((c) => ({ name: { en: c.name, es: esName("grade_category", c.id, c.name) }, weight: Number(c.weight), value: effective("national_team", id, c.key) }))));
   }
 

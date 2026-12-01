@@ -41,25 +41,41 @@ export default async function HowWeGradePage({ params }: PageProps<"/[lang]/how-
 
       {types.map((type) => {
         const mine = categories.filter((c) => c.entityType === type);
-        const totalWeight = mine.filter((c) => !c.isOverall).reduce((a, c) => a + c.weight, 0);
+        const overall = mine.find((c) => c.isOverall);
         return (
           <section key={type} className="mt-10" aria-labelledby={`type-${type}`}>
             <h2 id={`type-${type}`} className="display mb-3 text-2xl">{t.grades.types[type]}</h2>
-            <div className="card divide-y divide-border">
-              {[...mine.filter((c) => !c.isOverall), ...mine.filter((c) => c.isOverall)].map((c) => (
-                <article key={c.id} className="px-4 py-3">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <h3 className="font-semibold">{c.name}</h3>
-                    {!c.isOverall && totalWeight > 0 && <p className="shrink-0 font-mono text-xs text-muted">{t.grades.weight}: {Math.round((100 * c.weight) / totalWeight)}%</p>}
-                  </div>
-                  {c.description && <p className="mt-0.5 text-sm text-muted">{c.description}</p>}
-                  <p className="mt-2 text-sm leading-relaxed">{FORMULA_DOCS[c.formulaKey]?.[lang] ?? c.formulaKey}</p>
-                  {Object.keys(c.params).length > 0 && (
-                    <p className="mt-2 font-mono text-xs text-muted">{t.grades.custom}: {Object.entries(c.params).map(([k, v]) => `${k} = ${v}`).join(", ")}</p>
+            {(["career", "current", "popularity", "info"] as const).map((measure) => {
+              const all = mine.filter((c) => !c.isOverall && c.measure === measure);
+              if (all.length === 0) return null;
+              const head = measure === "career" ? overall : all.find((c) => c.key === "current") ?? (all.length === 1 ? all[0] : undefined);
+              const parts = all.filter((c) => c !== head);
+              const total = parts.reduce((sum, c) => sum + c.weight, 0);
+              return (
+                <div key={measure} className="card mb-4 divide-y divide-border">
+                  {head && (
+                    <article className="bg-surface-2 px-4 py-3">
+                      <h3 className="font-bold">{head.name}</h3>
+                      {head.description && <p className="mt-0.5 text-sm text-muted">{head.description}</p>}
+                      <p className="mt-2 text-sm leading-relaxed">{parts.length > 0 ? FORMULA_DOCS[measure === "career" ? "weighted_average" : "weighted_current"]?.[lang] : FORMULA_DOCS[head.formulaKey]?.[lang] ?? head.formulaKey}</p>
+                    </article>
                   )}
-                </article>
-              ))}
-            </div>
+                  {parts.map((c) => (
+                    <article key={c.id} className="px-4 py-3">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <h4 className="font-semibold">{c.name}</h4>
+                        {total > 0 && c.weight > 0 && <p className="shrink-0 font-mono text-xs text-muted">{t.grades.weight}: {Math.round((100 * c.weight) / total)}%</p>}
+                      </div>
+                      {c.description && <p className="mt-0.5 text-sm text-muted">{c.description}</p>}
+                      <p className="mt-2 text-sm leading-relaxed">{FORMULA_DOCS[c.formulaKey]?.[lang] ?? c.formulaKey}</p>
+                      {Object.keys(c.params).length > 0 && (
+                        <p className="mt-2 font-mono text-xs text-muted">{t.grades.custom}: {Object.entries(c.params).map(([k, v]) => `${k} = ${v}`).join(", ")}</p>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              );
+            })}
           </section>
         );
       })}

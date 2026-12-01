@@ -58,31 +58,61 @@ export async function GradePanel({ grades, locale }: { grades: EntityGrades | nu
       <div className="flex items-center gap-4 bg-ink p-4 text-on-ink">
         <ScoreRing value={grades.overall.value} labels={grades.labels} size="lg" />
         <div className="min-w-0">
-          <h2 id="grades" className="text-xs font-semibold uppercase tracking-widest text-on-ink-muted">{t.grades.overall}</h2>
+          <h2 id="grades" className="text-xs font-semibold uppercase tracking-widest text-on-ink-muted">{grades.overall.name}</h2>
           <p className="display text-2xl" style={{ color: toneColor(overallLabel) }}>{overallLabel?.label}</p>
           <Link href={`/${locale}/how-we-grade`} className="text-xs text-on-ink-muted underline-offset-2 hover:underline">{t.nav.howWeGrade}</Link>
         </div>
       </div>
-      <ul className="divide-y divide-border">
-        {grades.categories.map((g) => {
-          const label = labelFor(g.value, grades.labels);
-          return (
-            <li key={g.key} className="px-4 py-3">
-              <div className="flex items-baseline justify-between gap-3">
-                <h3 className="text-sm font-semibold">{g.name} {g.isOverride && <span className="ml-1 rounded-full bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted">{t.grades.manual}</span>}</h3>
-                <p className="shrink-0 text-sm">
-                  <span className="font-mono text-base font-bold tabular-nums" style={{ color: toneColor(label) }}>{g.value === null ? "–" : g.value.toFixed(1)}</span>
-                  {label && <span className="ml-1.5 text-xs text-muted">{label.label}</span>}
-                </p>
+      {(["career", "current", "popularity", "info"] as const).map((measure) => {
+        // Each published number has its own block: the headline value, then what it is made of and how much each part weighs.
+        const all = grades.categories.filter((g) => g.measure === measure);
+        // Extra information that does not apply to this entity (potential, for an established player) is left out.
+        if (all.length === 0 || (measure === "info" && all.every((g) => g.value === null))) return null;
+        const aggregate = measure === "career" ? grades.overall : all.find((g) => g.key === "current") ?? (all.length === 1 ? all[0] : null);
+        const parts = all.filter((g) => g !== aggregate);
+        const present = parts.filter((g) => g.value !== null && g.weight > 0);
+        const used = present.reduce((sum, g) => sum + g.weight, 0);
+        const headline = aggregate ? labelFor(aggregate.value, grades.labels) : null;
+        const rows = parts.length ? parts : aggregate && measure !== "career" ? [aggregate] : [];
+        return (
+          <div key={measure} className="border-t border-border first:border-t-0">
+            {measure !== "career" && aggregate && (
+              <div className="flex items-baseline justify-between gap-3 bg-surface-2 px-4 py-2">
+                <h3 className="text-xs font-semibold uppercase tracking-widest text-muted">{aggregate.name}</h3>
+                <p className="shrink-0 font-mono text-base font-bold tabular-nums" style={{ color: toneColor(headline) }}>{aggregate.value === null ? "–" : aggregate.value.toFixed(1)}</p>
               </div>
-              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden="true">
-                <div className="h-full rounded-full" style={{ width: `${((g.value ?? 0) / 10) * 100}%`, background: toneColor(label) }} />
-              </div>
-              {g.rationale && <p className="mt-1.5 text-xs leading-relaxed text-muted">{g.rationale}</p>}
-            </li>
-          );
-        })}
-      </ul>
+            )}
+            <ul className="divide-y divide-border">
+              {rows.map((g) => {
+                const label = labelFor(g.value, grades.labels);
+                const share = parts.length > 1 && g.value !== null && g.weight > 0 && used > 0 ? Math.round((100 * g.weight) / used) : null;
+                // A single-part measure already shows its value in the heading above.
+                const single = parts.length === 0;
+                return (
+                  <li key={g.key} className="px-4 py-3">
+                    {!single && (
+                      <>
+                        <div className="flex items-baseline justify-between gap-3">
+                          <h4 className="text-sm font-semibold">{g.name}{share !== null && <span className="ml-1.5 font-mono text-[11px] font-normal text-muted">{share}%</span>} {g.isOverride && <span className="ml-1 rounded-full bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted">{t.grades.manual}</span>}</h4>
+                          <p className="shrink-0 text-sm">
+                            <span className="font-mono text-base font-bold tabular-nums" style={{ color: toneColor(label) }}>{g.value === null ? "–" : g.value.toFixed(1)}</span>
+                            {label && <span className="ml-1.5 text-xs text-muted">{label.label}</span>}
+                          </p>
+                        </div>
+                        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden="true">
+                          <div className="h-full rounded-full" style={{ width: `${((g.value ?? 0) / 10) * 100}%`, background: toneColor(label) }} />
+                        </div>
+                      </>
+                    )}
+                    {g.rationale && <p className={`${single ? "" : "mt-1.5 "}text-xs leading-relaxed text-muted`}>{g.rationale}</p>}
+                  </li>
+                );
+              })}
+            </ul>
+            {measure === "career" && parts.some((g) => g.value === null && g.weight > 0) && <p className="border-t border-border px-4 py-2 text-[11px] text-muted">{t.grades.reweighted}</p>}
+          </div>
+        );
+      })}
       <div className="border-t border-border px-4 py-3">
         {grades.overall.date && <p className="text-[11px] text-muted">{t.grades.asOf} {formatDate(grades.overall.date, locale)}{run?.dataCutoff ? ` · ${t.common.modelLine(run.modelVersion, formatDate(run.dataCutoff, locale))}` : ""}</p>}
         <HistoryChart history={grades.history} locale={locale} />

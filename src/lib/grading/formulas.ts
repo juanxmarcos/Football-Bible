@@ -5,7 +5,7 @@
  * A category's `params` column can override any number in DEFAULTS without a code change.
  */
 /** Bumped whenever a formula, weight or eligibility rule changes; stored with every published snapshot. */
-export const MODEL_VERSION = "2.3";
+export const MODEL_VERSION = "3.0";
 
 export type Rationale = { en: string; es: string };
 export type GradeResult = { value: number | null; rationale: Rationale; inputs: Record<string, unknown> };
@@ -34,7 +34,7 @@ export const DEFAULTS: Record<string, Params> = {
   national_squad: { players: 16 },
   national_fanbase: { languagesForTen: 120 },
   player_form: { currentWeight: 2, previousWeight: 1, minApps: 5, assistWeight: 0.7, benchFW: 0.85, benchMF: 0.5, priorMatches: 6, priorRate: 0.4, regularityShare: 0.8, outputFW: 0.6, outputMF: 0.4, regularityWeight: 0.15, defenceWeight: 0.6, concededForTen: 0.6, concededForZero: 2.2, neutralTeam: 5, noStatsFactor: 0.85 },
-  player_peak: { seasons: 3, minApps: 15, careerMinApps: 100, careerFactor: 0.9, honoursFactor: 0.9, honoursFromAge: 29 },
+  player_peak: { seasons: 3, minApps: 15, careerMinApps: 100, careerFactor: 0.9 },
   player_honours: { appsPerPoint: 60, goalsPerPoint: 30, capsPerPoint: 10, intlGoalsPerPoint: 6, leagueTitle: 3, clTitle: 6, elTitle: 2, domesticCup: 1, clubWorld: 1, worldCup: 9, continental: 4, pointsForTen: 150 },
   player_longevity: { appsForFull: 600, yearsForFull: 16, appsWeight: 0.6 },
   player_popularity: { socialWeight: 0.4, pageviewsWeight: 0.3, socialForTen: 700000000, pageviewsForTen: 15000000, languagesForTen: 150 },
@@ -42,6 +42,7 @@ export const DEFAULTS: Record<string, Params> = {
   manager_results: { ppgForZero: 0.8, ppgForTen: 2.4, relativeWeight: 0.4, relativeSlope: 8, priorMatches: 30, minMatches: 10 },
   manager_trophies: { leagueTitle: 3, clTitle: 6, elTitle: 2.5, domesticCup: 1, clubWorld: 1.5, worldCup: 8, continental: 5, pointsForTen: 90 },
   manager_record: { winPctForZero: 0.25, winPctForTen: 0.65, matchesForFull: 400, volumeShare: 0.3, minMatches: 20 },
+  manager_current: { minMatches: 8 },
   manager_popularity: { socialWeight: 0.3, pageviewsWeight: 0.35, socialForTen: 60000000, pageviewsForTen: 4000000, languagesForTen: 90 },
 };
 const P = (key: string, params: Params = {}) => ({ ...DEFAULTS[key], ...params });
@@ -245,20 +246,37 @@ export function seasonScore(position: string | null, s: SeasonLine, params?: Par
   return clamp((outputWeight * output + p.regularityWeight * regularity) * s.strength + (1 - outputWeight - p.regularityWeight) * team);
 }
 
+/** How the player's club is doing, quoted when the player himself cannot be graded. */
+function clubContext(seasons: SeasonLine[]): Rationale | null {
+  const c = seasons.find((s) => s.teamOnly && s.conceded !== null);
+  return c ? { en: `his club conceded ${c.conceded!.toFixed(2)} goals a match in ${c.label}`, es: `su club encajó ${c.conceded!.toFixed(2).replace(".", ",")} goles por partido en ${c.label}` } : null;
+}
+
+/**
+ * Current performance is an individual measure, so it is only given where we hold individual evidence:
+ * a forward's or midfielder's own goals and assists. Defenders and goalkeepers are not graded here, because our
+ * sources record appearances only for players who scored; their club's record is quoted as context instead.
+ */
 export function playerForm(i: { clubName: string | null; position: string | null; seasons: SeasonLine[] }, params?: Params): GradeResult {
   const p = P("player_form", params);
   if (i.clubName === null) return none("Not in a current squad we cover.", "No figura en ninguna plantilla actual que cubramos.");
-  const usable = i.seasons.filter((s) => s.teamOnly || s.apps >= p.minApps).slice(0, 2);
-  if (usable.length === 0) return none("No recent season on record in the competitions we cover.", "Sin temporadas recientes registradas en las competiciones que cubrimos.");
+  const context = clubContext(i.seasons);
+  if (i.position === "DF" || i.position === "GK") {
+    return { value: null, inputs: { position: i.position, club: i.clubName, withheld: "no individual evidence for this position" }, rationale: {
+      en: `Not graded individually: our sources hold no individual figures for defenders and goalkeepers${context ? `. For context, ${context.en}` : ""}.`,
+      es: `Sin nota individual: nuestras fuentes no tienen cifras individuales de defensas y porteros${context ? `. Como contexto, ${context.es}` : ""}.` } };
+  }
+  const usable = i.seasons.filter((s) => !s.teamOnly && s.apps >= p.minApps).slice(0, 2);
+  if (usable.length === 0) {
+    return { value: null, inputs: { position: i.position, club: i.clubName, withheld: "too few matches with goals or assists on record" }, rationale: {
+      en: `Not graded: fewer than ${p.minApps} matches with goals or assists on record this season and last${context ? `. For context, ${context.en}` : ""}.`,
+      es: `Sin nota: menos de ${p.minApps} partidos con goles o asistencias registrados esta temporada y la anterior${context ? `. Como contexto, ${context.es}` : ""}.` } };
+  }
   const parts = usable.map((s) => ({ s, weight: s.current ? p.currentWeight : p.previousWeight, score: seasonScore(i.position, s, params) }));
   const value = parts.reduce((a, x) => a + x.weight * x.score, 0) / parts.reduce((a, x) => a + x.weight, 0);
-  const attacker = i.position !== "DF" && i.position !== "GK";
-  const clubLine = (s: SeasonLine, score: number, es: boolean) => es
-    ? `${s.label}: ${s.conceded !== null ? `su club encajó ${s.conceded.toFixed(2).replace(".", ",")} goles por partido` : "sin datos de liga de su club"} (${score.toFixed(1)})`
-    : `${s.label}: ${s.conceded !== null ? `club conceded ${s.conceded.toFixed(2)} goals a match` : "no league record for the club"} (${score.toFixed(1)})`;
-  const line = (s: SeasonLine, score: number, es: boolean) => !attacker ? clubLine(s, score, es)
-    : s.teamOnly ? (es ? `${s.label}: sin goles ni asistencias registrados; se valora por los resultados de su club (${score.toFixed(1)})` : `${s.label}: no goals or assists on record, graded on the club's results (${score.toFixed(1)})`)
-    : (es ? `${s.label}: ${s.goals} goles${s.assists !== null ? ` y ${s.assists} asistencias` : ""} en ${s.apps} partidos (${score.toFixed(1)})` : `${s.label}: ${s.goals} goals${s.assists !== null ? ` and ${s.assists} assists` : ""} in ${s.apps} matches (${score.toFixed(1)})`);
+  const line = (s: SeasonLine, score: number, es: boolean) => es
+    ? `${s.label}: ${s.goals} goles${s.assists !== null ? ` y ${s.assists} asistencias` : ""} en ${s.apps} partidos (${score.toFixed(1)})`
+    : `${s.label}: ${s.goals} goals${s.assists !== null ? ` and ${s.assists} assists` : ""} in ${s.apps} matches (${score.toFixed(1)})`;
   return {
     value: round1(clamp(value)),
     rationale: { en: list(parts.map((x) => line(x.s, x.score, false))), es: list(parts.map((x) => line(x.s, x.score, true))) },
@@ -266,27 +284,27 @@ export function playerForm(i: { clubName: string | null; position: string | null
   };
 }
 
-export function playerPeak(i: { position: string | null; seasons: SeasonLine[]; careerApps: number; careerGoals: number; age: number | null; honours: number | null }, params?: Params): GradeResult {
+/**
+ * Observed peak: the best seasons we actually hold for the player, or a forward's career scoring rate.
+ * Nothing is inferred from honours (they are graded on their own), so no evidence is counted twice; where
+ * there is nothing to observe the category is left out and says so.
+ */
+export function playerPeak(i: { position: string | null; seasons: SeasonLine[]; careerApps: number; careerGoals: number }, params?: Params): GradeResult {
   const p = P("player_peak", params);
   const f = P("player_form", params);
-  const scored = i.seasons.filter((s) => s.teamOnly || s.apps >= p.minApps).map((s) => ({ s, score: seasonScore(i.position, s) })).sort((a, b) => b.score - a.score).slice(0, p.seasons);
+  if (i.position === "DF" || i.position === "GK") return none("Not graded individually: our sources hold no individual figures for defenders and goalkeepers.", "Sin nota individual: nuestras fuentes no tienen cifras individuales de defensas y porteros.");
+  const scored = i.seasons.filter((s) => !s.teamOnly && s.apps >= p.minApps).map((s) => ({ s, score: seasonScore(i.position, s) })).sort((a, b) => b.score - a.score).slice(0, p.seasons);
   const best = scored.length ? scored.reduce((a, x) => a + x.score, 0) / scored.length : null;
-  // Our season-by-season records are recent. For an established player two older signals stand in for the
-  // prime we cannot see: a forward's career scoring rate, and the honours won along the way.
   const career = i.position === "FW" && i.careerApps >= p.careerMinApps ? p.careerFactor * (2 + 8 * Math.min(1, i.careerGoals / i.careerApps / (f.benchFW * 0.7))) : null;
-  const honours = i.honours !== null && i.age !== null && i.age >= p.honoursFromAge ? p.honoursFactor * i.honours : null;
-  const options = [{ kind: "seasons", value: best }, { kind: "career", value: career }, { kind: "honours", value: honours }].filter((o): o is { kind: string; value: number } => o.value !== null).sort((a, b) => b.value - a.value);
-  if (options.length === 0) return none("No season on record with enough matches.", "Ninguna temporada registrada con suficientes partidos.");
-  const top = options[0];
-  const seasonsEn = `Best ${plural(scored.length, "season", "seasons")} on record: ${scored.map((x) => `${x.s.label} (${x.score.toFixed(1)})`).join(", ")}`;
-  const seasonsEs = `${scored.length === 1 ? "Mejor temporada registrada" : `Mejores ${scored.length} temporadas registradas`}: ${scored.map((x) => `${x.s.label} (${x.score.toFixed(1)})`).join(", ")}`;
+  if (best === null && career === null) return none("No season on record with enough matches to observe a peak. Our season-by-season statistics begin in 2023/24.", "Ninguna temporada registrada con suficientes partidos para observar su mejor nivel. Nuestras estadísticas por temporada empiezan en 2023/24.");
+  const useCareer = career !== null && (best === null || career > best);
   return {
-    value: round1(clamp(top.value)),
+    value: round1(clamp(useCareer ? career! : best!)),
     rationale: {
-      en: top.kind === "seasons" ? seasonsEn : top.kind === "career" ? `Career league record: ${i.careerGoals} goals in ${i.careerApps} matches` : "Estimated from career honours, as the player's best years predate our season-by-season records",
-      es: top.kind === "seasons" ? seasonsEs : top.kind === "career" ? `Trayectoria en liga: ${i.careerGoals} goles en ${i.careerApps} partidos` : "Estimado a partir de su palmarés, ya que sus mejores años son anteriores a nuestros registros por temporada",
+      en: useCareer ? `Career league scoring rate: ${i.careerGoals} goals in ${i.careerApps} matches` : `Best ${plural(scored.length, "season", "seasons")} on record: ${scored.map((x) => `${x.s.label} (${x.score.toFixed(1)})`).join(", ")}`,
+      es: useCareer ? `Promedio goleador en liga: ${i.careerGoals} goles en ${i.careerApps} partidos` : `${scored.length === 1 ? "Mejor temporada registrada" : `Mejores ${scored.length} temporadas registradas`}: ${scored.map((x) => `${x.s.label} (${x.score.toFixed(1)})`).join(", ")}`,
     },
-    inputs: { basis: top.kind, best: best === null ? null : round1(best), career: career === null ? null : round1(career), honours: honours === null ? null : round1(honours), seasons: scored.map((x) => ({ label: x.s.label, score: round1(x.score) })) },
+    inputs: { basis: useCareer ? "career rate" : "seasons", best: best === null ? null : round1(best), career: career === null ? null : round1(career), seasons: scored.map((x) => ({ label: x.s.label, score: round1(x.score) })) },
   };
 }
 
@@ -377,6 +395,15 @@ export function managerTrophies(i: { leagueTitles: number; clTitles: number; elT
   const en = list([i.worldCups ? plural(i.worldCups, "World Cup", "World Cups") : "", i.continentalTitles ? plural(i.continentalTitles, "continental title with a national team", "continental titles with a national team") : "", i.clTitles ? plural(i.clTitles, "Champions League", "Champions Leagues") : "", i.leagueTitles ? plural(i.leagueTitles, "league title", "league titles") : "", i.elTitles ? plural(i.elTitles, "Europa League", "Europa Leagues") : "", i.domesticCups ? plural(i.domesticCups, "domestic cup", "domestic cups") : "", i.clubWorld ? plural(i.clubWorld, "world club title", "world club titles") : ""]);
   const es = list([i.worldCups ? plural(i.worldCups, "Mundial", "Mundiales") : "", i.continentalTitles ? plural(i.continentalTitles, "título continental con una selección", "títulos continentales con una selección") : "", i.clTitles ? plural(i.clTitles, "Liga de Campeones", "Ligas de Campeones") : "", i.leagueTitles ? plural(i.leagueTitles, "liga", "ligas") : "", i.elTitles ? plural(i.elTitles, "Liga Europa", "Ligas Europa") : "", i.domesticCups ? plural(i.domesticCups, "copa nacional", "copas nacionales") : "", i.clubWorld ? plural(i.clubWorld, "título mundial de clubes", "títulos mundiales de clubes") : ""]);
   return { value: round1(rootScale(points, p.pointsForTen)), rationale: { en: en || "No major trophies in the competitions we cover.", es: es || "Sin títulos en las competiciones que cubrimos." }, inputs: { ...i, points } };
+}
+
+/** The manager's current job: points per match there, against what the club averaged in the five years before. */
+export function managerCurrent(i: { teamName: string | null; played: number; won: number; drawn: number; lost: number; expectedPpg: number | null }, params?: Params): GradeResult {
+  const p = P("manager_current", params);
+  if (i.teamName === null) return none("Not currently in a job at a team we cover.", "No dirige actualmente a un equipo que cubramos.");
+  if (i.played < p.minMatches) return none(`Fewer than ${p.minMatches} matches on record in the current job at ${i.teamName}.`, `Menos de ${p.minMatches} partidos registrados en su puesto actual en ${i.teamName}.`);
+  const r = managerResults({ played: i.played, won: i.won, drawn: i.drawn, lost: i.lost, expectedPpg: i.expectedPpg }, { minMatches: p.minMatches });
+  return { value: r.value, rationale: { en: `At ${i.teamName}: ${r.rationale.en}`, es: `En ${i.teamName}: ${r.rationale.es}` }, inputs: { ...i } };
 }
 
 /** Career win rate, weighted by the strength of the competitions, with credit for the number of matches. */

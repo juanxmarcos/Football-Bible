@@ -36,13 +36,13 @@ export async function claimAdmin(form: FormData) {
 /** Recomputes an entity's overall grade from its effective category grades (override if set, otherwise computed). */
 async function recomputeOverall(supabase: Awaited<ReturnType<typeof supabaseServer>>, type: string, id: number) {
   const [{ data: categories }, { data: grades }] = await Promise.all([
-    supabase.from("grade_categories").select("id, name, weight, is_overall").eq("entity_type", type).eq("is_active", true),
+    supabase.from("grade_categories").select("id, name, weight, is_overall, measure").eq("entity_type", type).eq("is_active", true),
     supabase.from("grades").select("category_id, value").eq("entity_type", type).eq("entity_id", id),
   ]);
   const overallCategory = (categories ?? []).find((c) => c.is_overall);
   if (!overallCategory) return;
   const { data: translations } = await supabase.from("translations").select("entity_id, name").eq("entity_type", "grade_category").eq("locale", "es").in("entity_id", (categories ?? []).map((c) => c.id));
-  const result = overall((categories ?? []).filter((c) => !c.is_overall).map((c) => {
+  const result = overall((categories ?? []).filter((c) => !c.is_overall && c.measure === "career").map((c) => {
     const value = (grades ?? []).find((g) => g.category_id === c.id)?.value;
     return { name: { en: c.name, es: (translations ?? []).find((t) => t.entity_id === c.id)?.name ?? c.name }, weight: Number(c.weight), value: value === null || value === undefined ? null : Number(value) };
   }));
