@@ -60,8 +60,8 @@ runJob("winners", "wikidata", async () => {
       }
     }
     await upsert("seasons", inserts, "competition_id,slug");
-    stats[`${league.slug}_seasons_added`] = inserts.length;
-    stats[`${league.slug}_winners_filled`] = filled;
+    stats[`${league.slug}_seasons_added`] = (stats[`${league.slug}_seasons_added`] ?? 0) + inserts.length;
+    stats[`${league.slug}_winners_filled`] = (stats[`${league.slug}_winners_filled`] ?? 0) + filled;
   }
   const { error } = await db().rpc("refresh_search_index");
   if (error) throw new Error(`refresh_search_index: ${error.message}`);

@@ -89,6 +89,7 @@ Known limits of the free sources:
 - Europa League fixtures for the current season are not available from any free source; that
   competition lists finals only (from 2009/10; earlier UEFA Cup finals are not yet imported).
 - Copa América has champions only (no match data from a free source), and runners-up for only four editions.
+- England's pre-1992 champions (First Division) are listed under the Premier League, so the country has one league history.
 - Full results start in 2010/11 (England, Germany), 2012/13 (Spain), 2013/14 (Italy), 2014/15 (France).
   Earlier seasons list only the champion.
 - Clubs level on points are ordered by goal difference, then goals scored; leagues that use

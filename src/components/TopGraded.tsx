@@ -16,7 +16,7 @@ export async function TopGraded({ type, locale, count = 6 }: { type: EntityType;
   return (
     <section aria-labelledby={`top-${type}`}>
       <div className="mb-3 flex items-baseline justify-between gap-3">
-        <h2 id={`top-${type}`} className="display text-2xl">{t.home.topGraded}: {t.grades.types[type].toLowerCase()}</h2>
+        <h2 id={`top-${type}`} className="display text-2xl">{t.home.topGradedOf(t.grades.types[type].toLowerCase())}</h2>
         <Link href={urls.rankings(locale, segmentOf(type))} className="shrink-0 text-sm font-medium text-accent hover:underline">{t.home.seeAll} →</Link>
       </div>
       <ol className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 lg:mx-0 lg:grid lg:grid-cols-6 lg:overflow-visible lg:px-0">

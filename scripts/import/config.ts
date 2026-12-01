@@ -30,7 +30,10 @@ export function seasonSlug(startYear: number): string {
   return `${startYear}-${String((startYear + 1) % 100).padStart(2, "0")}`;
 }
 
-/** Former top divisions, imported for their champions only. `untilYear` is the last season start year that counts. */
+/**
+ * Earlier names of a league, imported into the same competition so a country has one top-division history.
+ * `untilYear` is the last season start year that counts under the old name.
+ */
 export const HISTORIC_LEAGUES = [
-  { slug: "english-first-division", wikidata: "Q754839", untilYear: 1991 },
+  { slug: "premier-league", wikidata: "Q754839", untilYear: 1991 }, // Football League First Division, 1888-1992
 ];
