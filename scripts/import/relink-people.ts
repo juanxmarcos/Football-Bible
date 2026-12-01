@@ -12,7 +12,9 @@ const tokens = (name: string) => slugify(name).split("-").filter((t) => t.length
 runJob("relink-people", "wikidata", async () => {
   const people = await selectAll<{ id: number; name: string; birth_date: string | null; wikidata_id: string | null }>("people", "id, name, birth_date, wikidata_id");
   const used = new Set(people.map((p) => p.wikidata_id).filter(Boolean));
-  const todo = people.filter((p) => !p.wikidata_id && p.birth_date);
+  // Players in a current squad first: they are the ones readers look up.
+  const inSquad = new Set((await selectAll<{ person_id: number }>("season_squads", "person_id", "season_id,team_id,person_id")).map((s) => s.person_id));
+  const todo = people.filter((p) => !p.wikidata_id && p.birth_date).sort((a, b) => Number(inSquad.has(b.id)) - Number(inSquad.has(a.id)));
   let linked = 0;
   for (const p of todo) {
     const rows = await sparql(`SELECT ?person ?name WHERE { ?person wdt:P569 "${p.birth_date}T00:00:00Z"^^xsd:dateTime ; wdt:P106 ?job . VALUES ?job { wd:Q937857 wd:Q628099 } { ?person rdfs:label ?name } UNION { ?person skos:altLabel ?name } }`);
