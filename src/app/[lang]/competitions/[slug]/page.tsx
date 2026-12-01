@@ -128,7 +128,7 @@ export default async function CompetitionPage({ params }: Props) {
                   </tr>
                 </thead>
                 <tbody>
-                  {competition.seasons.map((s) => (
+                  {competition.seasons.filter((s, i) => !(i === 0 && !s.winner)).map((s) => (
                     <tr key={s.id} className="border-b border-border last:border-0">
                       <th scope="row" className="whitespace-nowrap px-2 py-1.5 text-left font-mono font-normal tabular-nums">
                         {s.hasDetail ? <Link href={urls.season(lang, competition.slug, s.slug)} className="text-accent hover:underline">{s.label}</Link> : s.label}

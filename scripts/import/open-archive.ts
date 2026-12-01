@@ -1,0 +1,342 @@
+/**
+ * Fills in history from open datasets published on GitHub:
+ *  - international tournaments (Copa América, Euros, Confederations Cup, Africa Cup of Nations, Gold Cup,
+ *    Asian Cup): every match and goalscorer, from martj42/international_results (CC0)
+ *  - Champions League 2000/01-2010/11, FA Cup and League Cup from 2000/01, and the five big leagues from
+ *    2000/01 up to where our fuller sources begin: match results from jalapic/engsoccerdata
+ * Seasons already held in full from another source are left alone. Safe to run again.
+ * Usage: npm run import:open-archive [-- --only=international|champions|cups|leagues] [--from=1800]
+ */
+import { resolveTeamNames, upsertClubs } from "./lib/clubs";
+import { db, runJob, selectAll, upsert } from "./lib/db";
+import { fetchWithRetry } from "./lib/http";
+import { slugify } from "./lib/slug";
+
+const SOURCE = "open-archive";
+const RAW = "https://raw.githubusercontent.com";
+const only = process.argv.find((a) => a.startsWith("--only="))?.split("=")[1];
+const FROM = Number(process.argv.find((a) => a.startsWith("--from="))?.split("=")[1] ?? 1800);
+const twoYear = (year: number) => `${year}-${String((year + 1) % 100).padStart(2, "0")}`;
+const twoYearLabel = (year: number) => `${year}/${String((year + 1) % 100).padStart(2, "0")}`;
+
+type Pair = [number, number];
+type Goal = { home: boolean; name: string; minute: number | null; kind: "goal" | "penalty" | "own_goal" };
+type M = { date: string; home: string; away: string; score: Pair | null; ht?: Pair; et?: Pair; pens?: Pair; stage: string | null; kind: "group" | "knockout" | null; goals?: Goal[]; venue?: string | null };
+type Edition = { competition: string; slug: string; label: string; startYear: number; endYear: number; format: "league" | "knockout" | "groups_knockout"; matches: M[]; /** Points for a win in tables (2 in older seasons). */ winPoints?: number };
+
+/** Minimal CSV reader (quoted fields, commas inside quotes). */
+function parseCsv(text: string): Record<string, string>[] {
+  const rows: string[][] = [];
+  let field = "", row: string[] = [], quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; } else if (c === '"') quoted = false; else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ",") { row.push(field); field = ""; }
+    else if (c === "\n") { row.push(field); rows.push(row); row = []; field = ""; }
+    else if (c !== "\r") field += c;
+  }
+  if (field || row.length) { row.push(field); rows.push(row); }
+  const [header, ...body] = rows;
+  return body.filter((r) => r.length >= header.length - 1).map((r) => Object.fromEntries(header.map((h, i) => [h, r[i] ?? ""])));
+}
+const csv = async (path: string) => parseCsv(await (await fetchWithRetry(`${RAW}/${path}`)).text());
+const num = (v: string | undefined) => (v === undefined || v === "" || v === "NA" || Number.isNaN(Number(v)) ? null : Number(v));
+const pair = (v: string | undefined): Pair | undefined => { const m = (v ?? "").match(/^(\d+)\s*-\s*(\d+)$/); return m ? [Number(m[1]), Number(m[2])] : undefined; };
+
+/** Names the international dataset uses that differ from ours. */
+const NATION_ALIASES: Record<string, string> = {
+  "dr congo": "democratic republic of the congo", "republic of ireland": "ireland", "china pr": "china", "cape verde islands": "cape verde", "usa": "united states",
+  "côte d'ivoire": "ivory coast", "türkiye": "turkey", "czechia": "czech republic", "korea republic": "south korea", "korea dpr": "north korea", "swaziland": "eswatini",
+  "macedonia": "north macedonia", "congo": "republic of the congo", "gambia": "the gambia", "bahamas": "the bahamas", "são tomé and príncipe": "sao tome and principe", "curacao": "curaçao",
+  "united states virgin islands": "u.s. virgin islands", "saint kitts and nevis": "saint kitts and nevis", "timor-leste": "timor-leste", "east timor": "timor-leste", "burma": "myanmar",
+  "german dr": "east germany", "ussr": "soviet union", "zaïre": "zaire", "serbia and montenegro": "serbia and montenegro", "yugoslavia": "yugoslavia", "czechoslovakia": "czechoslovakia",
+};
+const CLUB_COUNTRIES: Record<string, string> = {
+  ENG: "england", SCO: "scotland", WAL: "wales", NIR: "northern ireland", ESP: "spain", GER: "germany", ITA: "italy", FRA: "france", POR: "portugal", NED: "netherlands", BEL: "belgium",
+  RUS: "russia", UKR: "ukraine", TUR: "turkey", GRE: "greece", SUI: "switzerland", AUT: "austria", CZE: "czech republic", CRO: "croatia", SRB: "serbia", ROU: "romania", ROM: "romania", BLR: "belarus",
+  CYP: "cyprus", ISR: "israel", KAZ: "kazakhstan", SWE: "sweden", DEN: "denmark", NOR: "norway", POL: "poland", BUL: "bulgaria", HUN: "hungary", SVN: "slovenia", SVK: "slovakia", SLO: "slovenia",
+  AZE: "azerbaijan", MDA: "moldova", IRL: "ireland", FIN: "finland", ISL: "iceland", BIH: "bosnia and herzegovina", MKD: "north macedonia", ALB: "albania", MON: "monaco", SCG: "serbia",
+  YUG: "serbia", LVA: "latvia", LTU: "lithuania", EST: "estonia", GEO: "georgia", ARM: "armenia", LUX: "luxembourg", MLT: "malta", MNE: "montenegro", KOS: "kosovo",
+};
+const CLUB_LANGUAGES = ["en", "de", "fr", "es", "it", "pt", "nl", "tr", "cs", "sk", "nb", "da", "sv", "pl", "el", "uk", "hr", "sr", "az", "hu", "ro", "ru"];
+const UK = new Set(["england", "scotland", "wales", "northern-ireland"]);
+
+runJob("open-archive", "github-datasets", async () => {
+  const stats: Record<string, number> = { editions: 0, matches: 0, goals: 0, new_teams: 0, skipped: 0 };
+  const created: string[] = [];
+  const countries = await selectAll<{ id: number; slug: string; name: string; wikidata_id: string }>("countries", "id, slug, name, wikidata_id");
+  const teams = await selectAll<{ id: number; kind: string; name: string; slug: string; country_id: number | null }>("teams", "id, kind, name, slug, country_id");
+  const slugs = new Set(teams.map((t) => t.slug));
+  const nationByName = new Map(teams.filter((t) => t.kind === "national").map((t) => [t.name.toLowerCase(), t.id]));
+  const clubBySource = new Map<string, number>();
+
+  async function nation(source: string): Promise<number> {
+    const key = NATION_ALIASES[source.toLowerCase()] ?? source.toLowerCase();
+    const known = nationByName.get(key);
+    if (known) return known;
+    const name = source;
+    let slug = slugify(name);
+    if (slugs.has(slug)) slug = `${slug}-national-team`;
+    slugs.add(slug);
+    const { data, error } = await db().from("teams").insert({ kind: "national", slug, name, official_name: `${name} national football team`, country_id: countries.find((c) => c.name.toLowerCase() === key)?.id ?? null, detail_level: "basic", gradable: false, source: SOURCE }).select("id").single();
+    if (error) throw new Error(`insert national team ${name}: ${error.message}`);
+    nationByName.set(key, data.id as number);
+    stats.new_teams++; created.push(name);
+    return data.id as number;
+  }
+
+  /** Resolves "Club name (ENG)" style names country by country; clubs we cannot place get a basic page. */
+  async function resolveClubs(names: string[]): Promise<void> {
+    const todo = names.filter((n) => !clubBySource.has(n));
+    const byCode = new Map<string, string[]>();
+    for (const n of todo) { const code = n.match(/\(([A-Z]{3})\)$/)?.[1] ?? ""; byCode.set(code, [...(byCode.get(code) ?? []), n]); }
+    const bare = (n: string) => n.replace(/\s*\([A-Z]{3}\)$/, "");
+    for (const [code, list] of byCode) {
+      const country = countries.find((c) => c.name.toLowerCase() === CLUB_COUNTRIES[code]);
+      let resolved = new Map<string, string>();
+      let ids = new Map<string, number>();
+      if (country) {
+        const wikidataCountries = UK.has(country.slug) ? ["Q145", country.wikidata_id] : country.wikidata_id === "Q29999" ? ["Q55", "Q29999"] : [country.wikidata_id];
+        ({ resolved } = await resolveTeamNames(country.slug, [...new Set(list.map(bare))], wikidataCountries, CLUB_LANGUAGES));
+        const sourceNames = new Map<string, string[]>();
+        for (const [name, id] of resolved) sourceNames.set(id, [...(sourceNames.get(id) ?? []), name]);
+        ids = await upsertClubs([...resolved.values()], country.id, "basic", sourceNames);
+      }
+      for (const n of list) {
+        const id = resolved.get(bare(n)) ? ids.get(resolved.get(bare(n))!) : undefined;
+        if (id) { clubBySource.set(n, id); continue; }
+        const existing = teams.find((t) => t.kind === "club" && t.name.toLowerCase() === bare(n).toLowerCase() && (!country || t.country_id === country.id));
+        if (existing) { clubBySource.set(n, existing.id); continue; }
+        let slug = slugify(bare(n));
+        if (slugs.has(slug)) slug = `${slug}-${code.toLowerCase() || "club"}`;
+        if (slugs.has(slug)) slug = `${slug}-${Date.now() % 100000}`;
+        slugs.add(slug);
+        const { data, error } = await db().from("teams").insert({ kind: "club", slug, name: bare(n), official_name: bare(n), country_id: country?.id ?? null, detail_level: "basic", source: SOURCE }).select("id").single();
+        if (error) throw new Error(`insert club ${n}: ${error.message}`);
+        teams.push({ id: data.id as number, kind: "club", name: bare(n), slug, country_id: country?.id ?? null });
+        clubBySource.set(n, data.id as number);
+        stats.new_teams++; created.push(n);
+      }
+    }
+  }
+
+  async function importEdition(e: Edition, clubs: boolean): Promise<void> {
+    const { data: competition } = await db().from("competitions").select("id").eq("slug", e.competition).single();
+    if (!competition) { stats.skipped++; return; }
+    const { data: before } = await db().from("seasons").select("id, detail_level, source").eq("competition_id", competition.id).eq("slug", e.slug).maybeSingle();
+    if (before?.detail_level === "full" && before.source !== SOURCE) { stats.skipped++; return; }
+    if (clubs) await resolveClubs([...new Set(e.matches.flatMap((m) => [m.home, m.away]))]);
+    const teamOf = async (name: string) => (clubs ? clubBySource.get(name)! : nation(name));
+
+    const dates = e.matches.map((m) => m.date).sort();
+    await upsert("seasons", [{ competition_id: competition.id, slug: e.slug, label: e.label, start_year: e.startYear, end_year: e.endYear, start_date: dates[0], end_date: dates.at(-1), is_current: false, format: e.format, detail_level: "full", source: SOURCE }], "competition_id,slug");
+    const { data: season } = await db().from("seasons").select("id, winner_team_id, runner_up_team_id").eq("competition_id", competition.id).eq("slug", e.slug).single();
+    const seasonId = season!.id as number;
+
+    const prepared: { m: M; key: string; home: number; away: number }[] = [];
+    for (const m of e.matches) prepared.push({ m, key: `oa/${e.competition}/${e.slug}/${m.date}/${slugify(m.home)}-${slugify(m.away)}`, home: await teamOf(m.home), away: await teamOf(m.away) });
+
+    // The international dataset has no round names: mark the final when it is the last meeting of the recorded finalists.
+    if (!clubs && season!.winner_team_id && season!.runner_up_team_id) {
+      const finalists = new Set([season!.winner_team_id, season!.runner_up_team_id]);
+      const last = [...prepared].sort((a, b) => a.m.date.localeCompare(b.m.date)).filter((p) => finalists.has(p.home) && finalists.has(p.away)).at(-1);
+      if (last && last.m.date >= dates.at(-1)!.slice(0, 8) + "00" && dates.at(-1)! === last.m.date) { last.m.stage = "Final"; last.m.kind = "knockout"; }
+    }
+
+    const stageInfo = new Map<string, { kind: string; first: string }>();
+    for (const { m } of prepared) {
+      if (!m.stage) continue;
+      const info = stageInfo.get(m.stage);
+      if (!info) stageInfo.set(m.stage, { kind: m.kind ?? "knockout", first: m.date }); else if (m.date < info.first) info.first = m.date;
+    }
+    const ordered = [...stageInfo].sort(([, a], [, b]) => (a.kind === b.kind ? a.first.localeCompare(b.first) : a.kind === "group" ? -1 : 1));
+    if (ordered.length) await upsert("stages", ordered.map(([name, info], i) => ({ season_id: seasonId, slug: slugify(name), name, kind: info.kind, sort_order: i + 1 })), "season_id,slug");
+    const { data: stageRows } = await db().from("stages").select("id, slug").eq("season_id", seasonId);
+    const stageId = (name: string | null) => (name ? (stageRows ?? []).find((s) => s.slug === slugify(name))?.id ?? null : null);
+
+    await db().from("matches").delete().eq("season_id", seasonId).neq("source", SOURCE);
+    const rows = prepared.map(({ m, key, home, away }) => {
+      const final = m.et ?? m.score;
+      return {
+        season_id: seasonId, stage_id: stageId(m.stage), round: m.stage, match_date: m.date, home_team_id: home, away_team_id: away, status: final ? "finished" : "scheduled",
+        home_score: final?.[0] ?? null, away_score: final?.[1] ?? null, home_score_ht: m.ht?.[0] ?? null, away_score_ht: m.ht?.[1] ?? null, home_score_et: m.et?.[0] ?? null, away_score_et: m.et?.[1] ?? null,
+        home_pens: m.pens?.[0] ?? null, away_pens: m.pens?.[1] ?? null, venue: m.venue ?? null, source: SOURCE, source_key: key,
+      };
+    });
+    stats.matches += await upsert("matches", [...new Map(rows.map((r) => [r.source_key, r])).values()], "source,source_key");
+
+    if (prepared.some((p) => p.m.goals?.length)) {
+      const stored = ((await db().from("matches").select("id, source_key").eq("season_id", seasonId).limit(1000)).data ?? []) as { id: number; source_key: string }[];
+      const matchId = new Map(stored.map((r) => [r.source_key, r.id]));
+      const goalRows = prepared.flatMap(({ m, key, home, away }) => (m.goals ?? []).map((g) => ({ match_id: matchId.get(key)!, team_id: g.home ? home : away, player_name: g.name, minute: g.minute, added_minute: null, kind: g.kind })).filter((g) => g.match_id));
+      if (matchId.size) for (const ids of chunk([...matchId.values()], 200)) await db().from("match_goals").delete().in("match_id", ids);
+      for (const part of chunk(goalRows, 500)) { const { error } = await db().from("match_goals").insert(part); if (error) throw new Error(`match_goals: ${error.message}`); }
+      stats.goals += goalRows.length;
+    }
+
+    // Tables: the league itself, or each group.
+    const table = (list: typeof prepared) => {
+      const t = new Map<number, { played: number; won: number; drawn: number; lost: number; gf: number; ga: number; points: number }>();
+      const row = (id: number) => t.get(id) ?? t.set(id, { played: 0, won: 0, drawn: 0, lost: 0, gf: 0, ga: 0, points: 0 }).get(id)!;
+      for (const p of list) {
+        const [h, a] = [row(p.home), row(p.away)];
+        if (!p.m.score) continue;
+        const [hs, as] = p.m.score;
+        h.played++; a.played++; h.gf += hs; h.ga += as; a.gf += as; a.ga += hs;
+        if (hs > as) { h.won++; a.lost++; h.points += e.winPoints ?? 3; } else if (hs < as) { a.won++; h.lost++; a.points += e.winPoints ?? 3; } else { h.drawn++; a.drawn++; h.points++; a.points++; }
+      }
+      return [...t].sort(([, x], [, y]) => y.points - x.points || (y.gf - y.ga) - (x.gf - x.ga) || y.gf - x.gf);
+    };
+    const standing = (stage: string | null) => ([id, r]: [number, { played: number; won: number; drawn: number; lost: number; gf: number; ga: number; points: number }], i: number) => ({
+      season_id: seasonId, stage_id: stageId(stage), team_id: id, position: i + 1, played: r.played, won: r.won, drawn: r.drawn, lost: r.lost, goals_for: r.gf, goals_against: r.ga, points: r.points, source: "computed" });
+    const tableRows = e.format === "league" ? table(prepared).map(standing(null)) : ordered.filter(([, i]) => i.kind === "group").flatMap(([name]) => table(prepared.filter((p) => p.m.stage === name)).map(standing(name)));
+    await db().from("standings").delete().eq("season_id", seasonId);
+    for (const part of chunk(tableRows, 500)) { const { error } = await db().from("standings").insert(part); if (error) throw new Error(`standings: ${error.message}`); }
+
+    // Who took part and how far they went.
+    const participants = [...new Set(prepared.flatMap((p) => [p.home, p.away]))];
+    let patch: Record<string, number> = {};
+    let seasonTeams: Record<string, unknown>[];
+    if (e.format === "league") {
+      const order = table(prepared).map(([id]) => id);
+      seasonTeams = order.map((id, i) => ({ season_id: seasonId, team_id: id, final_position: i + 1 }));
+      patch = { ...(!season!.winner_team_id ? { winner_team_id: order[0] } : {}), ...(!season!.runner_up_team_id ? { runner_up_team_id: order[1] } : {}), third_team_id: order[2] };
+    } else {
+      const rank = new Map(ordered.map(([name, info], i) => [name, info.kind === "group" ? 0 : i + 1]));
+      const reached = new Map<number, string>();
+      for (const p of prepared) {
+        const label = !p.m.stage || stageInfo.get(p.m.stage)?.kind === "group" ? "Group stage" : p.m.stage;
+        for (const id of [p.home, p.away]) if ((rank.get(label) ?? 0) >= (rank.get(reached.get(id) ?? "") ?? -1)) reached.set(id, label);
+      }
+      const finalMatch = prepared.filter((p) => p.m.stage === "Final" && p.m.score).sort((a, b) => a.m.date.localeCompare(b.m.date)).at(-1);
+      let winner: number | null = null, loser: number | null = null;
+      if (finalMatch) {
+        const [hs, as] = finalMatch.m.et ?? finalMatch.m.score!;
+        const homeWon = hs > as || (hs === as && finalMatch.m.pens ? finalMatch.m.pens[0] > finalMatch.m.pens[1] : false);
+        const awayWon = hs < as || (hs === as && finalMatch.m.pens ? finalMatch.m.pens[1] > finalMatch.m.pens[0] : false);
+        if (homeWon || awayWon) { winner = homeWon ? finalMatch.home : finalMatch.away; loser = homeWon ? finalMatch.away : finalMatch.home; }
+      }
+      // A winner recorded earlier (from the roll of honour) is trusted over a drawn final with no shoot-out on file.
+      winner = (season!.winner_team_id as number | null) ?? winner;
+      loser = (season!.runner_up_team_id as number | null) ?? loser;
+      const hasStages = ordered.length > 0;
+      seasonTeams = participants.map((id) => ({ season_id: seasonId, team_id: id, stage_reached: id === winner ? "Winner" : id === loser ? "Runner-up" : hasStages && clubs ? reached.get(id) ?? null : null }));
+      patch = { ...(winner && !season!.winner_team_id ? { winner_team_id: winner } : {}), ...(loser && !season!.runner_up_team_id ? { runner_up_team_id: loser } : {}) };
+    }
+    await db().from("season_teams").delete().eq("season_id", seasonId);
+    await upsert("season_teams", seasonTeams, "season_id,team_id");
+    if (Object.keys(patch).length) await db().from("seasons").update(patch).eq("id", seasonId);
+    stats.editions++;
+    console.log(`open-archive: ${e.competition} ${e.label} (${prepared.length} matches)`);
+  }
+
+  // ---------- International tournaments ----------
+  if (!only || only === "international") {
+    const TOURNAMENTS: Record<string, string> = { "Copa América": "copa-america", "UEFA Euro": "european-championship", "Confederations Cup": "confederations-cup", "African Cup of Nations": "africa-cup-of-nations", "Gold Cup": "gold-cup", "AFC Asian Cup": "asian-cup" };
+    const results = (await csv("martj42/international_results/master/results.csv")).filter((r) => TOURNAMENTS[r.tournament] && r.home_score !== "NA" && r.home_score !== "");
+    const scorers = await csv("martj42/international_results/master/goalscorers.csv");
+    const shootouts = await csv("martj42/international_results/master/shootouts.csv");
+    const goalsByMatch = new Map<string, Goal[]>();
+    for (const g of scorers) {
+      const key = `${g.date}|${g.home_team}|${g.away_team}`;
+      if (!g.scorer || g.scorer === "NA") continue;
+      const own = g.own_goal === "TRUE";
+      goalsByMatch.set(key, [...(goalsByMatch.get(key) ?? []), { home: (g.team === g.home_team) !== own ? true : false, name: g.scorer, minute: num(g.minute), kind: own ? "own_goal" : g.penalty === "TRUE" ? "penalty" : "goal" }]);
+    }
+    const shootoutWinner = new Map(shootouts.map((s) => [`${s.date}|${s.home_team}|${s.away_team}`, s.winner]));
+    for (const [tournament, slug] of Object.entries(TOURNAMENTS)) {
+      const { data: competition } = await db().from("competitions").select("id").eq("slug", slug).single();
+      if (!competition) continue;
+      const known = new Set((((await db().from("seasons").select("slug").eq("competition_id", competition.id).limit(1000)).data ?? []) as { slug: string }[]).map((s) => s.slug));
+      const list = results.filter((r) => r.tournament === tournament).sort((a, b) => a.date.localeCompare(b.date));
+      // Split into editions wherever play stops for four months.
+      const editions: (typeof list)[] = [];
+      for (const r of list) {
+        const current = editions.at(-1);
+        if (current && (Date.parse(r.date) - Date.parse(current.at(-1)!.date)) / 86400000 < 120) current.push(r); else editions.push([r]);
+      }
+      for (const edition of editions) {
+        const first = Number(edition[0].date.slice(0, 4));
+        const last = Number(edition.at(-1)!.date.slice(0, 4));
+        if (last < FROM) continue;
+        // An edition played in January is often named after the year before (Africa Cup of Nations 2021, played 2022).
+        const year = known.has(String(first)) ? first : known.has(String(first - 1)) ? first - 1 : first;
+        await importEdition({
+          competition: slug, slug: String(year), label: String(year), startYear: year, endYear: last, format: "groups_knockout",
+          matches: edition.map((r) => {
+            const key = `${r.date}|${r.home_team}|${r.away_team}`;
+            const winner = shootoutWinner.get(key);
+            // The dataset records who won a shoot-out but not its score: store 1-0 so the winner is clear.
+            return { date: r.date, home: r.home_team, away: r.away_team, score: [Number(r.home_score), Number(r.away_score)] as Pair, pens: winner ? (winner === r.home_team ? [1, 0] : [0, 1]) as Pair : undefined, stage: null, kind: null, goals: goalsByMatch.get(key), venue: r.city || null };
+          }),
+        }, false);
+      }
+    }
+  }
+
+  // ---------- Champions League ----------
+  if (!only || only === "champions") {
+    const rows = (await csv("jalapic/engsoccerdata/master/data-raw/champs.csv")).filter((r) => Number(r.Season) >= FROM && !/^Q-/.test(r.round));
+    const stage = (round: string): { stage: string; kind: "group" | "knockout" } => {
+      const group = round.match(/^Group([A-H])(-prelim|-inter)?$/);
+      if (group) return { stage: group[2] === "-inter" ? `Second group stage ${group[1]}` : `Group ${group[1]}`, kind: "group" };
+      return { stage: ({ R16: "Round of 16", QF: "Quarter-finals", SF: "Semi-finals", final: "Final", "1": "First round", Round1: "First round", Round2: "Second round", prelim: "Preliminary round", PrelimF: "Preliminary round" } as Record<string, string>)[round] ?? round, kind: "knockout" };
+    };
+    for (const year of [...new Set(rows.map((r) => Number(r.Season)))].sort()) {
+      await importEdition({
+        competition: "champions-league", slug: twoYear(year), label: twoYearLabel(year), startYear: year, endYear: year + 1, format: year >= 1991 ? "groups_knockout" : "knockout", winPoints: year >= 1995 ? 3 : 2,
+        matches: rows.filter((r) => Number(r.Season) === year).map((r) => {
+          const total: Pair | null = num(r.tothgoal) !== null && num(r.totvgoal) !== null ? [num(r.tothgoal)!, num(r.totvgoal)!] : null;
+          const ft: Pair | null = num(r.hgoal) !== null ? [num(r.hgoal)!, num(r.vgoal)!] : null;
+          const extra = r.aet && r.aet !== "NA" && total && ft && (total[0] !== ft[0] || total[1] !== ft[1] || r.pens !== "NA");
+          return { date: r.Date, home: `${r.home} (${r.hcountry})`, away: `${r.visitor} (${r.vcountry})`, score: ft, ht: pair(r.HT), et: extra ? total! : undefined, pens: pair(r.pens), ...stage(r.round) };
+        }),
+      }, true);
+    }
+  }
+
+  // ---------- English cups ----------
+  if (!only || only === "cups") {
+    const FA: Record<string, string> = { "3": "Third round", "4": "Fourth round", "5": "Fifth round", "6": "Quarter-finals", "Quarter-final": "Quarter-finals", s: "Semi-finals", "Semi-final": "Semi-finals", f: "Final", Final: "Final" };
+    const LC: Record<string, string> = { "1": "First round", "2": "Second round", "3": "Third round", "4": "Fourth round", "5": "Quarter-finals", semi: "Semi-finals", "Semi-final": "Semi-finals", final: "Final", Final: "Final" };
+    for (const [file, slug, names] of [["facup", "fa-cup", FA], ["leaguecup", "efl-cup", LC]] as const) {
+      const rows = (await csv(`jalapic/engsoccerdata/master/data-raw/${file}.csv`)).filter((r) => Number(r.Season) >= FROM && (names[r.round] || (file === "facup" && Number(r.Season) < 1925 && /^\d+$/.test(r.round))) && num(r.hgoal) !== null && r.nonmatch !== "yes");
+      for (const year of [...new Set(rows.map((r) => Number(r.Season)))].sort()) {
+        await importEdition({
+          competition: slug, slug: twoYear(year), label: twoYearLabel(year), startYear: year, endYear: year + 1, format: "knockout",
+          matches: rows.filter((r) => Number(r.Season) === year).map((r) => ({
+            date: r.Date, home: `${r.home} (ENG)`, away: `${r.visitor} (ENG)`, score: [num(r.hgoal)!, num(r.vgoal)!] as Pair,
+            pens: num(r.hp) !== null && num(r.vp) !== null ? [num(r.hp)!, num(r.vp)!] as Pair : pair(r.pens), stage: names[r.round] && !(file === "facup" && Number(r.Season) < 1925 && /^\d+$/.test(r.round)) ? names[r.round] : `Round ${r.round}`, kind: "knockout" as const, venue: r.Venue && r.Venue !== "NA" ? r.Venue : null,
+          })),
+        }, true);
+      }
+    }
+  }
+
+  // ---------- The five big leagues ----------
+  if (!only || only === "leagues") {
+    for (const [file, slug, code, threeFrom] of [["england", "premier-league", "ENG", 1981], ["spain", "la-liga", "ESP", 1995], ["italy", "serie-a", "ITA", 1994], ["germany", "bundesliga", "GER", 1995], ["france", "ligue-1", "FRA", 1994]] as const) {
+      const rows = (await csv(`jalapic/engsoccerdata/master/data-raw/${file}.csv`)).filter((r) => Number(r.Season) >= FROM && String(r.tier) === "1" && (!r.round || r.round === "league" || r.round === "NA") && num(r.hgoal) !== null);
+      for (const year of [...new Set(rows.map((r) => Number(r.Season)))].sort()) {
+        await importEdition({
+          competition: slug, slug: twoYear(year), label: twoYearLabel(year), startYear: year, endYear: year + 1, format: "league", winPoints: year >= threeFrom ? 3 : 2,
+          matches: rows.filter((r) => Number(r.Season) === year).map((r) => ({ date: r.Date, home: `${r.home} (${code})`, away: `${r.visitor} (${code})`, score: [num(r.hgoal)!, num(r.vgoal)!] as Pair, ht: pair(r.HT), stage: null, kind: null })),
+        }, true);
+      }
+    }
+  }
+
+  if (created.length) console.log(`open-archive: new basic team pages (${created.length}): ${created.join(" | ")}`);
+  await db().rpc("maintain_teams");
+  const { error } = await db().rpc("refresh_search_index");
+  if (error) throw new Error(`refresh_search_index: ${error.message}`);
+  return stats;
+});
+
+function chunk<T>(list: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}

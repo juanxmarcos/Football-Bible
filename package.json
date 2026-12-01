@@ -23,6 +23,7 @@
     "import:photo-copies": "tsx --env-file=.env.local scripts/import/photo-copies.ts",
     "import:alumni": "tsx --env-file=.env.local scripts/import/alumni.ts",
     "import:pageviews": "tsx --env-file=.env.local scripts/import/pageviews.ts",
+    "import:open-archive": "tsx --env-file=.env.local scripts/import/open-archive.ts",
     "import:banners": "tsx --env-file=.env.local scripts/import/banners.ts",
     "import:stadium-images": "tsx --env-file=.env.local scripts/import/stadium-images.ts",
     "import:fd": "tsx --env-file=.env.local scripts/import/footballdata.ts",

@@ -74,7 +74,7 @@ export default async function SeasonPage({ params }: Props) {
   for (const m of season.matches) {
     // Leagues and league phases group by matchday; groups and knockout rounds by their own name.
     const isGroup = /^Group /.test(m.round ?? "");
-    const key = m.matchday !== null && !isGroup ? `${t.competition.matchday} ${m.matchday}` : roundName(m.round ?? "");
+    const key = m.matchday !== null && !isGroup ? `${t.competition.matchday} ${m.matchday}` : (roundName(m.round ?? "") || t.competition.results);
     rounds.set(key, [...(rounds.get(key) ?? []), m]);
   }
   const played = [...rounds].filter(([, list]) => list.some((m) => m.finished)).reverse();

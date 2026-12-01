@@ -18,6 +18,8 @@ const COMPETITIONS: [slug: string, code: string, season: number][] = [
   ["premier-league", "PL", CURRENT_SEASON_START], ["la-liga", "PD", CURRENT_SEASON_START], ["serie-a", "SA", CURRENT_SEASON_START],
   ["bundesliga", "BL1", CURRENT_SEASON_START], ["ligue-1", "FL1", CURRENT_SEASON_START], ["champions-league", "CL", CURRENT_SEASON_START],
   ["world-cup", "WC", 2026], ["european-championship", "EC", 2024],
+  ["championship", "ELC", CURRENT_SEASON_START], ["eredivisie", "DED", CURRENT_SEASON_START], ["primeira-liga", "PPL", CURRENT_SEASON_START],
+  ["brasileirao", "BSA", 2026], ["copa-libertadores", "CLI", 2026],
 ];
 const chunk = <T,>(list: T[], size: number) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
 const stripHtml = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/\s+/g, " ").trim();
@@ -34,6 +36,21 @@ async function importCrests(): Promise<Record<string, number>> {
     }
   }
   return { crest_updates: crests, competition_logos: logos };
+}
+
+/** Competitions the results API has no emblem for: the logo recorded on Wikidata (a Wikimedia Commons file). */
+async function importCompetitionLogos(): Promise<Record<string, number>> {
+  const competitions = ((await db().from("competitions").select("id, wikidata_id, logo_url")).data ?? []).filter((c) => c.wikidata_id && !c.logo_url);
+  if (competitions.length === 0) return { wikidata_logos: 0 };
+  const rows = await sparql(`SELECT ?item ?logo WHERE { VALUES ?item { ${competitions.map((c) => `wd:${c.wikidata_id}`).join(" ")} } ?item wdt:P154 ?logo }`);
+  let logos = 0;
+  for (const c of competitions) {
+    const file = rows.find((r) => r.item.endsWith(`/${c.wikidata_id}`))?.logo.split("/Special:FilePath/")[1];
+    if (!file) continue;
+    await db().from("competitions").update({ logo_url: `https://commons.wikimedia.org/wiki/Special:FilePath/${file}?width=128` }).eq("id", c.id);
+    logos++;
+  }
+  return { wikidata_logos: logos };
 }
 
 async function importPhotos(): Promise<Record<string, number>> {
@@ -83,5 +100,6 @@ async function importPhotos(): Promise<Record<string, number>> {
 
 runJob("images", "football-data+commons", async () => ({
   ...(photosOnly ? {} : await importCrests()),
+  ...(photosOnly ? {} : await importCompetitionLogos()),
   ...(crestsOnly ? {} : await importPhotos()),
 }));
