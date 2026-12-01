@@ -62,6 +62,8 @@ const CLUB_COUNTRIES: Record<string, string> = {
 };
 const CLUB_LANGUAGES = ["en", "de", "fr", "es", "it", "pt", "nl", "tr", "cs", "sk", "nb", "da", "sv", "pl", "el", "uk", "hr", "sr", "az", "hu", "ro", "ru"];
 const UK = new Set(["england", "scotland", "wales", "northern-ireland"]);
+/** A club name without accents or the usual prefixes and suffixes, so "Fulham FC" and "Fulham" compare equal. */
+const plainName = (name: string) => name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\b(fc|cf|afc|sc|ac|cd|ud|as|ssc|sv|fk|pfc|club|calcio|football|de)\b/g, " ").replace(/\s+/g, " ").trim();
 
 const MONTHS: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
 const TXT_STAGES: Record<string, string> = { quarterfinals: "Quarter-finals", semifinals: "Semi-finals", playoffs: "Knockout play-offs", "knockout round play-offs": "Knockout play-offs", "round 1": "First round", "round 2": "Second round", "round 3": "Third round", "round 4": "Fourth round", "round 5": "Fifth round" };
@@ -162,7 +164,7 @@ runJob("open-archive", "github-datasets", async () => {
       for (const n of list) {
         const id = resolved.get(bare(n)) ? ids.get(resolved.get(bare(n))!) : undefined;
         if (id) { clubBySource.set(n, id); continue; }
-        const existing = teams.find((t) => t.kind === "club" && t.name.toLowerCase() === bare(n).toLowerCase() && (!country || t.country_id === country.id));
+        const existing = teams.find((t) => t.kind === "club" && plainName(t.name) === plainName(bare(n)) && (!country || t.country_id === country.id));
         if (existing) { clubBySource.set(n, existing.id); continue; }
         let slug = slugify(bare(n));
         // A club of that exact slug may have been created moments ago by the Wikidata lookup: it is the same club.
@@ -411,6 +413,7 @@ runJob("open-archive", "github-datasets", async () => {
   }
 
   if (created.length) console.log(`open-archive: new basic team pages (${created.length}): ${created.join(" | ")}`);
+  await db().rpc("merge_archive_duplicates");
   await db().rpc("maintain_teams");
   const { error } = await db().rpc("refresh_search_index");
   if (error) throw new Error(`refresh_search_index: ${error.message}`);
