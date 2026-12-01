@@ -6,7 +6,8 @@ import { AdSlot } from "@/components/AdSlot";
 import { Breadcrumbs, JsonLd } from "@/components/Breadcrumbs";
 import { CompetitionLogo } from "@/components/CompetitionGroups";
 import { StandingsTable } from "@/components/StandingsTable";
-import { TeamLink } from "@/components/TeamLink";
+import { PageHero } from "@/components/PageHero";
+import { Initials, TeamLink } from "@/components/TeamLink";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
 import { getCompetition, getSeason, listCompetitions } from "@/lib/data/competitions";
 import { ScorersTable } from "@/components/ScorersTable";
@@ -59,12 +60,10 @@ export default async function CompetitionPage({ params }: Props) {
         ...(competition.foundedYear ? { foundingDate: String(competition.foundedYear) } : {}),
       }} />
 
-      <div className="flex items-center gap-3"><CompetitionLogo url={competition.logoUrl} size={64} /><h1 className="display text-3xl sm:text-5xl">{competition.name}</h1></div>
-      <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
-        {competition.country && <div className="flex gap-1.5"><dt className="text-muted">{t.common.country}:</dt><dd>{competition.country}</dd></div>}
-        {competition.foundedYear && <div className="flex gap-1.5"><dt className="text-muted">{t.common.founded}:</dt><dd className="font-mono">{competition.foundedYear}</dd></div>}
-        {holders && <div className="flex gap-1.5"><dt className="text-muted">{t.competition.holders}:</dt><dd><TeamLink team={holders} locale={lang} className="font-medium" /></dd></div>}
-      </dl>
+      <PageHero locale={lang} banner={null} title={competition.name}
+        badge={competition.logoUrl ? <CompetitionLogo url={competition.logoUrl} size={64} /> : <Initials name={competition.name} size="lg" />}
+        subtitle={[competition.country, competition.foundedYear ? `${t.common.founded} ${competition.foundedYear}` : null].filter(Boolean).join(" · ")} />
+      {holders && <p className="mt-3 text-sm"><span className="text-muted">{t.competition.holders}:</span> <TeamLink team={holders} locale={lang} className="font-medium" /></p>}
       {competition.format && <p className="mt-2 max-w-3xl text-sm text-muted"><span className="font-medium text-foreground">{t.competition.format}:</span> {competition.format}</p>}
 
       <div className="my-5"><AdSlot placement="leaderboard" locale={lang} /></div>
