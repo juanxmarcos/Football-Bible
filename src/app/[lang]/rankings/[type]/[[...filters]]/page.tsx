@@ -109,7 +109,7 @@ export default async function RankingsPage({ params }: Props) {
                   <td className="sticky left-0 z-10 w-9 bg-surface px-2 py-1.5 text-right font-mono tabular-nums text-muted">{row.rank}</td>
                   <th scope="row" className="sticky left-9 z-10 max-w-[11rem] bg-surface px-2 py-1.5 text-left shadow-[1px_0_0_var(--border)] sm:max-w-none">
                     <Link href={urls.entity(lang, entityType, row.slug)} className="block truncate font-medium hover:underline">{isTeam && <><TeamBadge team={{ id: row.id, name: row.name, kind: entityType === "club" ? "club" : "national" }} size="sm" />{" "}</>}{row.name}</Link>
-                    {(row.subtitle || row.retired !== undefined) && <span className="block truncate text-xs font-normal text-muted">{[row.retired === undefined ? null : row.retired ? t.person.retired : t.person.active, row.subtitle].filter(Boolean).join(" · ")}</span>}
+                    {(row.subtitle || row.retired !== undefined || row.managerStatus !== undefined) && <span className="block truncate text-xs font-normal text-muted">{[row.retired === undefined ? null : row.retired ? t.person.retired : t.person.active, row.managerStatus === undefined ? null : row.managerStatus === "active" ? t.person.active : row.managerStatus === "unattached" ? t.person.unattached : t.person.retired, row.subtitle].filter(Boolean).join(" · ")}</span>}
                   </th>
                   {columns.map((c) => (
                     <td key={c.key} className={`px-2 py-1.5 text-right ${c.key === ranking.sortKey ? "" : c.isOverall ? "" : "hidden md:table-cell"}`}>

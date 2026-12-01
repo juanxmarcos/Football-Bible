@@ -181,6 +181,11 @@ export function PersonPage({ person, role, locale, grades, banner }: { person: P
           {role === "player" && (
             <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide [text-shadow:none] ${person.retired ? "bg-white/20 text-white" : "bg-emerald-500 text-black"}`}>{person.retired ? t.person.retired : t.person.active}</span>
           )}
+          {role === "manager" && person.managerStatus && (
+            <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide [text-shadow:none] ${person.managerStatus === "active" ? "bg-emerald-500 text-black" : person.managerStatus === "unattached" ? "bg-amber-400 text-black" : "bg-white/20 text-white"}`}>
+              {person.managerStatus === "active" ? t.person.active : person.managerStatus === "unattached" ? t.person.unattached : t.person.retired}
+            </span>
+          )}
         </span>}
         aside={<HeaderRing grades={grades} />} />
 

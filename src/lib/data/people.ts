@@ -63,6 +63,16 @@ export async function getClubPeople(locale: Locale, teamId: number): Promise<Clu
   };
 }
 
+export type ManagerStatus = "active" | "unattached" | "retired";
+
+/** A manager with no current job counts as retired once he has died, passed 72, or been out of work for six years. */
+export function managerStatusOf(hasCurrentJob: boolean, lastYear: number | null, birthDate: string | null, deathDate: string | null): ManagerStatus {
+  if (hasCurrentJob && !deathDate) return "active";
+  const thisYear = new Date().getUTCFullYear();
+  const age = birthDate ? thisYear - Number(birthDate.slice(0, 4)) : null;
+  return deathDate || (age !== null && age >= 72) || (lastYear !== null && lastYear <= thisYear - 6) ? "retired" : "unattached";
+}
+
 export type CareerRow = { team: TeamRef | null; teamName: string; startYear: number | null; endYear: number | null; isCurrent: boolean; appearances: number | null; goals: number | null; isLoan?: boolean };
 
 export type PersonDetail = {
@@ -70,6 +80,8 @@ export type PersonDetail = {
   birthDate: string | null; deathDate: string | null; age: number | null; birthPlace: string | null; country: string | null; flag: string | null;
   photo: { url: string; credit: string | null; sourceUrl: string | null } | null;
   position: Position | null; heightCm: number | null; retired: boolean;
+  /** As a manager: in a job, between jobs, or retired. */
+  managerStatus: ManagerStatus | null;
   currentTeam: TeamRef | null;
   clubCareer: CareerRow[]; youthCareer: CareerRow[]; international: CareerRow[];
   managerCareer: (CareerRow & { played: number; won: number; drawn: number; lost: number })[];
@@ -133,15 +145,9 @@ export async function getPerson(locale: Locale, slug: string, role: "player" | "
   const managerCareer = await Promise.all(managerSpells.map(async (s) => {
     const row = { team: ref(s.teams), teamName: cleanTeamLabel(s.team_name ?? ""), startYear: s.start_year, endYear: s.end_year, isCurrent: s.is_current, appearances: null, goals: null, played: 0, won: 0, drawn: 0, lost: 0 };
     if (s.team_id && s.start_date) {
-      let query = supabasePublic.from("matches").select("home_team_id, home_score, away_score")
-        .or(`home_team_id.eq.${s.team_id},away_team_id.eq.${s.team_id}`).eq("status", "finished").gte("match_date", s.start_date).limit(1000);
-      if (s.end_date) query = query.lte("match_date", s.end_date);
-      for (const m of unwrap(await query, "manager matches")) {
-        const own = m.home_team_id === s.team_id ? m.home_score! : m.away_score!;
-        const other = m.home_team_id === s.team_id ? m.away_score! : m.home_score!;
-        row.played++;
-        if (own > other) row.won++; else if (own === other) row.drawn++; else row.lost++;
-      }
+      // Added up in the database: a long spell covers hundreds of matches.
+      const record = unwrap(await supabasePublic.rpc("team_record_between", { p_team: s.team_id, p_from: s.start_date, p_to: s.end_date ?? null }), "manager record")[0] as { played: number; won: number; drawn: number; lost: number } | undefined;
+      if (record) Object.assign(row, { played: record.played, won: record.won, drawn: record.drawn, lost: record.lost });
     }
     return row;
   }));
@@ -167,6 +173,7 @@ export async function getPerson(locale: Locale, slug: string, role: "player" | "
     id: p.id, slug: p.slug, name: p.name, isPlayer: p.is_player, isManager: p.is_manager,
     birthDate: p.birth_date, deathDate: p.death_date, age: p.birth_date && !p.death_date ? ageOn(p.birth_date, new Date()) : null,
     birthPlace: p.birth_place, country: countryTr?.name ?? country?.name ?? null, flag: country?.iso2 ?? null, photo: p.photo_url ? { url: p.photo_url, credit: p.photo_credit, sourceUrl: p.photo_source_url } : null, position: p.position, heightCm: p.height_cm, retired: p.retired,
+    managerStatus: managerSpells.length ? managerStatusOf(managerSpells.some((x) => x.is_current), Math.max(0, ...managerSpells.map((x) => x.end_year ?? x.start_year ?? 0)) || null, p.birth_date, p.death_date) : null,
     currentTeam: clubCareer.find((s) => s.isCurrent)?.team ?? null,
     clubCareer, youthCareer, international, managerCareer,
     currentManagedTeam: managerCareer.find((s) => s.isCurrent)?.team ?? null,

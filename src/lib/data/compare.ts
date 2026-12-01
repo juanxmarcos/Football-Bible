@@ -9,7 +9,7 @@ import { getPersonBanner, getTeamBanner, getTeamPhotoBanner, unwrap, type TeamBa
 import { supabasePublic } from "@/lib/supabase/public";
 
 /** One row of the comparison: a label and one value per entity. `better` says which direction wins the highlight. */
-export type CompareRow = { label: string; values: (string | number | null)[]; better: "high" | "low" | null; isGrade?: boolean; isOverall?: boolean };
+export type CompareRow = { label: string; /** Section of the table the row belongs to. */ group?: "profile" | "honours" | "h2h"; values: (string | number | null)[]; better: "high" | "low" | null; isGrade?: boolean; isOverall?: boolean };
 const DOMESTIC_CUPS = new Set(["fa-cup", "efl-cup", "copa-del-rey", "coppa-italia", "dfb-pokal", "coupe-de-france", "taca-de-portugal", "knvb-cup", "copa-do-brasil"]);
 
 export type Comparison = { type: EntityType; entities: { id: number; name: string; slug: string; subtitle: string | null; photo: string | null; banner: Banner | null }[]; facts: CompareRow[]; grades: CompareRow[]; labels: GradeLabel[] };
@@ -74,32 +74,29 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
   // Head to head: how often each side has beaten the other(s) in the matches we hold.
   if (type === "club" || type === "national_team") {
     const ids = entities.map((e) => e.id);
-    const games: { home_team_id: number; away_team_id: number; home_score: number | null; away_score: number | null; home_pens: number | null; away_pens: number | null }[] = [];
-    for (let from = 0; from < 5000; from += 1000) {
-      const page = unwrap(await supabasePublic.from("matches").select("home_team_id, away_team_id, home_score, away_score, home_pens, away_pens").in("home_team_id", ids).in("away_team_id", ids).eq("status", "finished").order("id").range(from, from + 999), "head to head");
-      games.push(...page);
-      if (page.length < 1000) break;
-    }
     const wins = new Map(ids.map((id) => [id, 0]));
-    let draws = 0;
-    for (const g of games) {
-      if (g.home_score === null || g.away_score === null) continue;
-      if (g.home_score > g.away_score) wins.set(g.home_team_id, wins.get(g.home_team_id)! + 1);
-      else if (g.home_score < g.away_score) wins.set(g.away_team_id, wins.get(g.away_team_id)! + 1);
-      else draws++;
+    let draws = 0, games = 0;
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+      const r = unwrap(await supabasePublic.rpc("head_to_head", { p_a: ids[i], p_b: ids[j] }), "head to head")[0] as { a_wins: number; b_wins: number; draws: number } | undefined;
+      if (!r) continue;
+      wins.set(ids[i], wins.get(ids[i])! + r.a_wins); wins.set(ids[j], wins.get(ids[j])! + r.b_wins); draws += r.draws; games += r.a_wins + r.b_wins + r.draws;
     }
-    for (const e of entities) { e.facts[t.compareRows.winsAgainst] = games.length ? wins.get(e.id)! : null; e.facts[t.compareRows.drawsAgainst] = games.length ? draws : null; }
+    for (const e of entities) { e.facts[t.compareRows.winsAgainst] = games ? wins.get(e.id)! : null; e.facts[t.compareRows.drawsAgainst] = games ? draws : null; }
   }
 
   const banners = await Promise.all(entities.map(async (e): Promise<Banner | null> =>
     type === "club" ? (await getTeamBanner(e.id)) ?? (await getTeamPhotoBanner(e.id)) : type === "national_team" ? getTeamPhotoBanner(e.id) : getPersonBanner(e.id, e.slug, e.photoRef ?? null)));
 
   const lowerWins = new Set<string>();
+  const r = t.compareRows;
+  const honours = new Set([r.leagueTitles, r.domesticCups, r.clTitles, r.elTitles, r.clubWorldCups, r.intercontinental, r.totalTrophies, r.worldCups, r.continentalTitles]);
+  const headToHead = new Set([r.winsAgainst, r.drawsAgainst]);
   const neutral = new Set([t.common.founded, t.person.age, t.compareRows.teamsManaged, t.compareRows.drawsAgainst]);
   const facts: CompareRow[] = Object.keys(entities[0].facts).map((label) => {
     const values = entities.map((e) => e.facts[label] ?? null);
     const numeric = values.some((v) => typeof v === "number");
-    return { label, values, better: !numeric || neutral.has(label) ? null : lowerWins.has(label) ? "low" : "high" };
+    const group = honours.has(label) ? "honours" : headToHead.has(label) ? "h2h" : "profile";
+    return { label, values, group, better: !numeric || neutral.has(label) ? null : lowerWins.has(label) ? "low" : "high" };
   });
 
   const all = await Promise.all(entities.map((e) => getEntityGrades(locale, type, e.id)));

@@ -286,7 +286,7 @@ runJob("grades", "computed", async () => {
   const shiftYears = (date: string, years: number) => `${Number(date.slice(0, 4)) + years}${date.slice(4)}`;
   const strengthOfSeason = (id: number) => Number(compById.get(seasonById.get(id)?.competition_id ?? -1)?.strength ?? 1);
   for (const [id, mine] of managerSpellsByPerson) {
-    if (!mine.some((s) => s.is_current)) continue;
+    // Every manager with a record is graded: in a job, between jobs or retired.
     const dated = mine.map((s) => ({ ...s, from: s.start_date ?? (s.start_year ? `${s.start_year}-07-01` : null), to: s.end_date ?? (s.end_year ? `${s.end_year}-06-30` : s.is_current || !s.end_year ? TODAY : null) }));
     const record = { played: 0, won: 0, drawn: 0, lost: 0 };
     const titles = { leagueTitles: 0, clTitles: 0, elTitles: 0, domesticCups: 0, clubWorld: 0, worldCups: 0, continentalTitles: 0 };

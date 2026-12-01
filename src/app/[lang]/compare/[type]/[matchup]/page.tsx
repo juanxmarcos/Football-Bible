@@ -57,19 +57,31 @@ export default async function MatchupPage({ params }: Props) {
   const n = comparison.entities.length;
   const show = (v: string | number | null) => (v === null ? "–" : typeof v === "number" ? (Number.isInteger(v) && v < 3000 && v > 1800 ? String(v) : formatNumber(v, lang)) : v);
 
-  const section = (title: string, rows: CompareRow[]) => (
+  // A bar under each number shows its size against the best in the row.
+  const scale = (row: CompareRow) => (row.isGrade ? 10 : Math.max(0, ...row.values.map((v) => (typeof v === "number" ? v : 0))));
+  const section = (title: string, rows: CompareRow[], note?: string) => rows.length === 0 ? null : (
     <tbody>
-      <tr className="border-b border-border bg-surface-2"><th scope="colgroup" colSpan={n + 1} className="sticky left-0 px-3 py-1.5 text-left text-[10px] font-semibold uppercase tracking-widest text-muted">{title}</th></tr>
+      <tr className="border-y border-border bg-surface-2">
+        <th scope="colgroup" colSpan={n + 1} className="sticky left-0 px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-widest text-muted">
+          {title}{note && <span className="mt-0.5 block text-[11px] font-normal normal-case tracking-normal">{note}</span>}
+        </th>
+      </tr>
       {rows.map((row) => {
         const best = winners(row);
+        const max = scale(row);
+        const bars = Boolean(row.better) && max > 0 && !(row.isGrade && row.isOverall);
         return (
           <tr key={row.label} className="border-b border-border last:border-0">
-            <th scope="row" className="sticky left-0 z-10 w-28 bg-surface px-3 py-2 text-left text-xs font-medium text-muted shadow-[1px_0_0_var(--border)] sm:w-48 sm:text-sm">{row.label}</th>
+            <th scope="row" className="sticky left-0 z-10 w-28 bg-surface px-3 py-2.5 text-left text-xs font-medium text-muted shadow-[1px_0_0_var(--border)] sm:w-52 sm:text-sm">{row.label}</th>
             {row.values.map((v, i) => (
-              <td key={i} className={`px-3 py-2 text-center ${best.has(i) ? "bg-accent/10 font-semibold" : ""}`} title={best.has(i) ? t.grades.best : undefined}>
+              <td key={i} className="px-3 py-2.5 text-center align-middle" title={best.has(i) ? t.grades.best : undefined}>
                 {row.isGrade && row.isOverall ? <span className="inline-flex"><ScoreRing value={typeof v === "number" ? v : null} labels={comparison.labels} /></span>
-                  : row.isGrade ? <span className="font-mono tabular-nums">{typeof v === "number" ? v.toFixed(1) : "–"}</span>
-                  : <span className={typeof v === "number" ? "font-mono tabular-nums" : ""}>{show(v)}</span>}
+                  : <span className={`${typeof v === "number" ? "font-mono tabular-nums" : ""} ${best.has(i) ? "text-base font-bold text-accent" : row.better ? "text-muted" : ""}`}>{row.isGrade ? (typeof v === "number" ? v.toFixed(1) : "–") : show(v)}</span>}
+                {bars && (
+                  <span aria-hidden="true" className="mx-auto mt-1.5 block h-1.5 w-full max-w-[11rem] overflow-hidden rounded-full bg-surface-2">
+                    <span className={`block h-full rounded-full ${best.has(i) ? "bg-accent" : "bg-muted/40"}`} style={{ width: `${typeof v === "number" ? Math.max(3, Math.round((100 * v) / max)) : 0}%` }} />
+                  </span>
+                )}
               </td>
             ))}
           </tr>
@@ -77,6 +89,7 @@ export default async function MatchupPage({ params }: Props) {
       })}
     </tbody>
   );
+  const facts = (group: string) => comparison.facts.filter((f) => (f.group ?? "profile") === group);
 
   return (
     <CompareShell locale={lang} segment={segment} picked={comparison.entities.map(({ name, slug }) => ({ name, slug }))} banners={comparison.entities.map((e) => e.banner)}>
@@ -88,20 +101,22 @@ export default async function MatchupPage({ params }: Props) {
             <tr>
               <td className="sticky left-0 z-10 bg-surface shadow-[1px_0_0_var(--border)] first:rounded-tl-2xl" />
               {comparison.entities.map((e) => (
-                <th key={e.slug} scope="col" className="px-3 py-3 text-center align-bottom">
+                <th key={e.slug} scope="col" className="px-3 pb-4 pt-5 text-center align-bottom">
                   <span className="mb-1.5 flex h-16 items-center justify-center">
                     {comparison.type === "club" || comparison.type === "national_team"
                       ? <TeamBadge team={{ id: e.id, name: e.name, kind: comparison.type === "club" ? "club" : "national" }} size="lg" />
                       : <PersonBadge name={e.name} photo={e.photo} />}
                   </span>
-                  <Link href={urls.entity(lang, comparison.type, e.slug)} className="block text-base font-bold leading-tight tracking-tight hover:underline">{e.name}</Link>
+                  <Link href={urls.entity(lang, comparison.type, e.slug)} className="display block text-lg leading-tight hover:underline sm:text-2xl">{e.name}</Link>
                   {e.subtitle && <span className="block text-xs font-normal text-muted">{e.subtitle}</span>}
                 </th>
               ))}
             </tr>
           </thead>
           {section(t.grades.overall, comparison.grades)}
-          {section(t.club.facts, comparison.facts)}
+          {section(t.compareRows.sectionHonours, facts("honours"))}
+          {section(t.compareRows.sectionH2h, facts("h2h"), t.compareRows.h2hNote)}
+          {section(t.compareRows.sectionProfile, facts("profile"))}
         </table>
       </div>
       <p className="mt-2 text-xs text-muted"><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-accent/30 align-middle" /> {t.grades.best}. <Link href={urls.howWeGrade(lang)} className="text-accent hover:underline">{t.nav.howWeGrade} →</Link></p>

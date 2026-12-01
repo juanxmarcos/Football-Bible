@@ -78,11 +78,12 @@ export async function getClub(locale: Locale, slug: string): Promise<ClubDetail 
       .eq("team_id", id),
     supabasePublic.from("seasons").select("label, start_year, competitions!inner(id, slug, name, kind, sort_order)").eq("winner_team_id", id).limit(1000),
     supabasePublic.from("seasons").select("label, start_year, competitions!inner(id, slug, name, kind, sort_order)").eq("runner_up_team_id", id).limit(1000),
-    supabasePublic.from("matches")
+    // Latest results: home and away are looked up separately so each uses its own index.
+    Promise.all((["home_team_id", "away_team_id"] as const).map((side) => supabasePublic.from("matches")
       .select(`id, match_date, home_score, away_score, seasons!inner(competitions!inner(id, name)),
                home:teams!matches_home_team_id_fkey(id, slug, name, kind), away:teams!matches_away_team_id_fkey(id, slug, name, kind)`)
-      .or(`home_team_id.eq.${id},away_team_id.eq.${id}`).eq("status", "finished")
-      .order("match_date", { ascending: false }).limit(10),
+      .eq(side, id).eq("status", "finished").order("match_date", { ascending: false }).limit(10)))
+      .then(([home, away]) => ({ error: home.error ?? away.error, data: home.error || away.error ? null : [...(home.data ?? []), ...(away.data ?? [])].sort((a, b) => String(b.match_date).localeCompare(String(a.match_date))).slice(0, 10) })),
   ]);
 
   const team = unwrap(teamRes, "getClub");
@@ -118,14 +119,9 @@ export async function getClub(locale: Locale, slug: string): Promise<ClubDetail 
   await localizeTeams(recent.flatMap((m) => [m.home, m.away]), locale);
 
   // Every finished match of the club, grouped by season and competition.
-  const allMatches: { season_id: number; home_team_id: number; home_score: number | null; away_score: number | null }[] = [];
-  for (let from = 0; from < 3000; from += 1000) {
-    const page = unwrap(await supabasePublic.from("matches").select("season_id, home_team_id, home_score, away_score")
-      .or(`home_team_id.eq.${id},away_team_id.eq.${id}`).eq("status", "finished").order("id").range(from, from + 999), "club all matches");
-    allMatches.push(...page);
-    if (page.length < 1000) break;
-  }
-  const seasonIds = [...new Set(allMatches.map((m) => m.season_id))];
+  // Added up in the database: a club with a long history has thousands of matches.
+  const records = unwrap(await supabasePublic.rpc("team_season_records", { p_team: id }), "club season records") as { season_id: number; played: number; won: number; drawn: number; lost: number; goals_for: number; goals_against: number }[];
+  const seasonIds = records.map((r) => r.season_id);
   const seasonRows = seasonIds.length === 0 ? [] : unwrap(await supabasePublic.from("seasons").select("id, slug, label, start_year, is_current, competitions!inner(id, slug, name, sort_order)").in("id", seasonIds), "club seasons");
   const seasonCompTr = await getTranslations("competition", seasonRows.map((r) => (r.competitions as unknown as Comp).id), locale);
   const standingBySeasonSlug = new Map(standings.map((r) => { const se = seasonOf(r); return [`${se.competitions.id}:${se.slug}`, r]; }));
@@ -139,12 +135,9 @@ export async function getClub(locale: Locale, slug: string): Promise<ClubDetail 
       startYear: r.start_year, label: r.label, isCurrent: r.is_current, order: c.sort_order ?? 0,
     });
   }
-  for (const m of allMatches) {
-    const row = bySeasonId.get(m.season_id);
-    if (!row || m.home_score === null || m.away_score === null) continue;
-    const [own, other] = m.home_team_id === id ? [m.home_score, m.away_score] : [m.away_score, m.home_score];
-    row.played++; row.goalsFor += own; row.goalsAgainst += other;
-    if (own > other) row.won++; else if (own === other) row.drawn++; else row.lost++;
+  for (const r of records) {
+    const row = bySeasonId.get(r.season_id);
+    if (row) Object.assign(row, { played: r.played, won: r.won, drawn: r.drawn, lost: r.lost, goalsFor: r.goals_for, goalsAgainst: r.goals_against });
   }
   const byYear = new Map<number, ClubSeason>();
   for (const row of [...bySeasonId.values()].sort((a, b) => a.order - b.order)) {

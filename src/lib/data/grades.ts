@@ -1,4 +1,5 @@
 import { cacheLife, cacheTag } from "next/cache";
+import { managerStatusOf, type ManagerStatus } from "./people";
 import { supabasePublic } from "@/lib/supabase/public";
 import type { Locale } from "@/lib/i18n";
 import { getTranslations, unwrap } from "./shared";
@@ -68,7 +69,7 @@ export async function getEntityGrades(locale: Locale, type: EntityType, id: numb
   return { overall, categories: grades.filter((g) => !g.isOverall), labels, history };
 }
 
-export type RankingRow = { rank: number; id: number; name: string; slug: string; subtitle: string | null; /** Players only. */ retired?: boolean; values: Record<string, number | null> };
+export type RankingRow = { rank: number; id: number; name: string; slug: string; subtitle: string | null; /** Players only. */ retired?: boolean; /** Managers only. */ managerStatus?: ManagerStatus; values: Record<string, number | null> };
 export type Ranking = { categories: GradeCategory[]; sortKey: string; labels: GradeLabel[]; rows: RankingRow[]; competitions: { slug: string; name: string }[]; competition: string | null };
 
 const TEAM_KIND: Record<string, string> = { club: "club", national_team: "national" };
@@ -137,6 +138,7 @@ export async function getRanking(locale: Locale, type: EntityType, sortKey: stri
   const keyById = new Map(mine.map((c) => [c.id, c.key]));
 
   const names = new Map<number, { name: string; slug: string; subtitle: string | null }>();
+  const managerStatus = new Map<number, ManagerStatus>();
   if (type === "club" || type === "national_team") {
     const teams = unwrap(await supabasePublic.from("teams").select("id, name, slug, kind, countries(id, name), confederation").in("id", ids).eq("kind", TEAM_KIND[type]), "ranking team names");
     const tr = await getTranslations("team", ids, locale);
@@ -155,10 +157,21 @@ export async function getRanking(locale: Locale, type: EntityType, sortKey: stri
       for (const s of spells) if (!teamOf.has(s.person_id)) teamOf.set(s.person_id, (s.teams as unknown as { name: string }).name);
     }
     for (const p of people) names.set(p.id, { name: p.name, slug: p.slug, subtitle: teamOf.get(p.id) ?? null });
+    if (type === "manager") {
+      for (let i = 0; i < ids.length; i += 100) {
+        const batch = ids.slice(i, i + 100);
+        const facts = unwrap(await supabasePublic.from("people").select("id, birth_date, death_date").in("id", batch), "ranking manager facts");
+        const spells = unwrap(await supabasePublic.from("manager_spells").select("person_id, start_year, end_year, is_current").in("person_id", batch).limit(1000), "ranking manager spells");
+        for (const f of facts) {
+          const mine = spells.filter((x) => x.person_id === f.id);
+          managerStatus.set(f.id, managerStatusOf(mine.some((x) => x.is_current), Math.max(0, ...mine.map((x) => (x.end_year ?? x.start_year ?? 0) as number)) || null, f.birth_date, f.death_date));
+        }
+      }
+    }
   }
 
   const rows: RankingRow[] = top.filter((r) => names.has(r.entity_id)).map((r, i) => ({
-    rank: i + 1, id: r.entity_id, ...names.get(r.entity_id)!, ...(type === "player" ? { retired: retiredIds.has(r.entity_id) } : {}),
+    rank: i + 1, id: r.entity_id, ...names.get(r.entity_id)!, ...(type === "player" ? { retired: retiredIds.has(r.entity_id) } : {}), ...(type === "manager" && managerStatus.has(r.entity_id) ? { managerStatus: managerStatus.get(r.entity_id) } : {}),
     values: Object.fromEntries(all.filter((g) => g.entity_id === r.entity_id).map((g) => [keyById.get(g.category_id) ?? "", g.value === null ? null : Number(g.value)])),
   }));
   return { categories: mine, sortKey, labels, rows, competitions, competition };
