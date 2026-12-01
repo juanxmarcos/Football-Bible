@@ -70,11 +70,19 @@ export default async function RankingsPage({ params }: Props) {
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="mr-1 text-xs font-semibold uppercase tracking-widest text-muted">{t.grades.competition}</span>
-          <Link href={urls.rankings(lang, type, ranking.sortKey)} className={pill(ranking.competition === null)}>{t.grades.allCompetitions}</Link>
+          <Link href={urls.rankings(lang, type, ranking.sortKey)} className={pill(ranking.competition === null || ranking.competition === "active" || ranking.competition === "retired")}>{t.grades.allCompetitions}</Link>
           {ranking.competitions.map((c) => (
             <Link key={c.slug} href={urls.rankings(lang, type, ranking.sortKey, c.slug)} aria-current={c.slug === ranking.competition ? "true" : undefined} className={pill(c.slug === ranking.competition)}>{c.name}</Link>
           ))}
         </div>
+        {entityType === "player" && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-xs font-semibold uppercase tracking-widest text-muted">{t.person.status}</span>
+            <Link href={urls.rankings(lang, type, ranking.sortKey)} className={pill(ranking.competition !== "active" && ranking.competition !== "retired")}>{t.person.anyStatus}</Link>
+            <Link href={urls.rankings(lang, type, ranking.sortKey, "active")} aria-current={ranking.competition === "active" ? "true" : undefined} className={pill(ranking.competition === "active")}>{t.person.active}</Link>
+            <Link href={urls.rankings(lang, type, ranking.sortKey, "retired")} aria-current={ranking.competition === "retired" ? "true" : undefined} className={pill(ranking.competition === "retired")}>{t.person.retired}</Link>
+          </div>
+        )}
       </div>
 
       <div className="my-5"><AdSlot placement="leaderboard" locale={lang} /></div>
@@ -101,7 +109,7 @@ export default async function RankingsPage({ params }: Props) {
                   <td className="sticky left-0 z-10 w-9 bg-surface px-2 py-1.5 text-right font-mono tabular-nums text-muted">{row.rank}</td>
                   <th scope="row" className="sticky left-9 z-10 max-w-[11rem] bg-surface px-2 py-1.5 text-left shadow-[1px_0_0_var(--border)] sm:max-w-none">
                     <Link href={urls.entity(lang, entityType, row.slug)} className="block truncate font-medium hover:underline">{isTeam && <><TeamBadge team={{ id: row.id, name: row.name, kind: entityType === "club" ? "club" : "national" }} size="sm" />{" "}</>}{row.name}</Link>
-                    {row.subtitle && <span className="block truncate text-xs font-normal text-muted">{row.subtitle}</span>}
+                    {(row.subtitle || row.retired !== undefined) && <span className="block truncate text-xs font-normal text-muted">{[row.retired === undefined ? null : row.retired ? t.person.retired : t.person.active, row.subtitle].filter(Boolean).join(" · ")}</span>}
                   </th>
                   {columns.map((c) => (
                     <td key={c.key} className={`px-2 py-1.5 text-right ${c.key === ranking.sortKey ? "" : c.isOverall ? "" : "hidden md:table-cell"}`}>

@@ -24,7 +24,7 @@ runJob("grades", "computed", async () => {
     selectAll<Season>("seasons", "id, competition_id, label, start_year, end_year, is_current, winner_team_id, runner_up_team_id"),
     selectAll<{ season_id: number; team_id: number; position: number; played: number; goals_against: number; stage_id: number | null }>("standings", "season_id, team_id, position, played, goals_against, stage_id"),
     selectAll<{ season_id: number; team_id: number; stage_reached: string | null }>("season_teams", "season_id, team_id, stage_reached", "season_id,team_id"),
-    selectAll<{ id: number; name: string; birth_date: string | null; position: string | null }>("people", "id, name, birth_date, position"),
+    selectAll<{ id: number; name: string; birth_date: string | null; death_date: string | null; position: string | null; is_player: boolean; retired: boolean }>("people", "id, name, birth_date, death_date, position, is_player, retired"),
     selectAll<Spell>("player_spells", "person_id, team_id, start_year, end_year, is_current, is_youth, is_national, appearances, goals"),
     selectAll<ManagerSpell>("manager_spells", "person_id, team_id, team_name, start_date, end_date, start_year, end_year, is_current"),
     selectAll<{ person_id: number; season_id: number; team_id: number | null; appearances: number | null; goals: number | null; assists: number | null }>("player_season_stats", "person_id, season_id, team_id, appearances, goals, assists", "person_id,season_id,team_id"),
@@ -195,7 +195,9 @@ runJob("grades", "computed", async () => {
   const wonDuring = (list: Season[], team: number, from: number, to: number) => list.filter((s) => s.winner_team_id === team && s.end_year > from && s.end_year <= to).length;
   const wonTournament = (list: Season[], team: number, from: number, to: number) => list.filter((s) => s.winner_team_id === team && s.start_year >= from && s.start_year <= to).length;
 
-  const playerIds = new Set([...spells.filter((s) => s.is_current && !s.is_national).map((s) => s.person_id), ...squads.map((s) => s.person_id)]);
+  // Active players in a squad we cover, plus every former player with a recorded senior career.
+  const withCareer = new Set(spells.filter((s) => !s.is_youth && !s.is_national).map((s) => s.person_id));
+  const playerIds = new Set([...spells.filter((s) => s.is_current && !s.is_national).map((s) => s.person_id), ...squads.map((s) => s.person_id), ...people.filter((p) => p.is_player && p.retired && withCareer.has(p.id)).map((p) => p.id)]);
   const playerCats = categories.filter((c) => c.entity_type === "player" && !c.is_overall);
   for (const id of playerIds) {
     const person = personById.get(id);
@@ -233,8 +235,9 @@ runJob("grades", "computed", async () => {
       leagueTitles: wonAtClubs(topLeagueSeasons), clTitles: wonAtClubs(clSeasons) + wonAtClubs(libertadoresSeasons), elTitles: wonAtClubs(secondTierSeasons), domesticCups: wonAtClubs(domesticCupSeasons), clubWorld: wonAtClubs(worldSeasons),
       worldCups: wonWithNation(wcSeasons), continentalTitles: wonWithNation(contSeasons),
     }, params("player", "honours")));
-    put("player", id, "peak", F.playerPeak({ position: person.position, seasons: lines, careerApps, careerGoals, age: age(person.birth_date), honours: effective("player", id, "honours") }, params("player", "peak")));
-    put("player", id, "longevity", F.playerLongevity({ apps: careerApps + caps, years: starts.length ? THIS_YEAR - Math.min(...starts) : null }, params("player", "longevity")));
+    put("player", id, "peak", F.playerPeak({ position: person.position, seasons: lines, careerApps, careerGoals, age: person.retired ? 99 : age(person.birth_date), honours: effective("player", id, "honours") }, params("player", "peak")));
+    const lastYear = person.retired ? Math.max(...senior.map((s) => s.end_year ?? s.start_year ?? 0)) : THIS_YEAR;
+    put("player", id, "longevity", F.playerLongevity({ apps: careerApps + caps, years: starts.length ? Math.max(0, (lastYear || THIS_YEAR) - Math.min(...starts)) : null }, params("player", "longevity")));
     put("player", id, "popularity", F.popularity("player_popularity", { pageviews: pageviewsBy.get(`player:${id}`) ?? null, languages: lang("player", id) }, params("player", "popularity")));
     put("player", id, "potential", F.playerPotential({ current: effective("player", id, "form"), age: age(person.birth_date) }, params("player", "potential")));
     put("player", id, "overall", F.overall(playerCats.map((c) => ({ name: { en: c.name, es: esName("grade_category", c.id, c.name) }, weight: Number(c.weight), value: effective("player", id, c.key) }))));

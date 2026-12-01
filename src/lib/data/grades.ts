@@ -68,7 +68,7 @@ export async function getEntityGrades(locale: Locale, type: EntityType, id: numb
   return { overall, categories: grades.filter((g) => !g.isOverall), labels, history };
 }
 
-export type RankingRow = { rank: number; id: number; name: string; slug: string; subtitle: string | null; values: Record<string, number | null> };
+export type RankingRow = { rank: number; id: number; name: string; slug: string; subtitle: string | null; /** Players only. */ retired?: boolean; values: Record<string, number | null> };
 export type Ranking = { categories: GradeCategory[]; sortKey: string; labels: GradeLabel[]; rows: RankingRow[]; competitions: { slug: string; name: string }[]; competition: string | null };
 
 const TEAM_KIND: Record<string, string> = { club: "club", national_team: "national" };
@@ -107,16 +107,26 @@ export async function getRanking(locale: Locale, type: EntityType, sortKey: stri
     .filter((c) => (type === "national_team" ? c.team_kind === "national" : type === "club" || type === "manager" ? c.team_kind === "club" : true));
   const compTr = await getTranslations("competition", comps.map((c) => c.id), locale);
   const competitions = comps.map((c) => ({ slug: c.slug, name: compTr.get(c.id)?.name ?? c.name }));
-  const competition = competitionSlug && comps.some((c) => c.slug === competitionSlug) ? competitionSlug : null;
+  // Players can also be narrowed to active or retired; the same URL slot as the competition carries it.
+  const status = type === "player" && (competitionSlug === "active" || competitionSlug === "retired") ? competitionSlug : null;
+  const competition = status ?? (competitionSlug && comps.some((c) => c.slug === competitionSlug) ? competitionSlug : null);
 
   let query = supabasePublic.from("grades").select("entity_id, value").eq("entity_type", type).eq("category_id", sortCat.id).not("value", "is", null)
-    .order("value", { ascending: false }).order("entity_id").limit(limit);
-  if (competition) {
+    .order("value", { ascending: false }).order("entity_id").limit(status ? 1000 : limit);
+  if (competition && !status) {
     const ids = await entitiesInCompetition(type, competition);
     if (!ids || ids.length === 0) return { categories: mine, sortKey, labels, rows: [], competitions, competition };
     query = query.in("entity_id", ids);
   }
-  const top = unwrap(await query, "ranking");
+  let top = unwrap(await query, "ranking");
+  const retiredIds = new Set<number>();
+  if (type === "player") {
+    for (let i = 0; i < top.length; i += 200) {
+      const flagged = unwrap(await supabasePublic.from("people").select("id").in("id", top.slice(i, i + 200).map((r) => r.entity_id as number)).eq("retired", true), "ranking status");
+      for (const p of flagged) retiredIds.add(p.id);
+    }
+    if (status) top = top.filter((r) => retiredIds.has(r.entity_id as number) === (status === "retired")).slice(0, limit);
+  }
   const ids = top.map((r) => r.entity_id as number);
   if (ids.length === 0) return { categories: mine, sortKey, labels, rows: [], competitions, competition };
 
@@ -148,7 +158,7 @@ export async function getRanking(locale: Locale, type: EntityType, sortKey: stri
   }
 
   const rows: RankingRow[] = top.filter((r) => names.has(r.entity_id)).map((r, i) => ({
-    rank: i + 1, id: r.entity_id, ...names.get(r.entity_id)!,
+    rank: i + 1, id: r.entity_id, ...names.get(r.entity_id)!, ...(type === "player" ? { retired: retiredIds.has(r.entity_id) } : {}),
     values: Object.fromEntries(all.filter((g) => g.entity_id === r.entity_id).map((g) => [keyById.get(g.category_id) ?? "", g.value === null ? null : Number(g.value)])),
   }));
   return { categories: mine, sortKey, labels, rows, competitions, competition };

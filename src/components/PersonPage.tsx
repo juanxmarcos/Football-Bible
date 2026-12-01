@@ -176,7 +176,12 @@ export function PersonPage({ person, role, locale, grades, banner }: { person: P
         { name: person.name, href: self },
       ]} title={person.name}
         badge={<PersonBadge name={person.name} photo={person.photo?.url} />}
-        subtitle={subtitle ? <><Flag code={person.flag} /> {subtitle}</> : undefined}
+        subtitle={<span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+          {subtitle && <span><Flag code={person.flag} /> {subtitle}</span>}
+          {role === "player" && (
+            <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide [text-shadow:none] ${person.retired ? "bg-white/20 text-white" : "bg-emerald-500 text-black"}`}>{person.retired ? t.person.retired : t.person.active}</span>
+          )}
+        </span>}
         aside={<HeaderRing grades={grades} />} />
 
       <div className="my-5"><AdSlot placement="leaderboard" locale={locale} /></div>
