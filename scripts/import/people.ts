@@ -253,6 +253,8 @@ runJob("people", "football-data+wikidata", async () => {
   // 2. Match to Wikidata, then fetch facts and careers for everyone matched.
   const apiPeople = [...new Map([...tournamentSquads.map((m) => m.person), ...scorers.map((s) => s.scorer.player), ...members.map((m) => m.person)].map((p) => [p.id, p])).values()];
   const qidByApiId = await matchToWikidata(apiPeople);
+  // A link made earlier (by an earlier run, the re-link pass or by hand) stands when the matcher finds nothing.
+  for (const p of existing) if (p.wikidata_id && p.football_data_id && !qidByApiId.has(p.football_data_id) && ![...qidByApiId.values()].includes(p.wikidata_id)) qidByApiId.set(p.football_data_id, p.wikidata_id);
   const matched = [...new Set(qidByApiId.values())];
   const facts = await personFacts(matched);
   const careers = await playerCareers(matched);
