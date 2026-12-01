@@ -18,19 +18,28 @@ runJob("photo-copies", "commons", async () => {
   // Still pointing at Wikimedia: not copied yet.
   const pending = people.filter((p) => p.photo_url && !p.photo_url.startsWith(publicBase)).slice(0, limit);
   let copied = 0, failed = 0;
-  for (const person of pending) {
+  const errors = new Map<string, number>();
+  const copyOne = async (person: (typeof pending)[number]) => {
     try {
-      const response = await fetchWithRetry(person.photo_url!);
+      // One attempt per photo: a photo that fails is simply picked up again on the next run.
+      const response = await fetchWithRetry(person.photo_url!, {}, 2);
       const square = await sharp(Buffer.from(await response.arrayBuffer())).resize(192, 192, { fit: "cover", position: "top" }).webp({ quality: 78 }).toBuffer();
       const path = `${person.id}.webp`;
       const { error } = await db().storage.from("photos").upload(path, square, { contentType: "image/webp", upsert: true, cacheControl: "31536000" });
-      if (error) throw new Error(error.message);
+      if (error) throw new Error(`upload: ${error.message}`);
       await db().from("people").update({ photo_url: `${publicBase}${path}`, photo_remote_url: person.photo_url }).eq("id", person.id);
       copied++;
-    } catch {
+    } catch (error) {
       failed++;
+      const message = (error instanceof Error ? error.message : String(error)).slice(0, 60);
+      errors.set(message, (errors.get(message) ?? 0) + 1);
     }
-    await sleep(350); // stay gentle with Wikimedia's servers
+  };
+  // Three at a time, with a short pause between groups, stays gentle with Wikimedia's servers.
+  for (let i = 0; i < pending.length; i += 3) {
+    await Promise.all(pending.slice(i, i + 3).map(copyOne));
+    if ((i / 3) % 50 === 0) console.log(`photo-copies: ${copied} copied, ${failed} failed of ${pending.length}`, Object.fromEntries(errors));
+    await sleep(300);
   }
   return { pending: pending.length, copied, failed };
 });

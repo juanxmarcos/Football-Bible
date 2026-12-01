@@ -8,7 +8,7 @@ import { getPerson } from "./people";
 
 /** One row of the comparison: a label and one value per entity. `better` says which direction wins the highlight. */
 export type CompareRow = { label: string; values: (string | number | null)[]; better: "high" | "low" | null; isGrade?: boolean; isOverall?: boolean };
-export type Comparison = { type: EntityType; entities: { name: string; slug: string; subtitle: string | null }[]; facts: CompareRow[]; grades: CompareRow[]; labels: GradeLabel[] };
+export type Comparison = { type: EntityType; entities: { id: number; name: string; slug: string; subtitle: string | null; photo: string | null }[]; facts: CompareRow[]; grades: CompareRow[]; labels: GradeLabel[] };
 
 export async function getComparison(locale: Locale, type: EntityType, slugs: string[]): Promise<Comparison | null> {
   "use cache";
@@ -18,7 +18,7 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
   const t = getDictionary(locale);
   const { categories, labels } = await getGradeConfig(locale);
   const cats = categories.filter((c) => c.entityType === type);
-  type Loaded = { id: number; name: string; slug: string; subtitle: string | null; facts: Record<string, string | number | null> };
+  type Loaded = { id: number; name: string; slug: string; subtitle: string | null; photo?: string | null; facts: Record<string, string | number | null> };
   const sum = (list: { won: string[] }[], test: (slug: string) => boolean, rows: { competition: { slug: string }; won: string[] }[]) => rows.filter((r) => test(r.competition.slug)).reduce((a, r) => a + r.won.length, 0) + list.length * 0;
 
   const loaded: (Loaded | null)[] = await Promise.all(slugs.map(async (slug): Promise<Loaded | null> => {
@@ -48,7 +48,7 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
     if (!p) return null;
     if (type === "player") {
       const total = (rows: { appearances: number | null; goals: number | null }[], key: "appearances" | "goals") => (rows.some((r) => r[key] !== null) ? rows.reduce((a, r) => a + (r[key] ?? 0), 0) : null);
-      return { id: p.id, name: p.name, slug: p.slug, subtitle: p.currentTeam?.name ?? null, facts: {
+      return { id: p.id, name: p.name, slug: p.slug, subtitle: p.currentTeam?.name ?? null, photo: p.photo?.url, facts: {
         [t.person.age]: p.age, [t.person.nationality]: p.country, [t.person.position]: p.position ? t.person.positions[p.position] : null, [t.person.currentClub]: p.currentTeam?.name ?? null,
         [t.person.height]: p.heightCm ? `${(p.heightCm / 100).toFixed(2)} m` : null,
         [t.compareRows.leagueApps]: total(p.clubCareer, "appearances"), [t.compareRows.leagueGoals]: total(p.clubCareer, "goals"),
@@ -57,7 +57,7 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
     }
     const played = p.managerCareer.reduce((a, r) => a + r.played, 0);
     const won = p.managerCareer.reduce((a, r) => a + r.won, 0);
-    return { id: p.id, name: p.name, slug: p.slug, subtitle: p.currentManagedTeam?.name ?? null, facts: {
+    return { id: p.id, name: p.name, slug: p.slug, subtitle: p.currentManagedTeam?.name ?? null, photo: p.photo?.url, facts: {
       [t.person.age]: p.age, [t.person.nationality]: p.country, [t.person.currentTeam]: p.currentManagedTeam?.name ?? null,
       [t.compareRows.matches]: played || null, [t.person.winPct]: played ? Math.round((1000 * won) / played) / 10 : null, [t.compareRows.teamsManaged]: p.managerCareer.length || null,
     } };
@@ -79,5 +79,5 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
     label: c.name, isGrade: true, isOverall: c.isOverall, better: "high",
     values: all.map((g) => (c.isOverall ? g?.overall?.value : g?.categories.find((x) => x.key === c.key)?.value) ?? null),
   }));
-  return { type, entities: entities.map(({ name, slug, subtitle }) => ({ name, slug, subtitle })), facts, grades, labels };
+  return { type, entities: entities.map(({ id, name, slug, subtitle, photo }) => ({ id, name, slug, subtitle, photo: photo ?? null })), facts, grades, labels };
 }

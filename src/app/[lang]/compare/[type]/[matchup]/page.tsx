@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { AdSlot } from "@/components/AdSlot";
 import { CompareShell } from "@/components/CompareShell";
 import { ScoreRing } from "@/components/Grades";
+import { PersonBadge, TeamBadge } from "@/components/TeamLink";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
 import { getComparison, type CompareRow } from "@/lib/data/compare";
 import { getRanking } from "@/lib/data/grades";
@@ -88,6 +89,11 @@ export default async function MatchupPage({ params }: Props) {
               <td className="sticky left-0 z-10 bg-surface shadow-[1px_0_0_var(--border)] first:rounded-tl-2xl" />
               {comparison.entities.map((e) => (
                 <th key={e.slug} scope="col" className="px-3 py-3 text-center align-bottom">
+                  <span className="mb-1.5 flex h-16 items-center justify-center">
+                    {comparison.type === "club" || comparison.type === "national_team"
+                      ? <TeamBadge team={{ id: e.id, name: e.name, kind: comparison.type === "club" ? "club" : "national" }} size="lg" />
+                      : <PersonBadge name={e.name} photo={e.photo} />}
+                  </span>
                   <Link href={urls.entity(lang, comparison.type, e.slug)} className="block text-base font-bold leading-tight tracking-tight hover:underline">{e.name}</Link>
                   {e.subtitle && <span className="block text-xs font-normal text-muted">{e.subtitle}</span>}
                 </th>

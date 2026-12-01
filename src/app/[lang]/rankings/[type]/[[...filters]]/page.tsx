@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { AdSlot } from "@/components/AdSlot";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { ScoreRing } from "@/components/Grades";
+import { TeamBadge } from "@/components/TeamLink";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
 import { getRanking } from "@/lib/data/grades";
 import { pageMetadata } from "@/lib/seo";
@@ -45,6 +46,7 @@ export default async function RankingsPage({ params }: Props) {
   const { lang, type, entityType, ranking } = data;
   const t = getDictionary(lang);
   const sortCat = ranking.categories.find((c) => c.key === ranking.sortKey)!;
+  const isTeam = entityType === "club" || entityType === "national_team";
   const columns = [...ranking.categories.filter((c) => c.isOverall), ...ranking.categories.filter((c) => !c.isOverall)];
   const pill = (active: boolean) => `inline-block rounded-full px-3 py-1.5 text-sm font-medium ${active ? "bg-ink text-on-ink" : "bg-surface-2 text-muted hover:text-foreground"}`;
 
@@ -99,7 +101,7 @@ export default async function RankingsPage({ params }: Props) {
                 <tr key={row.id} className="border-b border-border last:border-0">
                   <td className="sticky left-0 z-10 w-9 bg-surface px-2 py-1.5 text-right font-mono tabular-nums text-muted">{row.rank}</td>
                   <th scope="row" className="sticky left-9 z-10 max-w-[11rem] bg-surface px-2 py-1.5 text-left shadow-[1px_0_0_var(--border)] sm:max-w-none">
-                    <Link href={urls.entity(lang, entityType, row.slug)} className="block truncate font-medium hover:underline">{row.name}</Link>
+                    <Link href={urls.entity(lang, entityType, row.slug)} className="block truncate font-medium hover:underline">{isTeam && <><TeamBadge team={{ id: row.id, name: row.name, kind: entityType === "club" ? "club" : "national" }} size="sm" />{" "}</>}{row.name}</Link>
                     {row.subtitle && <span className="block truncate text-xs font-normal text-muted">{row.subtitle}</span>}
                   </th>
                   {columns.map((c) => (
