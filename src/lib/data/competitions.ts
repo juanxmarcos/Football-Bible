@@ -57,6 +57,8 @@ export type CompetitionDetail = {
   /** Slug of this competition in each locale, for language links. */
   slugs: Record<string, string>;
   seasons: SeasonSummary[];
+  /** Set when winners have been checked against the organiser's official record. */
+  verified: { source: string; url: string | null; at: string; editions: number; of: number } | null;
   /** Teams ordered by number of titles. */
   mostSuccessful: { team: TeamRef; titles: number; lastTitle: string }[];
 };
@@ -78,12 +80,15 @@ export async function getCompetition(locale: Locale, slug: string): Promise<Comp
   );
   const seasonRows = unwrap(
     await supabasePublic.from("seasons")
-      .select(`id, slug, label, start_year, is_current, detail_level,
+      .select(`id, slug, label, start_year, is_current, detail_level, verified_source, verified_url, verified_at,
                winner:teams!seasons_winner_team_id_fkey(${TEAM}), runner_up:teams!seasons_runner_up_team_id_fkey(${TEAM})`)
       .eq("competition_id", id).order("start_year", { ascending: false }),
     "getCompetition seasons",
   );
 
+  // Where the roll of honour has been checked against the organiser's own record, say so.
+  const checked = seasonRows.filter((s) => s.verified_at);
+  const verified = checked.length ? { source: checked[0].verified_source as string, url: checked[0].verified_url as string | null, at: checked[0].verified_at as string, editions: checked.length, of: seasonRows.filter((s) => !s.is_current).length } : null;
   const seasons: SeasonSummary[] = seasonRows.map((s) => ({
     id: s.id, slug: s.slug, label: s.label, startYear: s.start_year, isCurrent: s.is_current, hasDetail: s.detail_level === "full",
     winner: s.winner as unknown as TeamRef | null, runnerUp: s.runner_up as unknown as TeamRef | null,
@@ -118,7 +123,7 @@ export async function getCompetition(locale: Locale, slug: string): Promise<Comp
     foundedYear: c.founded_year, format: tr?.description ?? c.format_summary,
     country: countryTr?.name ?? country?.name ?? null, logoUrl: c.logo_url,
     slugs: { en: c.slug, es: esSlug ?? c.slug },
-    seasons,
+    seasons, verified,
     mostSuccessful: [...titles.values()].sort((a, b) => b.titles - a.titles || a.team.name.localeCompare(b.team.name)),
   };
 }

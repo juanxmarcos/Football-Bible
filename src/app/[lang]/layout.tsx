@@ -100,6 +100,11 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
           <p>{siteConfig.name} · {siteConfig.tagline[lang]}</p>
           {/* Credits required by the data sources' terms. */}
           <p className="mt-1">{t.common.dataCredit}</p>
+          <p className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1">
+            <Link href={urls.howWeGrade(lang)} className="underline-offset-2 hover:underline">{t.nav.howWeGrade}</Link>
+            <Link href={urls.coverage(lang)} className="underline-offset-2 hover:underline">{t.common.coverageTitle}</Link>
+            <Link href={urls.reportCorrection(lang)} className="underline-offset-2 hover:underline">{t.common.reportLink}</Link>
+          </p>
         </footer>
       </body>
     </html>

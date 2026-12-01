@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getGradeRun } from "@/lib/data/grades";
 import { getDictionary, type Locale } from "@/lib/i18n";
 import { labelFor, type EntityGrades, type GradeLabel } from "@/lib/data/grades";
 import { formatDate } from "@/lib/format";
@@ -47,7 +48,8 @@ function HistoryChart({ history, locale }: { history: { date: string; value: num
 }
 
 /** The grade panel on an entity page: overall ring and label, then each category with its bar and rationale. */
-export function GradePanel({ grades, locale }: { grades: EntityGrades | null; locale: Locale }) {
+export async function GradePanel({ grades, locale }: { grades: EntityGrades | null; locale: Locale }) {
+  const run = await getGradeRun();
   const t = getDictionary(locale);
   if (!grades || !grades.overall) return null;
   const overallLabel = labelFor(grades.overall.value, grades.labels);
@@ -82,7 +84,7 @@ export function GradePanel({ grades, locale }: { grades: EntityGrades | null; lo
         })}
       </ul>
       <div className="border-t border-border px-4 py-3">
-        {grades.overall.date && <p className="text-[11px] text-muted">{t.grades.asOf} {formatDate(grades.overall.date, locale)}</p>}
+        {grades.overall.date && <p className="text-[11px] text-muted">{t.grades.asOf} {formatDate(grades.overall.date, locale)}{run?.dataCutoff ? ` · ${t.common.modelLine(run.modelVersion, formatDate(run.dataCutoff, locale))}` : ""}</p>}
         <HistoryChart history={grades.history} locale={locale} />
       </div>
     </section>

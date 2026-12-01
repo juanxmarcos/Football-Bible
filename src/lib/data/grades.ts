@@ -176,3 +176,14 @@ export async function getRanking(locale: Locale, type: EntityType, sortKey: stri
   }));
   return { categories: mine, sortKey, labels, rows, competitions, competition };
 }
+
+export type GradeRun = { modelVersion: string; dataCutoff: string | null; publishedAt: string };
+
+/** The grade snapshot currently published: model version, the last match it saw and when it went out. */
+export async function getGradeRun(): Promise<GradeRun | null> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("grades");
+  const rows = unwrap(await supabasePublic.from("grade_runs").select("model_version, data_cutoff, published_at").order("published_at", { ascending: false }).limit(1), "grade run");
+  return rows[0] ? { modelVersion: rows[0].model_version, dataCutoff: rows[0].data_cutoff, publishedAt: rows[0].published_at } : null;
+}

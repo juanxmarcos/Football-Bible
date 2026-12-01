@@ -80,7 +80,7 @@ export function PersonPage({ person, role, locale, grades, banner }: { person: P
     [t.person.died, person.deathDate ? formatDate(person.deathDate, locale) : null],
     [t.person.birthPlace, person.birthPlace],
     [t.person.nationality, person.country ? <><Flag code={person.flag} /> {person.country}</> : null],
-    [t.person.position, role === "player" && person.position ? t.person.positions[person.position] : null],
+    [t.person.position, role === "player" && person.position ? <>{t.person.positions[person.position]}{person.secondaryPositions.length > 0 && <span className="block text-xs text-muted">{person.secondaryPositions.join(", ")}</span>}</> : null],
     [t.person.height, role === "player" && person.heightCm ? <span className="font-mono">{(person.heightCm / 100).toFixed(2)} m</span> : null],
   ];
 
@@ -228,6 +228,14 @@ export function PersonPage({ person, role, locale, grades, banner }: { person: P
                 </div>
               )}
             </dl>
+            {person.verified && (
+              <p className="border-t border-border px-3 py-1.5 text-[11px] text-muted">
+                {person.verified.url
+                  ? <a href={person.verified.url} rel="noopener nofollow" className="underline-offset-2 hover:underline">{t.common.verifiedFacts(person.verified.source, formatDate(person.verified.at, locale))}</a>
+                  : t.common.verifiedFacts(person.verified.source, formatDate(person.verified.at, locale))}
+              </p>
+            )}
+            <p className="border-t border-border px-3 py-1.5 text-[11px]"><Link href={urls.reportCorrection(locale, role, person.slug)} className="text-muted underline-offset-2 hover:text-foreground hover:underline">{t.common.reportLink}</Link></p>
             {person.photo && siteConfig.images.photos && (
               <p className="border-t border-border px-3 py-1.5 text-[11px] text-muted">
                 {t.person.photo}: {person.photo.sourceUrl ? <a href={person.photo.sourceUrl} rel="noopener nofollow" className="underline-offset-2 hover:underline">{person.photo.credit ?? "Wikimedia Commons"}</a> : person.photo.credit}

@@ -118,6 +118,13 @@ export default async function CompetitionPage({ params }: Props) {
 
           <section aria-labelledby="winners">
             <h2 id="winners" className="mb-2 text-xl font-bold tracking-tight">{t.competition.winners}</h2>
+            {competition.verified && (
+              <p className="mb-2 text-xs text-muted">
+                {competition.verified.url
+                  ? <a href={competition.verified.url} rel="noopener nofollow" className="underline-offset-2 hover:underline">{t.common.verifiedAgainst(competition.verified.source, formatDate(competition.verified.at, lang))}</a>
+                  : t.common.verifiedAgainst(competition.verified.source, formatDate(competition.verified.at, lang))}
+              </p>
+            )}
             <div className="card overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="border-b border-border text-xs text-muted">

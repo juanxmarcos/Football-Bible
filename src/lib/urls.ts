@@ -14,6 +14,8 @@ export const urls = {
   player: (l: Locale, slug: string) => `/${l}/players/${slug}`,
   manager: (l: Locale, slug: string) => `/${l}/managers/${slug}`,
   howWeGrade: (l: Locale) => `/${l}/how-we-grade`,
+  coverage: (l: Locale) => `/${l}/coverage`,
+  reportCorrection: (l: Locale, type = "other", slug = "site") => `/${l}/report-correction/${type}/${encodeURIComponent(slug)}`,
   rankings: (l: Locale, type = "clubs", category?: string, competition?: string | null) =>
     `/${l}/rankings/${type}${competition ? `/${category ?? "overall"}/${competition}` : category && category !== "overall" ? `/${category}` : ""}`,
   compare: (l: Locale, type?: string, slugs?: string[]) => `/${l}/compare${type ? `/${type}` : ""}${slugs && slugs.length ? `/${slugs.join("-vs-")}` : ""}`,

@@ -54,7 +54,14 @@ export async function resolveSlug(entityType: "competition" | "team", table: "co
   let query = supabasePublic.from(table).select("id").eq("slug", slug);
   if (kind) query = query.eq("kind", kind);
   const rows = unwrap(await query.limit(1), "resolveSlug");
-  return rows[0]?.id ?? null;
+  if (rows[0]) return rows[0].id;
+  // An entity that was merged into another keeps answering at its old address.
+  const redirectType = entityType === "competition" ? "competition" : kind === "national" ? "national_team" : "club";
+  const moved = unwrap(await supabasePublic.from("slug_redirects").select("new_slug").eq("entity_type", redirectType).eq("old_slug", slug).limit(1), "slug redirect");
+  if (!moved[0]) return null;
+  let target = supabasePublic.from(table).select("id").eq("slug", moved[0].new_slug);
+  if (kind) target = target.eq("kind", kind);
+  return unwrap(await target.limit(1), "slug redirect target")[0]?.id ?? null;
 }
 
 /** Flag code (countries.iso2) of every national team, keyed by team id. Small and cached, so any component can use it. */

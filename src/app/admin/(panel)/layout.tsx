@@ -29,7 +29,7 @@ export default async function AdminPanelLayout({ children }: { children: React.R
     );
   }
 
-  const links = [["/admin", "Find an entity"], ["/admin/categories", "Categories and weights"], ["/admin/labels", "Labels"]];
+  const links = [["/admin", "Find an entity"], ["/admin/categories", "Categories and weights"], ["/admin/labels", "Labels"], ["/admin/corrections", "Corrections"]];
   return (
     <div className="mx-auto max-w-5xl px-4 py-5">
       <header className="mb-6 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border pb-3">

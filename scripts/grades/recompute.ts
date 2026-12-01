@@ -31,7 +31,7 @@ runJob("grades", "computed", async () => {
     selectAll<{ season_id: number; team_id: number; person_id: number }>("season_squads", "season_id, team_id, person_id", "season_id,team_id,person_id"),
     selectAll<{ entity_type: string; entity_id: number; metric: string; value: number }>("entity_metrics", "entity_type, entity_id, metric, value", "entity_type,entity_id,metric"),
     selectAll<{ season_id: number; round: string | null; match_date: string | null; home_team_id: number; away_team_id: number; home_score: number | null; away_score: number | null; status: string }>("matches", "season_id, round, match_date, home_team_id, away_team_id, home_score, away_score, status"),
-    selectAll<{ entity_type: string; entity_id: number; category_id: number; override_value: number | null }>("grades", "entity_type, entity_id, category_id, override_value"),
+    selectAll<{ entity_type: string; entity_id: number; category_id: number; override_value: number | null; value: number | null }>("grades", "entity_type, entity_id, category_id, override_value, value"),
     db().from("translations").select("entity_type, entity_id, name").in("entity_type", ["competition", "grade_category"]).eq("locale", "es").limit(1000).then((r) => r.data ?? []),
     selectAll<{ team_id: number; person_name: string; person_id: number | null; wikipedia_languages: number }>("club_alumni", "team_id, person_name, person_id, wikipedia_languages", "team_id,rank"),
   ]);
@@ -351,7 +351,7 @@ runJob("grades", "computed", async () => {
   // Stop before writing, so the previous grades stay up. Pass --force after checking the cause.
   const overallIds = new Set(categories.filter((c) => c.is_overall).map((c) => c.id));
   for (const type of ["club", "player", "manager", "national_team"]) {
-    const published = existing.filter((g) => g.entity_type === type && overallIds.has(g.category_id)).length;
+    const published = existing.filter((g) => g.entity_type === type && overallIds.has(g.category_id) && g.value !== null).length;
     const fresh = [...out].filter(([key, r]) => key.startsWith(`${type}:`) && key.endsWith(":overall") && r.value !== null).length;
     if (published >= 20 && fresh < published * 0.75 && !process.argv.includes("--force")) {
       throw new Error(`publish guard: ${type} overall grades would drop from ${published} to ${fresh}. Nothing was written; the published grades are unchanged.`);
@@ -368,5 +368,10 @@ runJob("grades", "computed", async () => {
   await upsert("grades", rows, "entity_type,entity_id,category_id");
 
   const byType = (type: string) => new Set(rows.filter((r) => r.entity_type === type).map((r) => r.entity_id)).size;
-  return { grades: rows.length, clubs: byType("club"), players: byType("player"), managers: byType("manager"), national_teams: byType("national_team") };
+  // Record the snapshot: which model produced it and the last match it saw.
+  const cutoff = matches.reduce((max, m) => (m.status === "finished" && m.match_date && m.match_date > max && m.match_date <= TODAY ? m.match_date : max), "");
+  await db().from("grade_runs").insert({ model_version: F.MODEL_VERSION, data_cutoff: cutoff || null, counts: { clubs: rows.filter((r) => r.entity_type === "club" && r.computed_value !== null && overallIds.has(r.category_id)).length, players: rows.filter((r) => r.entity_type === "player" && r.computed_value !== null && overallIds.has(r.category_id)).length, managers: rows.filter((r) => r.entity_type === "manager" && r.computed_value !== null && overallIds.has(r.category_id)).length, national_teams: rows.filter((r) => r.entity_type === "national_team" && r.computed_value !== null && overallIds.has(r.category_id)).length, grades: rows.length } });
+  // Report entities that received an overall grade, not rows written: many people are listed but lack the data for one.
+  const withOverall = (type: string) => rows.filter((r) => r.entity_type === type && r.computed_value !== null && overallIds.has(r.category_id)).length;
+  return { grades: rows.length, clubs: withOverall("club"), players: withOverall("player"), managers: withOverall("manager"), national_teams: withOverall("national_team") };
 });

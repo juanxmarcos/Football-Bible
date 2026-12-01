@@ -4,6 +4,9 @@
  * The same file feeds the public "How we grade" page, so the documentation cannot drift from the code.
  * A category's `params` column can override any number in DEFAULTS without a code change.
  */
+/** Bumped whenever a formula, weight or eligibility rule changes; stored with every published snapshot. */
+export const MODEL_VERSION = "2.2";
+
 export type Rationale = { en: string; es: string };
 export type GradeResult = { value: number | null; rationale: Rationale; inputs: Record<string, unknown> };
 type Params = Record<string, number>;

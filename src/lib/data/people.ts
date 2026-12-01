@@ -80,6 +80,9 @@ export type PersonDetail = {
   birthDate: string | null; deathDate: string | null; age: number | null; birthPlace: string | null; country: string | null; flag: string | null;
   photo: { url: string; credit: string | null; sourceUrl: string | null } | null;
   position: Position | null; heightCm: number | null; retired: boolean;
+  secondaryPositions: string[];
+  /** Set when facts on the page were checked against an authoritative source. */
+  verified: { source: string; url: string | null; at: string } | null;
   /** As a manager: in a job, between jobs, or retired. */
   managerStatus: ManagerStatus | null;
   currentTeam: TeamRef | null;
@@ -101,7 +104,7 @@ export async function getPerson(locale: Locale, slug: string, role: "player" | "
 
   const people = unwrap(
     await supabasePublic.from("people")
-      .select("id, slug, name, is_player, is_manager, birth_date, death_date, birth_place, position, height_cm, retired, photo_url, photo_credit, photo_source_url, countries!people_country_id_fkey(id, name, iso2)")
+      .select("id, slug, name, is_player, is_manager, birth_date, death_date, birth_place, position, height_cm, retired, secondary_positions, verified_source, verified_url, verified_at, photo_url, photo_credit, photo_source_url, countries!people_country_id_fkey(id, name, iso2)")
       .eq("slug", slug).eq(role === "player" ? "is_player" : "is_manager", true).limit(1),
     "getPerson",
   );
@@ -175,6 +178,7 @@ export async function getPerson(locale: Locale, slug: string, role: "player" | "
     id: p.id, slug: p.slug, name: p.name, isPlayer: p.is_player, isManager: p.is_manager,
     birthDate: p.birth_date, deathDate: p.death_date, age: p.birth_date && !p.death_date ? ageOn(p.birth_date, new Date()) : null,
     birthPlace: p.birth_place, country: countryTr?.name ?? country?.name ?? null, flag: country?.iso2 ?? null, photo: p.photo_url ? { url: p.photo_url, credit: p.photo_credit, sourceUrl: p.photo_source_url } : null, position: p.position, heightCm: p.height_cm, retired: p.retired,
+    secondaryPositions: (p.secondary_positions as string[] | null) ?? [], verified: p.verified_at ? { source: p.verified_source as string, url: p.verified_url as string | null, at: p.verified_at as string } : null,
     managerStatus: managerSpells.length ? managerStatusOf(managerSpells.some((x) => x.is_current), Math.max(0, ...managerSpells.map((x) => x.end_year ?? x.start_year ?? 0)) || null, p.birth_date, p.death_date) : null,
     currentTeam: clubCareer.find((s) => s.isCurrent)?.team ?? null,
     currentTeamName: clubCareer.find((s) => s.isCurrent)?.teamName ?? null,

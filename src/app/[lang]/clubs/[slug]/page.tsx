@@ -268,6 +268,7 @@ export default async function ClubPage({ params }: Props) {
                 </div>
               ))}
             </dl>
+            <p className="border-t border-border px-3 py-1.5 text-[11px]"><Link href={urls.reportCorrection(lang, "club", club.slug)} className="text-muted underline-offset-2 hover:text-foreground hover:underline">{t.common.reportLink}</Link></p>
           </section>
           <AdSlot placement="sidebar" locale={lang} />
         </aside>

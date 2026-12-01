@@ -144,3 +144,13 @@ export async function saveMarketValue(form: FormData) {
   refreshSite();
   revalidatePath(`/admin/entities/player/${personId}`);
 }
+
+/** Records the editor's decision on a reader's correction. */
+export async function setCorrectionStatus(form: FormData) {
+  const supabase = await adminClient();
+  const status = text(form, "status");
+  if (status !== "accepted" && status !== "rejected") throw new Error("Unknown status");
+  const { error } = await supabase.from("correction_reports").update({ status, admin_note: text(form, "note") || null }).eq("id", Number(text(form, "id")));
+  if (error) throw new Error(error.message);
+  revalidatePath("/admin/corrections");
+}
