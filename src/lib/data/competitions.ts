@@ -12,6 +12,8 @@ export type CompetitionListItem = {
   currentSeasonLabel: string | null;
   currentSeasonSlug: string | null;
   logoUrl: string | null;
+  /** Where it sits in the lists: a league, a domestic cup, an international club competition or a national team tournament. */
+  scope: "league" | "domestic_cup" | "club_international" | "national";
 };
 
 /** All competitions with their current season, with names in the requested locale. */
@@ -22,7 +24,7 @@ export async function listCompetitions(locale: Locale): Promise<CompetitionListI
 
   const data = unwrap(
     await supabasePublic.from("competitions")
-      .select("id, slug, name, kind, founded_year, sort_order, logo_url, seasons(label, slug, is_current)")
+      .select("id, slug, name, kind, team_kind, country_id, founded_year, sort_order, logo_url, seasons(label, slug, is_current)")
       .eq("seasons.is_current", true).order("sort_order"),
     "listCompetitions",
   );
@@ -39,6 +41,7 @@ export async function listCompetitions(locale: Locale): Promise<CompetitionListI
       currentSeasonLabel: current?.label ?? null,
       currentSeasonSlug: current?.slug ?? null,
       logoUrl: c.logo_url,
+      scope: c.team_kind === "national" ? "national" : c.kind === "league" ? "league" : c.country_id !== null ? "domestic_cup" : "club_international",
     };
   });
 }

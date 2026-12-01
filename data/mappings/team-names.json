@@ -1,15 +1,30 @@
 {
   "austria": {
-    "LASK Linz": "Q392310"
+    "FC Red Bull Salzburg": "Q994811",
+    "LASK Linz": "Q392310",
+    "SK Sturm Graz": "Q124007617"
   },
   "azerbaijan": {
+    "Qarabağ Ağdam FK": "Q723476",
     "Sabah FK": "Q43082535"
   },
   "belgium": {
-    "Club Brugge KV": "Q190916"
+    "Club Brugge KV": "Q190916",
+    "Royal Antwerp FC": "Q732002",
+    "Royale Union Saint-Gilloise": "Q196160"
+  },
+  "croatia": {
+    "GNK Dinamo Zagreb": "Q172803"
+  },
+  "cyprus": {
+    "Paphos FC": "Q17442894"
   },
   "czech-republic": {
+    "AC Sparta Praha": "Q193481",
     "SK Slavia Praha": "Q194393"
+  },
+  "denmark": {
+    "FC København": "Q188430"
   },
   "england": {
     "AFC Bournemouth": "Q19568",
@@ -207,7 +222,11 @@
     "US Sassuolo Calcio": "Q8603",
     "Venezia FC": "Q501245"
   },
+  "kazakhstan": {
+    "FK Kairat": "Q420594"
+  },
   "netherlands": {
+    "AFC Ajax": "Q81888",
     "Feyenoord Rotterdam": "Q134241",
     "PSV": "Q11938"
   },
@@ -216,8 +235,30 @@
     "Viking FK": "Q211177"
   },
   "portugal": {
+    "Académico de Viseu FC": "Q2410944",
+    "Casa Pia AC": "Q1046440",
+    "CD Nacional": "Q216459",
+    "CD Santa Clara": "Q740637",
+    "CF Estrela da Amadora": "Q838134",
+    "CS Marítimo": "Q216503",
+    "FC Alverca": "Q1386850",
+    "FC Arouca": "Q1386869",
+    "FC Famalicão": "Q1387105",
     "FC Porto": "Q128446",
-    "Sporting Clube de Portugal": "Q75729"
+    "GD Estoril Praia": "Q634829",
+    "Gil Vicente FC": "Q926438",
+    "Moreirense FC": "Q1346314",
+    "Rio Ave FC": "Q622432",
+    "Sport Lisboa e Benfica": "Q131499",
+    "Sporting Clube de Braga": "Q75684",
+    "Sporting Clube de Portugal": "Q75729",
+    "Vitória SC": "Q223450"
+  },
+  "scotland": {
+    "Celtic FC": "Q19593"
+  },
+  "serbia": {
+    "FK Crvena Zvezda": "Q173009"
   },
   "slovakia": {
     "ŠK Slovan Bratislava": "Q192253"
@@ -267,6 +308,9 @@
     "UD Las Palmas": "Q11979",
     "Valencia CF": "Q10333",
     "Villarreal CF": "Q12297"
+  },
+  "switzerland": {
+    "BSC Young Boys": "Q190526"
   },
   "turkey": {
     "Fenerbahçe SK": "Q6601875",

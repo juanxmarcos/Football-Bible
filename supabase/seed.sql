@@ -128,3 +128,21 @@ select public.refresh_search_index();
 insert into public.grade_categories (entity_type, key, name, description, weight, formula_key, is_overall, sort_order)
 values ('club', 'legends', 'Past players', 'Quality of the players who have played for the club.', 0.15, 'club_legends', false, 25)
 on conflict (entity_type, key) do nothing;
+
+-- Added after launch: four more leagues and the Copa Libertadores (data from football-data.org).
+-- Cups and other tournaments with winners only are created by `npm run import:history`.
+insert into public.competitions (slug, name, short_name, kind, team_kind, country_id, confederation, tier, founded_year, format_summary, sort_order, strength, external_ids)
+select v.slug, v.name, v.short_name, v.kind, 'club', c.id, v.confederation, v.tier, v.founded_year, v.format_summary, v.sort_order, v.strength, jsonb_build_object('football_data', v.short_name)
+from (values
+  ('primeira-liga','Primeira Liga','PPL','league','portugal','UEFA',1,1934,'18 clubs play each other home and away (34 matches). Bottom two are relegated, 16th enters a play-off.',52,0.80),
+  ('eredivisie','Eredivisie','DED','league','netherlands','UEFA',1,1956,'18 clubs play each other home and away (34 matches). The bottom club is relegated; 16th and 17th enter play-offs.',54,0.80),
+  ('championship','EFL Championship','ELC','league','england','UEFA',2,2004,'England''s second tier: 24 clubs play each other home and away (46 matches). Top two are promoted, third to sixth play off for one more place.',56,0.60),
+  ('brasileirao','Campeonato Brasileiro Série A','BSA','league','brazil','CONMEBOL',1,1959,'20 clubs play each other home and away (38 matches) across a calendar year. Bottom four are relegated.',58,0.80),
+  ('copa-libertadores','Copa Libertadores','CLI','cup',null,'CONMEBOL',1,1960,'South America''s top club competition: a group stage of eight groups, then two-legged knockout rounds and a one-match final.',75,1.0)
+) as v(slug, name, short_name, kind, country_slug, confederation, tier, founded_year, format_summary, sort_order, strength)
+left join public.countries c on c.slug = v.country_slug
+on conflict (slug) do nothing;
+
+update public.competitions set external_ids = external_ids || jsonb_build_object('football_data', v.code)
+from (values ('premier-league','PL'),('la-liga','PD'),('serie-a','SA'),('bundesliga','BL1'),('ligue-1','FL1'),('champions-league','CL'),('world-cup','WC'),('european-championship','EC')) as v(slug, code)
+where competitions.slug = v.slug;

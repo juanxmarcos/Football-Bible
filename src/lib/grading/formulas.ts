@@ -19,7 +19,7 @@ const list = (parts: string[]) => parts.filter(Boolean).join("; ");
 
 export const DEFAULTS: Record<string, Params> = {
   club_performance: { seasons: 5, missingSeasonScore: 1, clTitleBonus: 0.5, clFinalBonus: 0.25, maxBonus: 1, yearsForBonus: 10 },
-  club_history: { leagueTitle: 3, leagueRunnerUp: 1, clTitle: 6, clFinal: 2, elTitle: 2.5, elFinal: 1, pointsForTen: 250 },
+  club_history: { leagueTitle: 3, leagueRunnerUp: 1, clTitle: 6, clFinal: 2, elTitle: 2.5, elFinal: 1, domesticCup: 1, otherContinental: 1.5, worldTitle: 1.5, pointsForTen: 280 },
   club_squad: { players: 16 },
   club_legends: { players: 25, languagesForTen: 150, minPlayers: 5 },
   club_fanbase: { pageviewsWeight: 0.5, capacityWeight: 0.25, languagesWeight: 0.25, pageviewsForTen: 5500000, capacityForTen: 80000, languagesForTen: 160 },
@@ -40,16 +40,18 @@ export const DEFAULTS: Record<string, Params> = {
 const P = (key: string, params: Params = {}) => ({ ...DEFAULTS[key], ...params });
 
 // ---------- clubs ----------
-export function clubPerformance(i: { league: string; seasons: { label: string; position: number | null; teams: number }[]; clTitles: number; clFinals: number }, params?: Params): GradeResult {
+export function clubPerformance(i: { league: string; seasons: { label: string; position: number | null; teams: number; strength?: number; league?: string }[]; clTitles: number; clFinals: number }, params?: Params): GradeResult {
   const p = P("club_performance", params);
   const seasons = i.seasons.slice(0, p.seasons);
   if (seasons.every((s) => s.position === null)) return none("No top-flight season in the period graded.", "Sin temporadas en la máxima categoría en el periodo valorado.");
   const weights = seasons.map((_, idx) => p.seasons - idx);
-  const scores = seasons.map((s) => (s.position === null ? p.missingSeasonScore : 10 - (9 * (s.position - 1)) / Math.max(1, s.teams - 1)));
+  // A season's score is scaled by the strength of the league it was played in (1 for the strongest leagues).
+  const scores = seasons.map((s) => (s.position === null ? p.missingSeasonScore : Math.max(p.missingSeasonScore, (10 - (9 * (s.position - 1)) / Math.max(1, s.teams - 1)) * (s.strength ?? 1))));
   const base = scores.reduce((sum, v, idx) => sum + v * weights[idx], 0) / weights.reduce((a, b) => a + b, 0);
   const bonus = Math.min(p.maxBonus, p.clTitleBonus * i.clTitles + p.clFinalBonus * i.clFinals);
-  const positionsEn = seasons.map((s) => (s.position === null ? "—" : ordinalEn(s.position))).join(", ");
-  const positionsEs = seasons.map((s) => (s.position === null ? "—" : `${s.position}.º`)).join(", ");
+  const other = (s: { league?: string }) => (s.league && s.league !== i.league ? ` (${s.league})` : "");
+  const positionsEn = seasons.map((s) => (s.position === null ? "—" : `${ordinalEn(s.position)}${other(s)}`)).join(", ");
+  const positionsEs = seasons.map((s) => (s.position === null ? "—" : `${s.position}.º${other(s)}`)).join(", ");
   return {
     value: round1(clamp(base + bonus)),
     rationale: {
@@ -60,11 +62,28 @@ export function clubPerformance(i: { league: string; seasons: { label: string; p
   };
 }
 
-export function clubHistory(i: { leagueTitles: number; leagueRunnerUp: number; clTitles: number; clFinals: number; elTitles: number; elFinals: number }, params?: Params): GradeResult {
+/**
+ * `clTitles` counts the top continental trophy (European Cup / Champions League, or Copa Libertadores);
+ * `elTitles` the second one (UEFA Cup / Europa League, Cup Winners' Cup).
+ */
+export function clubHistory(i: {
+  leagueTitles: number; leagueRunnerUp: number; clTitles: number; clFinals: number; elTitles: number; elFinals: number;
+  domesticCups: number; otherContinental: number; worldTitles: number; topTrophyName?: Rationale;
+}, params?: Params): GradeResult {
   const p = P("club_history", params);
-  const points = p.leagueTitle * i.leagueTitles + p.leagueRunnerUp * i.leagueRunnerUp + p.clTitle * i.clTitles + p.clFinal * i.clFinals + p.elTitle * i.elTitles + p.elFinal * i.elFinals;
-  const en = list([i.leagueTitles ? plural(i.leagueTitles, "league title", "league titles") : "", i.clTitles ? plural(i.clTitles, "European Cup / Champions League", "European Cups / Champions Leagues") : "", i.clFinals ? plural(i.clFinals, "lost European Cup final", "lost European Cup finals") : "", i.elTitles ? plural(i.elTitles, "Europa League", "Europa Leagues") : "", i.leagueRunnerUp ? plural(i.leagueRunnerUp, "league runner-up finish", "league runner-up finishes") : ""]);
-  const es = list([i.leagueTitles ? plural(i.leagueTitles, "liga", "ligas") : "", i.clTitles ? plural(i.clTitles, "Copa de Europa / Liga de Campeones", "Copas de Europa / Ligas de Campeones") : "", i.clFinals ? plural(i.clFinals, "final de Copa de Europa perdida", "finales de Copa de Europa perdidas") : "", i.elTitles ? plural(i.elTitles, "Liga Europa", "Ligas Europa") : "", i.leagueRunnerUp ? plural(i.leagueRunnerUp, "subcampeonato de liga", "subcampeonatos de liga") : ""]);
+  const points = p.leagueTitle * i.leagueTitles + p.leagueRunnerUp * i.leagueRunnerUp + p.clTitle * i.clTitles + p.clFinal * i.clFinals + p.elTitle * i.elTitles + p.elFinal * i.elFinals
+    + p.domesticCup * i.domesticCups + p.otherContinental * i.otherContinental + p.worldTitle * i.worldTitles;
+  const top = i.topTrophyName ?? { en: "European Cup / Champions League", es: "Copa de Europa / Liga de Campeones" };
+  const en = list([
+    i.leagueTitles ? plural(i.leagueTitles, "league title", "league titles") : "", i.clTitles ? `${i.clTitles} × ${top.en}` : "", i.clFinals ? plural(i.clFinals, "lost final", "lost finals") + " in it" : "",
+    i.elTitles ? plural(i.elTitles, "second-tier European trophy", "second-tier European trophies") : "", i.domesticCups ? plural(i.domesticCups, "domestic cup", "domestic cups") : "",
+    i.worldTitles ? plural(i.worldTitles, "Club World Cup", "Club World Cups") : "", i.leagueRunnerUp ? plural(i.leagueRunnerUp, "league runner-up finish", "league runner-up finishes") : "",
+  ]);
+  const es = list([
+    i.leagueTitles ? plural(i.leagueTitles, "liga", "ligas") : "", i.clTitles ? `${i.clTitles} × ${top.es}` : "", i.clFinals ? plural(i.clFinals, "final perdida", "finales perdidas") + " en ella" : "",
+    i.elTitles ? plural(i.elTitles, "título europeo de segundo nivel", "títulos europeos de segundo nivel") : "", i.domesticCups ? plural(i.domesticCups, "copa nacional", "copas nacionales") : "",
+    i.worldTitles ? plural(i.worldTitles, "Mundial de Clubes", "Mundiales de Clubes") : "", i.leagueRunnerUp ? plural(i.leagueRunnerUp, "subcampeonato de liga", "subcampeonatos de liga") : "",
+  ]);
   return { value: round1(logScale(points, p.pointsForTen)), rationale: { en: en || "No major honours recorded.", es: es || "Sin títulos importantes registrados." }, inputs: { ...i, points } };
 }
 

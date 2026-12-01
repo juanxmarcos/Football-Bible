@@ -23,7 +23,9 @@
     "import:photo-copies": "tsx --env-file=.env.local scripts/import/photo-copies.ts",
     "import:alumni": "tsx --env-file=.env.local scripts/import/alumni.ts",
     "import:pageviews": "tsx --env-file=.env.local scripts/import/pageviews.ts",
-    "import:stadium-images": "tsx --env-file=.env.local scripts/import/stadium-images.ts"
+    "import:stadium-images": "tsx --env-file=.env.local scripts/import/stadium-images.ts",
+    "import:fd": "tsx --env-file=.env.local scripts/import/footballdata.ts",
+    "import:history": "tsx --env-file=.env.local scripts/import/history.ts"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",

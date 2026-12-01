@@ -19,11 +19,13 @@ export function CompetitionLogo({ url, size = 40 }: { url: string | null; size?:
 /** Competitions grouped as leagues, club cups and national team tournaments. */
 export function CompetitionGroups({ competitions, locale }: { competitions: CompetitionListItem[]; locale: Locale }) {
   const t = getDictionary(locale);
+  const of = (scope: CompetitionListItem["scope"]) => competitions.filter((c) => c.scope === scope);
   const groups = [
-    { title: t.home.leagues, seasonLabel: t.home.currentSeason, items: competitions.filter((c) => c.kind === "league") },
-    { title: t.home.clubCups, seasonLabel: t.home.currentSeason, items: competitions.filter((c) => c.kind === "cup") },
-    { title: t.home.international, seasonLabel: t.home.latestEdition, items: competitions.filter((c) => c.kind === "international") },
-  ];
+    { title: t.home.leagues, seasonLabel: t.home.currentSeason, items: of("league") },
+    { title: t.home.clubCups, seasonLabel: t.home.currentSeason, items: of("club_international") },
+    { title: t.home.domesticCups, seasonLabel: t.home.currentSeason, items: of("domestic_cup") },
+    { title: t.home.international, seasonLabel: t.home.latestEdition, items: of("national") },
+  ].filter((g) => g.items.length > 0);
   return (
     <div className="space-y-8">
       {groups.map((group) => (

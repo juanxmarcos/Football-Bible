@@ -56,6 +56,8 @@ instead of the database (countries job only).
 | `npm run import:uefa` | Champions League current season; all Champions League and Europa League finals | football-data.org API + Wikidata |
 | `npm run import:national` | National teams; World Cup 2026 and Euro 2024 in full; winners of every World Cup, Euro and Copa América | football-data.org API + Wikidata |
 | `npm run import:people` | Current squads, coaches and scorers; career history | football-data.org API + Wikidata |
+| `npm run import:fd` | Eleven club competitions over the seasons the free tier serves: clubs, matches, official tables, scorers. `-- --current` refreshes only the season in progress | football-data.org API |
+| `npm run import:history` | Winners and finalists of domestic cups, other international club competitions and more national team tournaments | Wikidata |
 | `npm run import:current` | Current season of each league: fixtures, results, official table | football-data.org API |
 | `npm run import:images` | Crests and competition logos (links); player photos with author and licence | football-data.org API + Wikimedia Commons |
 | `npm run import:photo-copies` | Small copies of player photos in Supabase storage, so pages do not depend on Wikimedia's servers | Wikimedia Commons |
