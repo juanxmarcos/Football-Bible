@@ -12,7 +12,11 @@ const only = process.argv.find((a) => a.startsWith("--league="))?.split("=")[1];
 
 runJob("winners", "wikidata", async () => {
   const stats: Record<string, number> = {};
-  const sources: { slug: string; wikidata: string; untilYear?: number }[] = [...LEAGUES, ...HISTORIC_LEAGUES];
+  // Leagues whose matches come from the results API still need their roll of honour from Wikidata.
+  const MORE: { slug: string; wikidata: string; calendarYear?: boolean }[] = [
+    { slug: "primeira-liga", wikidata: "Q182994" }, { slug: "eredivisie", wikidata: "Q167541" }, { slug: "brasileirao", wikidata: "Q206813", calendarYear: true },
+  ];
+  const sources: { slug: string; wikidata: string; untilYear?: number; calendarYear?: boolean }[] = [...LEAGUES, ...HISTORIC_LEAGUES, ...MORE];
   for (const league of sources.filter((l) => !only || l.slug === only)) {
     const { data: competition } = await db().from("competitions").select("id, country_id").eq("slug", league.slug).single();
     const rows = await sparql(`
@@ -43,13 +47,13 @@ runJob("winners", "wikidata", async () => {
     const inserts: Record<string, unknown>[] = [];
     let filled = 0;
     for (const [year, season] of byYear) {
-      const slug = seasonSlug(year);
+      const slug = league.calendarYear ? String(year) : seasonSlug(year);
       const winnerTeamId = season.winner ? teamIdByQid.get(season.winner) ?? null : null;
       const before = existingBySlug.get(slug);
       if (!before) {
         inserts.push({
-          competition_id: competition!.id, slug, label: `${year}/${String((year + 1) % 100).padStart(2, "0")}`,
-          start_year: year, end_year: year + 1, is_current: false, format: "league", detail_level: "summary",
+          competition_id: competition!.id, slug, label: league.calendarYear ? String(year) : `${year}/${String((year + 1) % 100).padStart(2, "0")}`,
+          start_year: year, end_year: league.calendarYear ? year : year + 1, is_current: false, format: "league", detail_level: "summary",
           winner_team_id: winnerTeamId, wikidata_id: season.wikidata, source: "wikidata",
         });
       } else {

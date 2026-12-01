@@ -425,7 +425,10 @@ runJob("open-archive", "github-datasets", async () => {
 
   // ---------- The five big leagues ----------
   if (!only || only === "leagues") {
-    for (const [file, slug, code, threeFrom] of [["england", "premier-league", "ENG", 1981], ["spain", "la-liga", "ESP", 1995], ["italy", "serie-a", "ITA", 1994], ["germany", "bundesliga", "GER", 1995], ["france", "ligue-1", "FRA", 1994]] as const) {
+    const onlyLeague = process.argv.find((x) => x.startsWith("--league="))?.split("=")[1];
+    const LEAGUE_FILES = [["england", "premier-league", "ENG", 1981], ["spain", "la-liga", "ESP", 1995], ["italy", "serie-a", "ITA", 1994], ["germany", "bundesliga", "GER", 1995], ["france", "ligue-1", "FRA", 1994],
+      ["holland", "eredivisie", "NED", 1995], ["portugal", "primeira-liga", "POR", 1995]] as const;
+    for (const [file, slug, code, threeFrom] of LEAGUE_FILES.filter((l) => !onlyLeague || l[1] === onlyLeague)) {
       const rows = (await csv(`jalapic/engsoccerdata/master/data-raw/${file}.csv`)).filter((r) => Number(r.Season) >= FROM && String(r.tier) === "1" && (!r.round || r.round === "league" || r.round === "NA") && num(r.hgoal) !== null);
       for (const year of [...new Set(rows.map((r) => Number(r.Season)))].sort()) {
         await importEdition({

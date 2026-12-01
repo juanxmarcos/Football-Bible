@@ -5,7 +5,7 @@
  * A category's `params` column can override any number in DEFAULTS without a code change.
  */
 /** Bumped whenever a formula, weight or eligibility rule changes; stored with every published snapshot. */
-export const MODEL_VERSION = "2.2";
+export const MODEL_VERSION = "2.3";
 
 export type Rationale = { en: string; es: string };
 export type GradeResult = { value: number | null; rationale: Rationale; inputs: Record<string, unknown> };
@@ -24,7 +24,7 @@ const list = (parts: string[]) => parts.filter(Boolean).join("; ");
 
 export const DEFAULTS: Record<string, Params> = {
   club_strength: { seasons: 3, missingSeasonScore: 1, europeWeight: 0.25, noEurope: 3, secondTierFactor: 0.7, thirdTierFactor: 0.5 },
-  club_history: { leagueTitle: 3, leagueRunnerUp: 1, clTitle: 6, clFinal: 2, elTitle: 2.5, elFinal: 1, domesticCup: 1, superCup: 0.5, otherContinental: 1.5, worldTitle: 1.5, pointsForTen: 280 },
+  club_history: { leagueTitle: 3, leagueRunnerUp: 1, domesticCup: 1, superCup: 0.5, pointsForTen: 170 },
   club_europe: { topTitle: 10, topFinal: 4, secondTitle: 4, secondFinal: 1.5, worldTitle: 3, superCup: 1, topSeason: 0.3, pointsForTen: 190 },
   club_squad: { players: 16 },
   club_legends: { players: 25, languagesForTen: 150, minPlayers: 5 },
@@ -99,28 +99,17 @@ export function clubEurope(i: { topTitles: number; topFinals: number; secondTitl
 }
 
 /**
- * `clTitles` counts the top continental trophy (European Cup / Champions League, or Copa Libertadores);
- * `elTitles` the second one (UEFA Cup / Europa League, Cup Winners' Cup).
+ * Domestic honours only: league titles and runner-up finishes, domestic cups and domestic super cups.
+ * Continental and world trophies are graded once, under continental pedigree, so no trophy counts twice.
  */
-export function clubHistory(i: {
-  leagueTitles: number; leagueRunnerUp: number; clTitles: number; clFinals: number; elTitles: number; elFinals: number;
-  domesticCups: number; superCups?: number; otherContinental: number; worldTitles: number; topTrophyName?: Rationale;
-}, params?: Params): GradeResult {
+export function clubHistory(i: { leagueTitles: number; leagueRunnerUp: number; domesticCups: number; superCups?: number }, params?: Params): GradeResult {
   const p = P("club_history", params);
-  const points = p.leagueTitle * i.leagueTitles + p.leagueRunnerUp * i.leagueRunnerUp + p.clTitle * i.clTitles + p.clFinal * i.clFinals + p.elTitle * i.elTitles + p.elFinal * i.elFinals
-    + p.domesticCup * i.domesticCups + p.superCup * (i.superCups ?? 0) + p.otherContinental * i.otherContinental + p.worldTitle * i.worldTitles;
-  const top = i.topTrophyName ?? { en: "European Cup / Champions League", es: "Copa de Europa / Liga de Campeones" };
-  const en = list([
-    i.leagueTitles ? plural(i.leagueTitles, "league title", "league titles") : "", i.clTitles ? `${i.clTitles} × ${top.en}` : "", i.clFinals ? plural(i.clFinals, "lost final", "lost finals") + " in it" : "",
-    i.elTitles ? plural(i.elTitles, "second-tier European trophy", "second-tier European trophies") : "", i.domesticCups ? plural(i.domesticCups, "domestic cup", "domestic cups") : "",
-    i.superCups ? plural(i.superCups, "domestic super cup", "domestic super cups") : "", i.worldTitles ? plural(i.worldTitles, "world club title (Club World Cup or Intercontinental Cup)", "world club titles (Club World Cup and Intercontinental Cup)") : "", i.leagueRunnerUp ? plural(i.leagueRunnerUp, "league runner-up finish", "league runner-up finishes") : "",
-  ]);
-  const es = list([
-    i.leagueTitles ? plural(i.leagueTitles, "liga", "ligas") : "", i.clTitles ? `${i.clTitles} × ${top.es}` : "", i.clFinals ? plural(i.clFinals, "final perdida", "finales perdidas") + " en ella" : "",
-    i.elTitles ? plural(i.elTitles, "título europeo de segundo nivel", "títulos europeos de segundo nivel") : "", i.domesticCups ? plural(i.domesticCups, "copa nacional", "copas nacionales") : "",
-    i.superCups ? plural(i.superCups, "supercopa nacional", "supercopas nacionales") : "", i.worldTitles ? plural(i.worldTitles, "título mundial de clubes (Mundial de Clubes o Copa Intercontinental)", "títulos mundiales de clubes (Mundial de Clubes y Copa Intercontinental)") : "", i.leagueRunnerUp ? plural(i.leagueRunnerUp, "subcampeonato de liga", "subcampeonatos de liga") : "",
-  ]);
-  return { value: round1(logScale(points, p.pointsForTen)), rationale: { en: en || "No major honours recorded.", es: es || "Sin títulos importantes registrados." }, inputs: { ...i, points } };
+  const points = p.leagueTitle * i.leagueTitles + p.leagueRunnerUp * i.leagueRunnerUp + p.domesticCup * i.domesticCups + p.superCup * (i.superCups ?? 0);
+  const en = list([i.leagueTitles ? plural(i.leagueTitles, "league title", "league titles") : "", i.domesticCups ? plural(i.domesticCups, "domestic cup", "domestic cups") : "",
+    i.superCups ? plural(i.superCups, "domestic super cup", "domestic super cups") : "", i.leagueRunnerUp ? plural(i.leagueRunnerUp, "league runner-up finish", "league runner-up finishes") : ""]);
+  const es = list([i.leagueTitles ? plural(i.leagueTitles, "liga", "ligas") : "", i.domesticCups ? plural(i.domesticCups, "copa nacional", "copas nacionales") : "",
+    i.superCups ? plural(i.superCups, "supercopa nacional", "supercopas nacionales") : "", i.leagueRunnerUp ? plural(i.leagueRunnerUp, "subcampeonato de liga", "subcampeonatos de liga") : ""]);
+  return { value: round1(logScale(points, p.pointsForTen)), rationale: { en: en || "No domestic honours recorded.", es: es || "Sin títulos nacionales registrados." }, inputs: { ...i, points } };
 }
 
 export function squadQuality(key: "club_squad" | "national_squad", i: { grades: number[]; best: { name: string; grade: number } | null }, params?: Params): GradeResult {

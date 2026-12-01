@@ -66,7 +66,6 @@ runJob("grades", "computed", async () => {
   const nationalSuperCupSeasons = seasonsOf(new Set(competitions.filter((c) => NATIONAL_SUPER_CUPS.has(c.slug)).map((c) => c.id)));
   const libertadoresSeasons = seasonsOf(idsOf("copa-libertadores"));
   const secondTierSeasons = seasonsOf(idsOf("europa-league", "cup-winners-cup"));
-  const otherContinentalSeasons = seasonsOf(idsOf("conference-league", "uefa-super-cup"));
   const superCupSeasons = seasonsOf(idsOf("uefa-super-cup"));
   const worldSeasons = seasonsOf(idsOf("club-world-cup", "intercontinental-cup"));
   const conferenceSeasons = seasonsOf(idsOf("conference-league"));
@@ -152,10 +151,7 @@ runJob("grades", "computed", async () => {
     const topContinental = libertadores ? libertadoresSeasons : clSeasons;
     put("club", club.id, "history", F.clubHistory({
       leagueTitles: count(topLeagueSeasons, "winner_team_id", club.id), leagueRunnerUp: count(topLeagueSeasons, "runner_up_team_id", club.id),
-      clTitles: count(topContinental, "winner_team_id", club.id), clFinals: count(topContinental, "runner_up_team_id", club.id),
-      elTitles: count(secondTierSeasons, "winner_team_id", club.id), elFinals: count(secondTierSeasons, "runner_up_team_id", club.id),
-      domesticCups: count(domesticCupSeasons, "winner_team_id", club.id), superCups: count(nationalSuperCupSeasons, "winner_team_id", club.id), otherContinental: count(otherContinentalSeasons, "winner_team_id", club.id), worldTitles: count(worldSeasons, "winner_team_id", club.id),
-      ...(libertadores ? { topTrophyName: { en: "Copa Libertadores", es: "Copa Libertadores" } } : {}),
+      domesticCups: count(domesticCupSeasons, "winner_team_id", club.id), superCups: count(nationalSuperCupSeasons, "winner_team_id", club.id),
     }, params("club", "history")));
     put("club", club.id, "europe", F.clubEurope({
       topTitles: count(topContinental, "winner_team_id", club.id), topFinals: count(topContinental, "runner_up_team_id", club.id),
@@ -367,7 +363,6 @@ runJob("grades", "computed", async () => {
   }).filter((r): r is NonNullable<typeof r> => r !== null);
   await upsert("grades", rows, "entity_type,entity_id,category_id");
 
-  const byType = (type: string) => new Set(rows.filter((r) => r.entity_type === type).map((r) => r.entity_id)).size;
   // Record the snapshot: which model produced it and the last match it saw.
   const cutoff = matches.reduce((max, m) => (m.status === "finished" && m.match_date && m.match_date > max && m.match_date <= TODAY ? m.match_date : max), "");
   await db().from("grade_runs").insert({ model_version: F.MODEL_VERSION, data_cutoff: cutoff || null, counts: { clubs: rows.filter((r) => r.entity_type === "club" && r.computed_value !== null && overallIds.has(r.category_id)).length, players: rows.filter((r) => r.entity_type === "player" && r.computed_value !== null && overallIds.has(r.category_id)).length, managers: rows.filter((r) => r.entity_type === "manager" && r.computed_value !== null && overallIds.has(r.category_id)).length, national_teams: rows.filter((r) => r.entity_type === "national_team" && r.computed_value !== null && overallIds.has(r.category_id)).length, grades: rows.length } });
