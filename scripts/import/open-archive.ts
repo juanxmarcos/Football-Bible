@@ -164,6 +164,9 @@ runJob("open-archive", "github-datasets", async () => {
         const existing = teams.find((t) => t.kind === "club" && t.name.toLowerCase() === bare(n).toLowerCase() && (!country || t.country_id === country.id));
         if (existing) { clubBySource.set(n, existing.id); continue; }
         let slug = slugify(bare(n));
+        // A club of that exact slug may have been created moments ago by the Wikidata lookup: it is the same club.
+        const { data: same } = await db().from("teams").select("id").eq("kind", "club").eq("slug", slug).maybeSingle();
+        if (same) { clubBySource.set(n, same.id as number); continue; }
         if (slugs.has(slug)) slug = `${slug}-${code.toLowerCase() || "club"}`;
         if (slugs.has(slug)) slug = `${slug}-${Date.now() % 100000}`;
         slugs.add(slug);

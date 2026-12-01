@@ -22,15 +22,15 @@ runJob("grades", "computed", async () => {
     selectAll<Team>("teams", "id, kind, name, gradable, stadiums(capacity)"),
     selectAll<{ id: number; slug: string; kind: string; name: string; tier: number | null; team_kind: string; country_id: number | null; strength: number }>("competitions", "id, slug, kind, name, tier, team_kind, country_id, strength"),
     selectAll<Season>("seasons", "id, competition_id, label, start_year, end_year, is_current, winner_team_id, runner_up_team_id"),
-    selectAll<{ season_id: number; team_id: number; position: number; played: number; stage_id: number | null }>("standings", "season_id, team_id, position, played, stage_id"),
+    selectAll<{ season_id: number; team_id: number; position: number; played: number; goals_against: number; stage_id: number | null }>("standings", "season_id, team_id, position, played, goals_against, stage_id"),
     selectAll<{ season_id: number; team_id: number; stage_reached: string | null }>("season_teams", "season_id, team_id, stage_reached", "season_id,team_id"),
     selectAll<{ id: number; name: string; birth_date: string | null; position: string | null }>("people", "id, name, birth_date, position"),
     selectAll<Spell>("player_spells", "person_id, team_id, start_year, end_year, is_current, is_youth, is_national, appearances, goals"),
     selectAll<ManagerSpell>("manager_spells", "person_id, team_id, team_name, start_date, end_date, start_year, end_year, is_current"),
-    selectAll<{ person_id: number; season_id: number; appearances: number | null; goals: number | null; assists: number | null }>("player_season_stats", "person_id, season_id, appearances, goals, assists", "person_id,season_id,team_id"),
+    selectAll<{ person_id: number; season_id: number; team_id: number | null; appearances: number | null; goals: number | null; assists: number | null }>("player_season_stats", "person_id, season_id, team_id, appearances, goals, assists", "person_id,season_id,team_id"),
     selectAll<{ season_id: number; team_id: number; person_id: number }>("season_squads", "season_id, team_id, person_id", "season_id,team_id,person_id"),
     selectAll<{ entity_type: string; entity_id: number; metric: string; value: number }>("entity_metrics", "entity_type, entity_id, metric, value", "entity_type,entity_id,metric"),
-    selectAll<{ match_date: string | null; home_team_id: number; away_team_id: number; home_score: number | null; away_score: number | null; status: string }>("matches", "match_date, home_team_id, away_team_id, home_score, away_score, status"),
+    selectAll<{ season_id: number; match_date: string | null; home_team_id: number; away_team_id: number; home_score: number | null; away_score: number | null; status: string }>("matches", "season_id, match_date, home_team_id, away_team_id, home_score, away_score, status"),
     selectAll<{ entity_type: string; entity_id: number; category_id: number; override_value: number | null }>("grades", "entity_type, entity_id, category_id, override_value"),
     db().from("translations").select("entity_type, entity_id, name").in("entity_type", ["competition", "grade_category"]).eq("locale", "es").limit(1000).then((r) => r.data ?? []),
     selectAll<{ team_id: number; person_name: string; person_id: number | null; wikipedia_languages: number }>("club_alumni", "team_id, person_name, person_id, wikipedia_languages", "team_id,rank"),
@@ -65,7 +65,9 @@ runJob("grades", "computed", async () => {
   const libertadoresSeasons = seasonsOf(idsOf("copa-libertadores"));
   const secondTierSeasons = seasonsOf(idsOf("europa-league", "cup-winners-cup"));
   const otherContinentalSeasons = seasonsOf(idsOf("conference-league", "uefa-super-cup"));
-  const worldSeasons = seasonsOf(idsOf("club-world-cup"));
+  const superCupSeasons = seasonsOf(idsOf("uefa-super-cup"));
+  const worldSeasons = seasonsOf(idsOf("club-world-cup", "intercontinental-cup"));
+  const conferenceSeasons = seasonsOf(idsOf("conference-league"));
   const clSeasons = seasonsOf(cl);
   const elSeasons = seasonsOf(el);
   const wcSeasons = seasonsOf(wc);
@@ -92,33 +94,41 @@ runJob("grades", "computed", async () => {
   for (const s of leagueRows) leagueByTeam.set(s.team_id, [...(leagueByTeam.get(s.team_id) ?? []), s]);
 
   const currentYear = Math.max(...leagueSeasons.filter((s) => s.is_current).map((s) => s.start_year));
-  const tenYearsAgo = THIS_YEAR - 10;
-  const clRecent = clSeasons.filter((s) => s.end_year > tenYearsAgo);
-  const clCurrent = clSeasons.find((s) => s.is_current);
-  const inCl = new Set(seasonTeams.filter((st) => st.season_id === clCurrent?.id).map((st) => st.team_id));
   const clubs = teams.filter((t) => t.kind === "club" && t.gradable);
   const gradedClubs: Team[] = [];
+  const seasonTeamsByTeam = new Map<number, typeof seasonTeams>();
+  for (const st of seasonTeams) { const l = seasonTeamsByTeam.get(st.team_id); if (l) l.push(st); else seasonTeamsByTeam.set(st.team_id, [st]); }
+  // Continental competitions by tier, for recent runs.
+  const tierOf = new Map<number, 1 | 2 | 3>([...clSeasons, ...libertadoresSeasons].map((s) => [s.id, 1] as [number, 1 | 2 | 3]).concat(elSeasons.map((s) => [s.id, 2]), conferenceSeasons.map((s) => [s.id, 3])));
+  const topSeasonIds = new Set([...clSeasons, ...libertadoresSeasons].map((s) => s.id));
 
   for (const club of clubs) {
     const rows = leagueByTeam.get(club.id) ?? [];
     const byYear = new Map(rows.map((r) => [seasonById.get(r.season_id)!.start_year, r]));
     const current = byYear.get(currentYear);
-    const years = [...(current && current.played >= 10 ? [currentYear] : []), ...Array.from({ length: 6 }, (_, i) => currentYear - 1 - i)].slice(0, 5);
+    const years = [...(current && current.played >= 10 ? [currentYear] : []), ...Array.from({ length: 4 }, (_, i) => currentYear - 1 - i)].slice(0, 3);
     const latest = rows.map((r) => seasonById.get(r.season_id)!).sort((a, b) => b.start_year - a.start_year)[0];
     const league = latest ? compById.get(latest.competition_id)!.name : "";
-    const performance = F.clubPerformance({
+    const labelOf = (y: number) => { const row = byYear.get(y); return row ? seasonById.get(row.season_id)!.label : String(y); };
+    const mine = seasonTeamsByTeam.get(club.id) ?? [];
+    const strength = F.clubStrength({
       league,
       seasons: years.map((y) => {
         const row = byYear.get(y);
         const season = row ? seasonById.get(row.season_id)! : null;
         const comp = season ? compById.get(season.competition_id)! : null;
-        return { label: season?.label ?? String(y), position: row?.position ?? null, teams: row ? standingsBySeason.get(row.season_id)!.length : 20, strength: comp ? Number(comp.strength) : 1, league: comp?.name };
+        return { label: labelOf(y), position: row?.position ?? null, teams: row ? standingsBySeason.get(row.season_id)!.length : 20, strength: comp ? Number(comp.strength) : 1, league: comp?.name };
       }),
-      clTitles: count(clRecent, "winner_team_id", club.id), clFinals: count(clRecent, "runner_up_team_id", club.id),
-    }, params("club", "performance"));
-    if (performance.value === null) continue; // clubs outside the covered leagues stay ungraded for now
+      europe: mine.filter((st) => tierOf.has(st.season_id) && years.includes(seasonById.get(st.season_id)!.start_year)).map((st) => {
+        const season = seasonById.get(st.season_id)!;
+        const comp = compById.get(season.competition_id)!;
+        // A season still being played has no final result yet: count the stage reached so far.
+        return { label: labelOf(season.start_year), competition: comp.name, competitionEs: esName("competition", comp.id, comp.name), tier: tierOf.get(st.season_id)!, result: season.winner_team_id === club.id ? "Winner" : season.runner_up_team_id === club.id ? "Runner-up" : st.stage_reached };
+      }),
+    }, params("club", "strength"));
+    if (strength.value === null) continue; // clubs outside the covered leagues stay ungraded for now
     gradedClubs.push(club);
-    put("club", club.id, "performance", performance);
+    put("club", club.id, "strength", strength);
     const libertadores = count(libertadoresSeasons, "winner_team_id", club.id) + count(libertadoresSeasons, "runner_up_team_id", club.id) > 0;
     const topContinental = libertadores ? libertadoresSeasons : clSeasons;
     put("club", club.id, "history", F.clubHistory({
@@ -128,6 +138,13 @@ runJob("grades", "computed", async () => {
       domesticCups: count(domesticCupSeasons, "winner_team_id", club.id), otherContinental: count(otherContinentalSeasons, "winner_team_id", club.id), worldTitles: count(worldSeasons, "winner_team_id", club.id),
       ...(libertadores ? { topTrophyName: { en: "Copa Libertadores", es: "Copa Libertadores" } } : {}),
     }, params("club", "history")));
+    put("club", club.id, "europe", F.clubEurope({
+      topTitles: count(topContinental, "winner_team_id", club.id), topFinals: count(topContinental, "runner_up_team_id", club.id),
+      secondTitles: count(secondTierSeasons, "winner_team_id", club.id), secondFinals: count(secondTierSeasons, "runner_up_team_id", club.id),
+      worldTitles: count(worldSeasons, "winner_team_id", club.id), superCups: count(superCupSeasons, "winner_team_id", club.id),
+      topSeasons: mine.filter((st) => topSeasonIds.has(st.season_id)).length,
+      ...(libertadores ? { topName: { en: "Copa Libertadores", es: "Copa Libertadores" } } : {}),
+    }, params("club", "europe")));
     put("club", club.id, "fanbase", F.clubFanbase({ pageviews: pageviewsBy.get(`club:${club.id}`) ?? null, capacity: club.stadiums?.capacity ?? null, languages: lang("club", club.id) }, params("club", "fanbase")));
     put("club", club.id, "legends", F.clubLegends({
       players: (alumniByTeam.get(club.id) ?? []).filter((a) => !(a.person_id && currentSquadIds.has(`${club.id}:${a.person_id}`))).map((a) => ({ name: a.person_name, languages: a.wikipedia_languages })),
@@ -138,14 +155,37 @@ runJob("grades", "computed", async () => {
   const personById = new Map(people.map((p) => [p.id, p]));
   const spellsByPerson = new Map<number, Spell[]>();
   for (const s of spells) spellsByPerson.set(s.person_id, [...(spellsByPerson.get(s.person_id) ?? []), s]);
-  const currentSeasonIds = new Set(seasons.filter((s) => s.is_current).map((s) => s.id));
-  const statsByPerson = new Map<number, { apps: number; goals: number; assists: number | null }>();
-  for (const s of stats.filter((x) => currentSeasonIds.has(x.season_id) && compById.get(seasonById.get(x.season_id)!.competition_id)!.kind !== "international")) {
-    const e = statsByPerson.get(s.person_id) ?? { apps: 0, goals: 0, assists: null };
-    e.apps += s.appearances ?? 0; e.goals += s.goals ?? 0;
-    if (s.assists !== null) e.assists = (e.assists ?? 0) + s.assists;
-    statsByPerson.set(s.person_id, e);
+  // Each player's club seasons: matches, goals and assists across the competitions of one season,
+  // with the strength of those competitions weighted by matches played.
+  type Line = { year: number; label: string; apps: number; goals: number; assists: number | null; strengthSum: number; teamSum: number; concededSum: number; leagueApps: number };
+  const standingOf = new Map(standings.filter((x) => x.stage_id === null).map((x) => [`${x.season_id}:${x.team_id}`, x]));
+  const linesByPerson = new Map<number, Map<number, Line>>();
+  for (const s of stats) {
+    const season = seasonById.get(s.season_id);
+    const comp = season ? compById.get(season.competition_id) : undefined;
+    if (!season || !comp || comp.team_kind !== "club" || !s.appearances) continue;
+    const mine = linesByPerson.get(s.person_id) ?? new Map<number, Line>();
+    linesByPerson.set(s.person_id, mine);
+    const line = mine.get(season.start_year) ?? { year: season.start_year, label: season.label, apps: 0, goals: 0, assists: null, strengthSum: 0, teamSum: 0, concededSum: 0, leagueApps: 0 };
+    // Name the season after its league ("2025/26"), not after a calendar-year competition.
+    if (comp.kind === "league" && season.label.includes("/")) line.label = season.label;
+    line.apps += s.appearances; line.goals += s.goals ?? 0; line.strengthSum += s.appearances * Number(comp.strength ?? 1);
+    if (s.assists !== null) line.assists = (line.assists ?? 0) + s.assists;
+    // The club's league finish and goals conceded that season, weighted by the player's league matches.
+    const standing = comp.kind === "league" && s.team_id ? standingOf.get(`${s.season_id}:${s.team_id}`) : undefined;
+    if (standing && standing.played > 0) {
+      const size = standingsBySeason.get(s.season_id)!.filter((x) => x.stage_id === null).length;
+      line.teamSum += s.appearances * (10 - (9 * (standing.position - 1)) / Math.max(1, size - 1)) * Number(comp.strength ?? 1);
+      line.concededSum += s.appearances * (standing.goals_against / standing.played);
+      line.leagueApps += s.appearances;
+    }
+    mine.set(season.start_year, line);
   }
+  const seasonMax = new Map<number, number>();
+  for (const mine of linesByPerson.values()) for (const l of mine.values()) seasonMax.set(l.year, Math.max(seasonMax.get(l.year) ?? 0, l.apps));
+  const linesOf = (id: number): F.SeasonLine[] => [...(linesByPerson.get(id)?.values() ?? [])].sort((a, b) => b.year - a.year)
+    .map((l) => ({ label: l.label, apps: l.apps, goals: l.goals, assists: l.assists, strength: Math.max(0.5, Math.min(1, l.strengthSum / l.apps)), seasonMax: seasonMax.get(l.year) ?? l.apps, current: l.year === currentYear,
+      team: l.leagueApps ? l.teamSum / l.leagueApps : null, conceded: l.leagueApps ? Math.round((100 * l.concededSum) / l.leagueApps) / 100 : null }));
   const age = (birth: string | null) => {
     if (!birth) return null;
     const [y, m, d] = birth.split("-").map(Number);
@@ -166,27 +206,41 @@ runJob("grades", "computed", async () => {
     const national = senior.filter((s) => s.is_national);
     const currentSpell = clubSpells.find((s) => s.is_current && s.team_id);
     const club = currentSpell ? teamById.get(currentSpell.team_id!) : undefined;
-    const season = statsByPerson.get(id);
     const careerApps = clubSpells.reduce((a, s) => a + (s.appearances ?? 0), 0);
+    const careerGoals = clubSpells.reduce((a, s) => a + (s.goals ?? 0), 0);
+    const caps = national.reduce((a, s) => a + (s.appearances ?? 0), 0);
+    // Defenders and goalkeepers, and anyone with no figures of his own, are graded on the club's league record.
+    const own = linesOf(id);
+    const clubLines: F.SeasonLine[] = club ? [currentYear, currentYear - 1, currentYear - 2].flatMap((year) => {
+      const row = (leagueByTeam.get(club.id) ?? []).find((r) => seasonById.get(r.season_id)!.start_year === year && r.stage_id === null);
+      if (!row || row.played < 5) return [];
+      const season = seasonById.get(row.season_id)!;
+      const strength = Number(compById.get(season.competition_id)!.strength ?? 1);
+      const size = standingsBySeason.get(row.season_id)!.filter((x) => x.stage_id === null).length;
+      return [{ label: season.label, apps: 0, goals: 0, assists: null, strength, seasonMax: 1, current: year === currentYear, team: (10 - (9 * (row.position - 1)) / Math.max(1, size - 1)) * strength, conceded: Math.round((100 * row.goals_against) / row.played) / 100, teamOnly: true }];
+    }) : [];
+    const defender = person.position === "DF" || person.position === "GK";
+    const lines = defender ? clubLines : [...own, ...clubLines.filter((c) => !own.some((o) => o.label === c.label))].sort((a, b) => b.label.localeCompare(a.label));
+    // A spell with no end date that is not the current one is taken as a single season, not as lasting until today.
+    const endOf = (s: Spell) => s.end_year ?? (s.is_current ? THIS_YEAR + 1 : s.start_year! + 1);
+    const wonAtClubs = (list: Season[]) => clubSpells.reduce((a, s) => a + (s.team_id && s.start_year ? wonDuring(list, s.team_id, s.start_year, endOf(s)) : 0), 0);
+    const wonWithNation = (list: Season[]) => national.reduce((a, s) => a + (s.team_id && s.start_year ? wonTournament(list, s.team_id, s.start_year, s.end_year ?? THIS_YEAR) : 0), 0);
+    const starts = senior.map((s) => s.start_year).filter((y): y is number => y !== null);
 
-    put("player", id, "current", F.playerCurrent({
-      clubName: club?.name ?? null, clubPerformance: club ? effective("club", club.id, "performance") : null, position: person.position,
-      apps: season?.apps ?? null, goals: season?.goals ?? null, assists: season?.assists ?? null, careerApps,
-    }, params("player", "current")));
-    put("player", id, "career", F.playerCareer({
-      clubApps: careerApps, clubGoals: clubSpells.reduce((a, s) => a + (s.goals ?? 0), 0),
-      caps: national.reduce((a, s) => a + (s.appearances ?? 0), 0), intlGoals: national.reduce((a, s) => a + (s.goals ?? 0), 0),
-      leagueTitles: clubSpells.reduce((a, s) => a + (s.team_id && s.start_year ? wonDuring(leagueSeasons, s.team_id, s.start_year, s.end_year ?? THIS_YEAR + 1) : 0), 0),
-      clTitles: clubSpells.reduce((a, s) => a + (s.team_id && s.start_year ? wonDuring(clSeasons, s.team_id, s.start_year, s.end_year ?? THIS_YEAR + 1) : 0), 0),
-      worldCups: national.reduce((a, s) => a + (s.team_id && s.start_year ? wonTournament(wcSeasons, s.team_id, s.start_year, s.end_year ?? THIS_YEAR) : 0), 0),
-      continentalTitles: national.reduce((a, s) => a + (s.team_id && s.start_year ? wonTournament(contSeasons, s.team_id, s.start_year, s.end_year ?? THIS_YEAR) : 0), 0),
-    }, params("player", "career")));
-    put("player", id, "marketability", F.playerMarketability({ languages: lang("player", id) }, params("player", "marketability")));
-    put("player", id, "potential", F.playerPotential({ current: effective("player", id, "current"), age: age(person.birth_date) }, params("player", "potential")));
+    put("player", id, "form", F.playerForm({ clubName: club?.name ?? null, position: person.position, seasons: lines.slice(0, 2) }, params("player", "form")));
+    put("player", id, "honours", F.playerHonours({
+      clubApps: careerApps, clubGoals: careerGoals, caps, intlGoals: national.reduce((a, s) => a + (s.goals ?? 0), 0),
+      leagueTitles: wonAtClubs(topLeagueSeasons), clTitles: wonAtClubs(clSeasons) + wonAtClubs(libertadoresSeasons), elTitles: wonAtClubs(secondTierSeasons), domesticCups: wonAtClubs(domesticCupSeasons), clubWorld: wonAtClubs(worldSeasons),
+      worldCups: wonWithNation(wcSeasons), continentalTitles: wonWithNation(contSeasons),
+    }, params("player", "honours")));
+    put("player", id, "peak", F.playerPeak({ position: person.position, seasons: lines, careerApps, careerGoals, age: age(person.birth_date), honours: effective("player", id, "honours") }, params("player", "peak")));
+    put("player", id, "longevity", F.playerLongevity({ apps: careerApps + caps, years: starts.length ? THIS_YEAR - Math.min(...starts) : null }, params("player", "longevity")));
+    put("player", id, "popularity", F.popularity("player_popularity", { pageviews: pageviewsBy.get(`player:${id}`) ?? null, languages: lang("player", id) }, params("player", "popularity")));
+    put("player", id, "potential", F.playerPotential({ current: effective("player", id, "form"), age: age(person.birth_date) }, params("player", "potential")));
     put("player", id, "overall", F.overall(playerCats.map((c) => ({ name: { en: c.name, es: esName("grade_category", c.id, c.name) }, weight: Number(c.weight), value: effective("player", id, c.key) }))));
   }
 
-  // ---------- clubs: squad, marketability, overall ----------
+  // ---------- clubs: squad, overall ----------
   const squadByTeam = new Map<number, number[]>();
   for (const s of spells.filter((x) => x.is_current && !x.is_national && x.team_id)) squadByTeam.set(s.team_id!, [...new Set([...(squadByTeam.get(s.team_id!) ?? []), s.person_id])]);
   const graded = (ids: number[], key: string) => ids.map((id) => ({ id, name: personById.get(id)?.name ?? "", grade: effective("player", id, key) })).filter((p): p is { id: number; name: string; grade: number } => p.grade !== null);
@@ -194,52 +248,55 @@ runJob("grades", "computed", async () => {
   for (const club of gradedClubs) {
     const squad = graded(squadByTeam.get(club.id) ?? [], "overall").sort((a, b) => b.grade - a.grade);
     put("club", club.id, "squad", F.squadQuality("club_squad", { grades: squad.map((p) => p.grade), best: squad[0] ? { name: squad[0].name, grade: squad[0].grade } : null }, params("club", "squad")));
-    const stars = graded(squadByTeam.get(club.id) ?? [], "marketability").sort((a, b) => b.grade - a.grade).slice(0, 3);
-    put("club", club.id, "marketability", F.clubMarketability({
-      languages: lang("club", club.id), inChampionsLeague: inCl.has(club.id),
-      clTitles: count(clRecent, "winner_team_id", club.id), clFinals: count(clRecent, "runner_up_team_id", club.id), stars: stars.map((s) => ({ name: s.name, grade: s.grade })),
-    }, params("club", "marketability")));
     put("club", club.id, "overall", F.overall(clubCats.map((c) => ({ name: { en: c.name, es: esName("grade_category", c.id, c.name) }, weight: Number(c.weight), value: effective("club", club.id, c.key) }))));
   }
 
   // ---------- managers ----------
   const matchesByTeam = new Map<number, typeof matches>();
   for (const m of matches) {
-    if (m.status !== "finished" || !m.match_date) continue;
-    for (const id of [m.home_team_id, m.away_team_id]) matchesByTeam.set(id, [...(matchesByTeam.get(id) ?? []), m]);
+    if (m.status !== "finished" || !m.match_date || m.home_score === null || m.away_score === null) continue;
+    for (const id of [m.home_team_id, m.away_team_id]) { const l = matchesByTeam.get(id); if (l) l.push(m); else matchesByTeam.set(id, [m]); }
   }
   const managerSpellsByPerson = new Map<number, ManagerSpell[]>();
   for (const s of managerSpells) managerSpellsByPerson.set(s.person_id, [...(managerSpellsByPerson.get(s.person_id) ?? []), s]);
   const managerCats = categories.filter((c) => c.entity_type === "manager" && !c.is_overall);
   const seasonEnd = (s: Season) => (compById.get(s.competition_id)!.kind === "international" ? `${s.start_year}-07-15` : `${s.end_year}-06-01`);
+  const shiftYears = (date: string, years: number) => `${Number(date.slice(0, 4)) + years}${date.slice(4)}`;
+  const strengthOfSeason = (id: number) => Number(compById.get(seasonById.get(id)?.competition_id ?? -1)?.strength ?? 1);
   for (const [id, mine] of managerSpellsByPerson) {
     if (!mine.some((s) => s.is_current)) continue;
     const dated = mine.map((s) => ({ ...s, from: s.start_date ?? (s.start_year ? `${s.start_year}-07-01` : null), to: s.end_date ?? (s.end_year ? `${s.end_year}-06-30` : s.is_current || !s.end_year ? TODAY : null) }));
     const record = { played: 0, won: 0, drawn: 0, lost: 0 };
-    const titles = { leagueTitles: 0, clTitles: 0, elTitles: 0, worldCups: 0, continentalTitles: 0 };
+    const titles = { leagueTitles: 0, clTitles: 0, elTitles: 0, domesticCups: 0, clubWorld: 0, worldCups: 0, continentalTitles: 0 };
+    let strengthSum = 0, expectedSum = 0, expectedWeight = 0;
+    const managed = new Set<number>();
     for (const s of dated) {
       if (!s.team_id || !s.from || !s.to) continue;
+      // The same club in the five years either side of the spell: what it averaged without this manager.
+      const [windowFrom, windowTo] = [shiftYears(s.from, -5), shiftYears(s.to, 5)];
+      const spell = { played: 0, points: 0 }, around = { played: 0, points: 0 };
       for (const m of matchesByTeam.get(s.team_id) ?? []) {
-        if (m.match_date! < s.from || m.match_date! > s.to) continue;
+        const date = m.match_date!;
+        if (date < windowFrom || date > windowTo) continue;
         const own = m.home_team_id === s.team_id ? m.home_score! : m.away_score!;
         const other = m.home_team_id === s.team_id ? m.away_score! : m.home_score!;
-        record.played++;
+        const points = own > other ? 3 : own === other ? 1 : 0;
+        if (date < s.from || date > s.to) { around.played++; around.points += points; continue; }
+        spell.played++; spell.points += points;
+        record.played++; strengthSum += strengthOfSeason(m.season_id);
         if (own > other) record.won++; else if (own === other) record.drawn++; else record.lost++;
       }
+      if (spell.played > 0) managed.add(s.team_id);
+      if (spell.played > 0 && around.played >= 30) { expectedSum += spell.played * (around.points / around.played); expectedWeight += spell.played; }
       const during = (list: Season[]) => list.filter((x) => x.winner_team_id === s.team_id && seasonEnd(x) >= s.from! && seasonEnd(x) <= s.to!).length;
-      titles.leagueTitles += during(leagueSeasons); titles.clTitles += during(clSeasons); titles.elTitles += during(elSeasons);
+      titles.leagueTitles += during(topLeagueSeasons); titles.clTitles += during(clSeasons) + during(libertadoresSeasons); titles.elTitles += during(secondTierSeasons);
+      titles.domesticCups += during(domesticCupSeasons); titles.clubWorld += during(worldSeasons);
       titles.worldCups += during(wcSeasons); titles.continentalTitles += during(contSeasons);
     }
-    const starts = mine.map((s) => s.start_year).filter((y): y is number => y !== null);
-    const tenures = mine.filter((s) => s.start_year !== null).map((s) => ({ years: (s.end_year ?? THIS_YEAR) - s.start_year!, team: (s.team_id ? teamById.get(s.team_id)?.name : null) ?? s.team_name ?? "" })).sort((a, b) => b.years - a.years);
-    const currentClub = mine.find((s) => s.is_current && s.team_id && teamById.get(s.team_id)?.kind === "club");
-    const young = currentClub ? spells.filter((s) => s.is_current && s.team_id === currentClub.team_id && !s.is_national && (s.appearances ?? 0) >= (params("manager", "development").minApps ?? F.DEFAULTS.manager_development.minApps))
-      .map((s) => personById.get(s.person_id)).filter((p) => p && age(p.birth_date) !== null && age(p.birth_date)! <= (params("manager", "development").maxAge ?? F.DEFAULTS.manager_development.maxAge)).map((p) => p!.name) : [];
-
-    put("manager", id, "results", F.managerResults(record, params("manager", "results")));
+    put("manager", id, "results", F.managerResults({ ...record, expectedPpg: expectedWeight >= record.played / 2 && expectedWeight > 0 ? Math.round((100 * expectedSum) / expectedWeight) / 100 : null }, params("manager", "results")));
     put("manager", id, "trophies", F.managerTrophies(titles, params("manager", "trophies")));
-    put("manager", id, "longevity", F.managerLongevity({ careerYears: starts.length ? THIS_YEAR - Math.min(...starts) : null, longestTenureYears: tenures[0]?.years ?? null, longestTenureTeam: tenures[0]?.team || null }, params("manager", "longevity")));
-    put("manager", id, "development", F.managerDevelopment({ teamName: currentClub ? teamById.get(currentClub.team_id!)!.name : null, youngRegulars: [...new Set(young)] }, params("manager", "development")));
+    put("manager", id, "record", F.managerRecord({ played: record.played, won: record.won, strength: record.played ? Math.max(0.5, Math.min(1, strengthSum / record.played)) : 1, teams: managed.size }, params("manager", "record")));
+    put("manager", id, "popularity", F.popularity("manager_popularity", { pageviews: pageviewsBy.get(`manager:${id}`) ?? null, languages: lang("manager", id) }, params("manager", "popularity")));
     put("manager", id, "overall", F.overall(managerCats.map((c) => ({ name: { en: c.name, es: esName("grade_category", c.id, c.name) }, weight: Number(c.weight), value: effective("manager", id, c.key) }))));
   }
 
