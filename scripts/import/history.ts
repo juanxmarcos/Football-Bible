@@ -10,7 +10,7 @@ import { qid, sparql } from "./lib/wikidata";
 
 type Entry = {
   slug: string; label: string; name?: string; es: { name: string; slug: string };
-  kind: "cup" | "international"; teamKind: "club" | "national"; country?: string; confederation?: string; founded?: number; order: number; format: string; formatEs: string;
+  kind: "cup" | "international"; teamKind: "club" | "national"; /** Other Wikidata items whose editions belong to this competition (an earlier name, e.g. the UEFA Cup). */ also?: string[]; country?: string; confederation?: string; founded?: number; order: number; format: string; formatEs: string;
 };
 
 const only = process.argv.find((a) => a.startsWith("--only="))?.split("=")[1];
@@ -38,7 +38,12 @@ const COMPETITIONS: Entry[] = [
   { slug: "nations-league", label: "UEFA Nations League", es: { name: "Liga de Naciones de la UEFA", slug: "liga-de-naciones" }, kind: "international", teamKind: "national", confederation: "UEFA", founded: 2018, order: 108, format: "A league of European national teams that ends with a four-team finals.", formatEs: "Una liga de selecciones europeas que termina con una fase final a cuatro." },
   { slug: "confederations-cup", label: "FIFA Confederations Cup", es: { name: "Copa FIFA Confederaciones", slug: "copa-confederaciones" }, kind: "international", teamKind: "national", founded: 1992, order: 109, format: "Contested by the continental champions from 1992 to 2017.", formatEs: "Disputada por los campeones continentales entre 1992 y 2017." },
   // Already covered competitions whose roll of honour has gaps.
-  { slug: "europa-league", label: "UEFA Europa League", es: { name: "", slug: "" }, kind: "cup", teamKind: "club", order: 70, format: "", formatEs: "" },
+  { slug: "europa-league", label: "UEFA Europa League", also: ["Q715496"], es: { name: "", slug: "" }, kind: "cup", teamKind: "club", order: 70, format: "", formatEs: "" },
+  { slug: "intercontinental-cup", label: "Intercontinental Cup", es: { name: "Copa Intercontinental", slug: "copa-intercontinental" }, kind: "cup", teamKind: "club", founded: 1960, order: 77, format: "Played between the champions of Europe and South America until 2004.", formatEs: "La disputaban los campeones de Europa y Sudamérica hasta 2004." },
+  { slug: "supercopa-de-espana", label: "Supercopa de España", es: { name: "Supercopa de España", slug: "supercopa-de-espana" }, kind: "cup", teamKind: "club", country: "spain", confederation: "UEFA", founded: 1982, order: 130, format: "Season-opening trophy between the league and cup winners (four clubs since 2020).", formatEs: "Trofeo entre los campeones de Liga y Copa (cuatro clubes desde 2020)." },
+  { slug: "community-shield", label: "FA Community Shield", es: { name: "Community Shield", slug: "community-shield" }, kind: "cup", teamKind: "club", country: "england", confederation: "UEFA", founded: 1908, order: 131, format: "One match between the league champions and the FA Cup winners.", formatEs: "Un partido entre el campeón de liga y el de la FA Cup." },
+  { slug: "supercoppa-italiana", label: "Supercoppa Italiana", es: { name: "Supercopa de Italia", slug: "supercopa-de-italia" }, kind: "cup", teamKind: "club", country: "italy", confederation: "UEFA", founded: 1988, order: 132, format: "Trophy between the league and cup winners (four clubs since 2023).", formatEs: "Trofeo entre los campeones de liga y copa (cuatro clubes desde 2023)." },
+  { slug: "trophee-des-champions", label: "Trophée des Champions", es: { name: "Supercopa de Francia", slug: "supercopa-de-francia" }, kind: "cup", teamKind: "club", country: "france", confederation: "UEFA", founded: 1995, order: 133, format: "One match between the league champions and the cup winners.", formatEs: "Un partido entre el campeón de liga y el de copa." },
   { slug: "copa-america", label: "Copa América", es: { name: "", slug: "" }, kind: "international", teamKind: "national", order: 100, format: "", formatEs: "" },
 ];
 
@@ -71,8 +76,9 @@ runJob("history", "wikidata", async () => {
       }
 
       // 2. Editions with winners, and finals with both finalists (two small queries).
-      const editions = await sparql(`SELECT ?s ?label ?winner WHERE { ?s wdt:P3450 wd:${wikidata} ; rdfs:label ?label FILTER (lang(?label) = "en") OPTIONAL { ?s wdt:P1346 ?winner } }`);
-      const finals = await sparql(`SELECT ?s ?winner ?team WHERE { ?s wdt:P3450 wd:${wikidata} . ?final wdt:P361 ?s ; wdt:P585 ?d . OPTIONAL { ?final wdt:P1346 ?winner } OPTIONAL { ?final wdt:P710|wdt:P1923 ?team } }`);
+      const sources = [wikidata, ...(entry.also ?? [])].map((q) => `wd:${q}`).join(" ");
+      const editions = await sparql(`SELECT ?s ?label ?winner WHERE { VALUES ?comp { ${sources} } ?s wdt:P3450 ?comp ; rdfs:label ?label FILTER (lang(?label) = "en") OPTIONAL { ?s wdt:P1346 ?winner } }`);
+      const finals = await sparql(`SELECT ?s ?winner ?team WHERE { VALUES ?comp { ${sources} } ?s wdt:P3450 ?comp . ?final wdt:P361 ?s ; wdt:P585 ?d . OPTIONAL { ?final wdt:P1346 ?winner } OPTIONAL { ?final wdt:P710|wdt:P1923 ?team } }`);
 
       type Result = { label: string; winner?: string; teams: Set<string> };
       const bySeason = new Map<string, Result>();

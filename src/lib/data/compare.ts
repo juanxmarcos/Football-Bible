@@ -5,10 +5,14 @@ import { getClub } from "./clubs";
 import { getEntityGrades, getGradeConfig, type EntityType, type GradeLabel } from "./grades";
 import { getNationalTeam } from "./national";
 import { getPerson } from "./people";
+import { getPersonBanner, getTeamBanner, getTeamPhotoBanner, unwrap, type TeamBanner as Banner } from "./shared";
+import { supabasePublic } from "@/lib/supabase/public";
 
 /** One row of the comparison: a label and one value per entity. `better` says which direction wins the highlight. */
 export type CompareRow = { label: string; values: (string | number | null)[]; better: "high" | "low" | null; isGrade?: boolean; isOverall?: boolean };
-export type Comparison = { type: EntityType; entities: { id: number; name: string; slug: string; subtitle: string | null; photo: string | null }[]; facts: CompareRow[]; grades: CompareRow[]; labels: GradeLabel[] };
+const DOMESTIC_CUPS = new Set(["fa-cup", "efl-cup", "copa-del-rey", "coppa-italia", "dfb-pokal", "coupe-de-france", "taca-de-portugal", "knvb-cup", "copa-do-brasil"]);
+
+export type Comparison = { type: EntityType; entities: { id: number; name: string; slug: string; subtitle: string | null; photo: string | null; banner: Banner | null }[]; facts: CompareRow[]; grades: CompareRow[]; labels: GradeLabel[] };
 
 export async function getComparison(locale: Locale, type: EntityType, slugs: string[]): Promise<Comparison | null> {
   "use cache";
@@ -18,19 +22,20 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
   const t = getDictionary(locale);
   const { categories, labels } = await getGradeConfig(locale);
   const cats = categories.filter((c) => c.entityType === type);
-  type Loaded = { id: number; name: string; slug: string; subtitle: string | null; photo?: string | null; facts: Record<string, string | number | null> };
-  const sum = (list: { won: string[] }[], test: (slug: string) => boolean, rows: { competition: { slug: string }; won: string[] }[]) => rows.filter((r) => test(r.competition.slug)).reduce((a, r) => a + r.won.length, 0) + list.length * 0;
+  type Loaded = { id: number; name: string; slug: string; subtitle: string | null; photo?: string | null; photoRef?: { url: string; credit: string | null; sourceUrl: string | null } | null; facts: Record<string, string | number | null> };
 
   const loaded: (Loaded | null)[] = await Promise.all(slugs.map(async (slug): Promise<Loaded | null> => {
     if (type === "club") {
       const c = await getClub(locale, slug);
       if (!c) return null;
-      const current = c.seasons.find((s) => s.isCurrent);
-      const isLeague = (s: string) => !["champions-league", "liga-de-campeones", "europa-league", "liga-europa"].includes(s);
+      const count = (test: (c: { key?: string; kind?: string }) => boolean) => c.titles.filter((r) => test(r.competition)).reduce((a, r) => a + r.won.length, 0);
+      const is = (key: string) => (x: { key?: string }) => x.key === key;
       return { id: c.id, name: c.name, slug: c.slug, subtitle: c.country, facts: {
         [t.common.country]: c.country, [t.common.founded]: c.foundedYear, [t.common.stadium]: c.stadium?.name ?? null, [t.common.capacity]: c.stadium?.capacity ?? null,
-        [t.compareRows.leagueTitles]: sum([], isLeague, c.titles), [t.compareRows.clTitles]: sum([], (s) => s === "champions-league" || s === "liga-de-campeones", c.titles),
-        [t.compareRows.leaguePosition]: current?.position ?? null, [t.table.pointsLong]: current?.points ?? null,
+        [t.compareRows.leagueTitles]: count((x) => x.kind === "league"), [t.compareRows.domesticCups]: count((x) => DOMESTIC_CUPS.has(x.key ?? "")),
+        [t.compareRows.clTitles]: count(is("champions-league")), [t.compareRows.elTitles]: count(is("europa-league")),
+        [t.compareRows.clubWorldCups]: count(is("club-world-cup")), [t.compareRows.intercontinental]: count(is("intercontinental-cup")),
+        [t.compareRows.totalTrophies]: count(() => true),
       } };
     }
     if (type === "national_team") {
@@ -48,7 +53,7 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
     if (!p) return null;
     if (type === "player") {
       const total = (rows: { appearances: number | null; goals: number | null }[], key: "appearances" | "goals") => (rows.some((r) => r[key] !== null) ? rows.reduce((a, r) => a + (r[key] ?? 0), 0) : null);
-      return { id: p.id, name: p.name, slug: p.slug, subtitle: p.currentTeam?.name ?? null, photo: p.photo?.url, facts: {
+      return { id: p.id, name: p.name, slug: p.slug, subtitle: p.currentTeam?.name ?? null, photo: p.photo?.url, photoRef: p.photo, facts: {
         [t.person.age]: p.age, [t.person.nationality]: p.country, [t.person.position]: p.position ? t.person.positions[p.position] : null, [t.person.currentClub]: p.currentTeam?.name ?? null,
         [t.person.height]: p.heightCm ? `${(p.heightCm / 100).toFixed(2)} m` : null,
         [t.compareRows.leagueApps]: total(p.clubCareer, "appearances"), [t.compareRows.leagueGoals]: total(p.clubCareer, "goals"),
@@ -57,7 +62,7 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
     }
     const played = p.managerCareer.reduce((a, r) => a + r.played, 0);
     const won = p.managerCareer.reduce((a, r) => a + r.won, 0);
-    return { id: p.id, name: p.name, slug: p.slug, subtitle: p.currentManagedTeam?.name ?? null, photo: p.photo?.url, facts: {
+    return { id: p.id, name: p.name, slug: p.slug, subtitle: p.currentManagedTeam?.name ?? null, photo: p.photo?.url, photoRef: p.photo, facts: {
       [t.person.age]: p.age, [t.person.nationality]: p.country, [t.person.currentTeam]: p.currentManagedTeam?.name ?? null,
       [t.compareRows.matches]: played || null, [t.person.winPct]: played ? Math.round((1000 * won) / played) / 10 : null, [t.compareRows.teamsManaged]: p.managerCareer.length || null,
     } };
@@ -65,9 +70,31 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
   if (loaded.some((e) => e === null)) return null;
   const entities = loaded as Loaded[];
 
-  // Rows where a lower number is the better one.
-  const lowerWins = new Set([t.compareRows.leaguePosition]);
-  const neutral = new Set([t.common.founded, t.person.age, t.compareRows.teamsManaged]);
+  // Head to head: how often each side has beaten the other(s) in the matches we hold.
+  if (type === "club" || type === "national_team") {
+    const ids = entities.map((e) => e.id);
+    const games: { home_team_id: number; away_team_id: number; home_score: number | null; away_score: number | null; home_pens: number | null; away_pens: number | null }[] = [];
+    for (let from = 0; from < 5000; from += 1000) {
+      const page = unwrap(await supabasePublic.from("matches").select("home_team_id, away_team_id, home_score, away_score, home_pens, away_pens").in("home_team_id", ids).in("away_team_id", ids).eq("status", "finished").order("id").range(from, from + 999), "head to head");
+      games.push(...page);
+      if (page.length < 1000) break;
+    }
+    const wins = new Map(ids.map((id) => [id, 0]));
+    let draws = 0;
+    for (const g of games) {
+      if (g.home_score === null || g.away_score === null) continue;
+      if (g.home_score > g.away_score) wins.set(g.home_team_id, wins.get(g.home_team_id)! + 1);
+      else if (g.home_score < g.away_score) wins.set(g.away_team_id, wins.get(g.away_team_id)! + 1);
+      else draws++;
+    }
+    for (const e of entities) { e.facts[t.compareRows.winsAgainst] = games.length ? wins.get(e.id)! : null; e.facts[t.compareRows.drawsAgainst] = games.length ? draws : null; }
+  }
+
+  const banners = await Promise.all(entities.map(async (e): Promise<Banner | null> =>
+    type === "club" ? (await getTeamBanner(e.id)) ?? (await getTeamPhotoBanner(e.id)) : type === "national_team" ? getTeamPhotoBanner(e.id) : getPersonBanner(e.id, e.slug, e.photoRef ?? null)));
+
+  const lowerWins = new Set<string>();
+  const neutral = new Set([t.common.founded, t.person.age, t.compareRows.teamsManaged, t.compareRows.drawsAgainst]);
   const facts: CompareRow[] = Object.keys(entities[0].facts).map((label) => {
     const values = entities.map((e) => e.facts[label] ?? null);
     const numeric = values.some((v) => typeof v === "number");
@@ -79,5 +106,5 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
     label: c.name, isGrade: true, isOverall: c.isOverall, better: "high",
     values: all.map((g) => (c.isOverall ? g?.overall?.value : g?.categories.find((x) => x.key === c.key)?.value) ?? null),
   }));
-  return { type, entities: entities.map(({ id, name, slug, subtitle, photo }) => ({ id, name, slug, subtitle, photo: photo ?? null })), facts, grades, labels };
+  return { type, entities: entities.map(({ id, name, slug, subtitle, photo }, i) => ({ id, name, slug, subtitle, photo: photo ?? null, banner: banners[i] })), facts, grades, labels };
 }

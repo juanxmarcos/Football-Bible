@@ -56,7 +56,7 @@ export type ClubDetail = {
   seasons: ClubSeasonRecord[];
   allSeasons: ClubSeason[];
   alumni: { name: string; slug: string | null; languages: number }[];
-  titles: { competition: { slug: string; name: string }; won: string[]; runnerUp: string[] }[];
+  titles: { competition: { slug: string; name: string; /** English slug, the same in every language. */ key?: string; kind?: string }; won: string[]; runnerUp: string[] }[];
   recentMatches: { id: number; date: string | null; competition: string; home: TeamRef; away: TeamRef; homeScore: number; awayScore: number }[];
 };
 
@@ -74,8 +74,8 @@ export async function getClub(locale: Locale, slug: string): Promise<ClubDetail 
     supabasePublic.from("standings")
       .select("position, played, won, drawn, lost, goals_for, goals_against, points, seasons!inner(slug, label, is_current, start_year, competitions!inner(id, slug, name))")
       .eq("team_id", id),
-    supabasePublic.from("seasons").select("label, start_year, competitions!inner(id, slug, name, sort_order)").eq("winner_team_id", id),
-    supabasePublic.from("seasons").select("label, start_year, competitions!inner(id, slug, name, sort_order)").eq("runner_up_team_id", id),
+    supabasePublic.from("seasons").select("label, start_year, competitions!inner(id, slug, name, kind, sort_order)").eq("winner_team_id", id).limit(1000),
+    supabasePublic.from("seasons").select("label, start_year, competitions!inner(id, slug, name, kind, sort_order)").eq("runner_up_team_id", id).limit(1000),
     supabasePublic.from("matches")
       .select(`id, match_date, home_score, away_score, seasons!inner(competitions!inner(id, name)),
                home:teams!matches_home_team_id_fkey(id, slug, name, kind), away:teams!matches_away_team_id_fkey(id, slug, name, kind)`)
@@ -84,7 +84,7 @@ export async function getClub(locale: Locale, slug: string): Promise<ClubDetail 
   ]);
 
   const team = unwrap(teamRes, "getClub");
-  type Comp = { id: number; slug: string; name: string; sort_order?: number };
+  type Comp = { id: number; slug: string; name: string; kind?: string; sort_order?: number };
   const standings = unwrap(standingsRes, "club standings");
   const won = unwrap(wonRes, "club titles");
   const runner = unwrap(runnerRes, "club finals");
@@ -99,11 +99,11 @@ export async function getClub(locale: Locale, slug: string): Promise<ClubDetail 
   const compTr = await getTranslations("competition", compIds, locale);
   const comp = (c: Comp) => ({ slug: compTr.get(c.id)?.slug ?? c.slug, name: compTr.get(c.id)?.name ?? c.name });
 
-  const titles = new Map<number, { order: number; competition: { slug: string; name: string }; won: [number, string][]; runnerUp: [number, string][] }>();
+  const titles = new Map<number, { order: number; competition: { slug: string; name: string; key?: string; kind?: string }; won: [number, string][]; runnerUp: [number, string][] }>();
   for (const [rows, key] of [[won, "won"], [runner, "runnerUp"]] as const) {
     for (const s of rows) {
       const c = compOf(s);
-      if (!titles.has(c.id)) titles.set(c.id, { order: c.sort_order ?? 0, competition: comp(c), won: [], runnerUp: [] });
+      if (!titles.has(c.id)) titles.set(c.id, { order: c.sort_order ?? 0, competition: { ...comp(c), key: c.slug, kind: c.kind }, won: [], runnerUp: [] });
       titles.get(c.id)![key].push([s.start_year, s.label]);
     }
   }

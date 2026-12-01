@@ -79,7 +79,7 @@ export default async function MatchupPage({ params }: Props) {
   );
 
   return (
-    <CompareShell locale={lang} segment={segment} picked={comparison.entities.map(({ name, slug }) => ({ name, slug }))}>
+    <CompareShell locale={lang} segment={segment} picked={comparison.entities.map(({ name, slug }) => ({ name, slug }))} banners={comparison.entities.map((e) => e.banner)}>
       <div className="my-5"><AdSlot placement="leaderboard" locale={lang} /></div>
       {/* On a phone the label column stays pinned and the entity columns scroll sideways; on desktop all fit. */}
       <div className="card overflow-x-auto">

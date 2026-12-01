@@ -24,13 +24,23 @@ export function Backdrop({ banner }: { banner: Banner | null }) {
  * The top of every page: backdrop photo, breadcrumbs, then badge, title, subtitle and an optional aside
  * (the grade ring), all in white over the photo. The photo's credit is shown as its licence requires.
  */
-export function PageHero({ banner, crumbs, badge, title, subtitle, aside, locale, children }: {
-  banner: Banner | null; crumbs?: Crumb[]; badge?: React.ReactNode; title: React.ReactNode; subtitle?: React.ReactNode; aside?: React.ReactNode; locale: Locale; children?: React.ReactNode;
+export function PageHero({ banner, banners, crumbs, badge, title, subtitle, aside, locale, children }: {
+  banner: Banner | null; /** Several photos side by side (compare pages); used instead of `banner`. */ banners?: (Banner | null)[]; crumbs?: Crumb[]; badge?: React.ReactNode; title: React.ReactNode; subtitle?: React.ReactNode; aside?: React.ReactNode; locale: Locale; children?: React.ReactNode;
 }) {
   const t = getDictionary(locale);
   return (
     <header className="relative -mt-6 mb-6 pb-4 pt-6 text-white sm:-mt-8 sm:pt-8">
-      <Backdrop banner={banner} />
+      {banners && banners.some(Boolean) ? (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-1/2 -z-10 flex w-screen -translate-x-1/2 overflow-hidden bg-ink">
+          {banners.map((b, i) => (
+            <div key={i} className="relative h-full flex-1 overflow-hidden border-r border-black/60 last:border-0">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {b && <img src={b.url} alt="" decoding="async" className={`h-full w-full object-cover ${b.blur ? "scale-125 object-[50%_25%] blur-2xl saturate-150" : "object-[50%_30%]"}`} />}
+            </div>
+          ))}
+          <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/45 to-black/80" />
+        </div>
+      ) : <Backdrop banner={banner} />}
       {crumbs && <Breadcrumbs items={crumbs} tone="dark" />}
       <div className="flex min-h-[9rem] items-end gap-3 pb-1 sm:min-h-[12rem] sm:gap-5">
         {badge && <span className="shrink-0 rounded-2xl bg-white/95 p-1.5 shadow-lg sm:p-2">{badge}</span>}
@@ -41,7 +51,10 @@ export function PageHero({ banner, crumbs, badge, title, subtitle, aside, locale
         {aside}
       </div>
       {children}
-      {banner && !banner.blur && (
+      {banners && banners.some((b) => b && !b.blur) && (
+        <p className="mt-2 truncate text-[10px] text-white/60">{t.person.photo}: {banners.filter((b): b is Banner => Boolean(b && !b.blur)).map((b) => b.credit ?? "Wikimedia Commons").join(" · ")}</p>
+      )}
+      {!banners && banner && !banner.blur && (
         <p className="mt-2 truncate text-[10px] text-white/60">
           {banner.caption ? `${banner.caption} · ` : ""}{t.person.photo}:{" "}
           {banner.sourceUrl ? <a href={banner.sourceUrl} rel="noopener nofollow" className="underline-offset-2 hover:underline">{banner.credit ?? "Wikimedia Commons"}</a> : banner.credit}

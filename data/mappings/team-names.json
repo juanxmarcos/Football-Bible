@@ -17,6 +17,7 @@
     "Austria Wien": "Q131209",
     "FC Red Bull Salzburg": "Q994811",
     "LASK Linz": "Q392310",
+    "Rapid Wien": "Q131215",
     "RB Salzburg": "Q994811",
     "SK Sturm Graz": "Q124007617"
   },
@@ -114,6 +115,7 @@
     "Viktoria Plzeň": "Q206838"
   },
   "denmark": {
+    "Aarhus GF": "Q301431",
     "FC København": "Q188430",
     "FC Nordsjælland": "Q210025"
   },
@@ -228,6 +230,7 @@
     "AS Monaco": "Q180305",
     "AS Monaco FC": "Q180305",
     "AS Nancy Lorraine": "Q19523",
+    "AS Saint-Etienne": "Q19521",
     "AS Saint-Étienne": "Q19521",
     "Clermont Foot 63": "Q870182",
     "Dijon FCO": "Q503317",
@@ -260,6 +263,7 @@
     "SM Caen": "Q193377",
     "Stade Brestois 29": "Q218372",
     "Stade de Reims": "Q208228",
+    "Stade Reims": "Q208228",
     "Stade Rennais": "Q19509",
     "Stade Rennais FC 1901": "Q19509",
     "Toulouse FC": "Q19518"
@@ -293,6 +297,8 @@
     "Hertha BSC": "Q102720",
     "Holstein Kiel": "Q157828",
     "RB Leipzig": "Q702455",
+    "Rot-Weiss Essen": "Q155218",
+    "Saarbrucken": "Q157463",
     "SC Freiburg": "Q106394",
     "SC Paderborn 07": "Q160532",
     "SpVgg Greuther Fürth": "Q153539",
@@ -310,6 +316,10 @@
     "AEK Athen": "Q201584",
     "Olympiakos Piraeus": "Q19628",
     "PAE AEK": "Q201584"
+  },
+  "hungary": {
+    "Budapest Honved SE": "Q275612",
+    "Budapesti Voros Lobogo": "Q208406"
   },
   "israel": {
     "Maccabi Tel Aviv": "Q223728"
@@ -367,6 +377,10 @@
     "FK Astana": "Q779698",
     "FK Kairat": "Q420594"
   },
+  "luxembourg": {
+    "Spora Luxemburg": "Q2329903",
+    "Stade Dudelange": "Q221752"
+  },
   "netherlands": {
     "ADO Den Haag": "Q24904",
     "AFC Ajax": "Q81888",
@@ -404,6 +418,9 @@
     "VVV-Venlo": "Q24689",
     "Willem II": "Q332664"
   },
+  "northern-ireland": {
+    "Glenavon FC": "Q1130432"
+  },
   "norway": {
     "FK Bodø/Glimt": "Q478167",
     "Viking FK": "Q211177"
@@ -424,6 +441,8 @@
     "FBC Melgar": "Q602542"
   },
   "poland": {
+    "Gwardia Warszawa": "Q770080",
+    "Legia Warsaw": "Q193749",
     "Legia Warszawa": "Q193749"
   },
   "portugal": {
@@ -466,6 +485,7 @@
   },
   "romania": {
     "CFR Cluj": "Q205998",
+    "Dinamo Bucuresti": "Q204237",
     "FC Steaua Bucureşti": "Q179658",
     "Oţelul Galaţi": "Q220863"
   },
@@ -477,19 +497,24 @@
     "Zenit St. Petersburg": "Q29108"
   },
   "scotland": {
-    "Celtic FC": "Q19593"
+    "Celtic FC": "Q19593",
+    "Hibernian FC": "Q192597",
+    "Rangers": "Q19597"
   },
   "serbia": {
     "Crvena Zvezda": "Q173009",
-    "FK Crvena Zvezda": "Q173009"
+    "FK Crvena Zvezda": "Q173009",
+    "Partizan Belgrade": "Q188656"
   },
   "slovakia": {
+    "SK Slovan Bratislava": "Q192253",
     "ŠK Slovan Bratislava": "Q192253"
   },
   "slovenia": {
     "NK Maribor": "Q210530"
   },
   "spain": {
+    "Athletic Bilbao": "Q8687",
     "Athletic Club": "Q8687",
     "Atlético Madrid": "Q8701",
     "CA Osasuna": "Q10286",
@@ -528,6 +553,7 @@
     "Real Zaragoza": "Q10308",
     "SD Eibar": "Q770740",
     "SD Huesca": "Q11971",
+    "Sevilla": "Q10329",
     "Sevilla FC": "Q10329",
     "Sporting Gijón": "Q12278",
     "UD Almería": "Q10407",
@@ -536,11 +562,15 @@
     "Villarreal CF": "Q12297"
   },
   "sweden": {
+    "Djurgardens IF": "Q622430",
+    "IFK Norrkoping": "Q329607",
     "Malmö FF": "Q204881"
   },
   "switzerland": {
     "BSC Young Boys": "Q190526",
-    "FC Basel 1893": "Q189671"
+    "FC Basel 1893": "Q189671",
+    "Grasshoppers Zurich": "Q201360",
+    "Servette Geneve": "Q219235"
   },
   "turkey": {
     "Beşiktaş": "Q172567",

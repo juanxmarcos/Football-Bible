@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { PageHero } from "@/components/PageHero";
+import { PageHero, type Banner } from "@/components/PageHero";
 import { getDefaultBanner } from "@/lib/data/shared";
 import { ComparePicker } from "@/components/ComparePicker";
 import { getDictionary, type Locale } from "@/lib/i18n";
@@ -7,7 +7,7 @@ import { getRanking } from "@/lib/data/grades";
 import { TYPE_SEGMENTS, urls, type TypeSegment } from "@/lib/urls";
 
 /** Heading, type tabs, picker and suggested match-ups shared by the compare pages. */
-export async function CompareShell({ locale, segment, picked, children }: { locale: Locale; segment: TypeSegment; picked: { name: string; slug: string }[]; children?: React.ReactNode }) {
+export async function CompareShell({ locale, segment, picked, banners, children }: { locale: Locale; segment: TypeSegment; picked: { name: string; slug: string }[]; banners?: (Banner | null)[]; children?: React.ReactNode }) {
   const t = getDictionary(locale);
   const type = TYPE_SEGMENTS[segment];
   // Suggestions: neighbours at the top of the rankings.
@@ -15,7 +15,7 @@ export async function CompareShell({ locale, segment, picked, children }: { loca
   const pairs = [[0, 1], [2, 3], [0, 2], [4, 5], [1, 3], [6, 7]].filter(([a, b]) => top[a] && top[b]).map(([a, b]) => [top[a], top[b]]);
   return (
     <div>
-      <PageHero locale={locale} banner={getDefaultBanner(`compare-${segment}`)} crumbs={[
+      <PageHero locale={locale} banner={getDefaultBanner(`compare-${segment}`)} banners={banners} crumbs={[
         { name: t.common.home, href: urls.home(locale) }, { name: t.grades.compare, href: urls.compare(locale) },
         ...(picked.length ? [{ name: picked.map((p) => p.name).join(` ${t.grades.vs} `), href: urls.compare(locale, segment, picked.map((p) => p.slug)) }] : []),
       ]}
