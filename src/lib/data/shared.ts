@@ -1,4 +1,5 @@
 import { cacheLife, cacheTag } from "next/cache";
+import genericBanners from "./generic-banners.json";
 import { supabasePublic } from "@/lib/supabase/public";
 import type { Locale } from "@/lib/i18n";
 
@@ -84,7 +85,7 @@ export async function getPersonPhotos(ids: number[]): Promise<Record<number, str
   return Object.fromEntries(rows.map((r) => [r.id, r.photo_url as string]));
 }
 
-export type TeamBanner = { url: string; credit: string | null; sourceUrl: string | null; caption: string | null };
+export type TeamBanner = { url: string; credit: string | null; sourceUrl: string | null; caption: string | null; blur?: boolean };
 
 /** The stadium photo of a team, used as the banner on its own page and on its players' pages. */
 export async function getTeamBanner(teamId: number): Promise<TeamBanner | null> {
@@ -96,58 +97,43 @@ export async function getTeamBanner(teamId: number): Promise<TeamBanner | null> 
   return stadium?.image_url ? { url: stadium.image_url, credit: stadium.image_credit, sourceUrl: stadium.image_source_url, caption: stadium.name } : null;
 }
 
-/**
- * A stadium photo for pages that are not about one club: picked from the largest stadiums we hold a photo
- * of, and always the same one for the same seed, so each page keeps its own picture.
- */
-export async function getDefaultBanner(seed: string): Promise<TeamBanner | null> {
-  "use cache";
-  cacheLife("days");
-  cacheTag("clubs");
-  const rows = unwrap(await supabasePublic.from("stadiums").select("name, image_url, image_credit, image_source_url").not("image_url", "is", null).not("capacity", "is", null).order("capacity", { ascending: false }).limit(16), "default banner");
-  if (rows.length === 0) return null;
+/** A neutral football photo for pages about no one in particular; the same seed always gets the same one. */
+export function getDefaultBanner(seed: string): TeamBanner | null {
+  const list = genericBanners as TeamBanner[];
+  if (list.length === 0) return null;
   let hash = 0;
   for (const ch of seed) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  const pick = rows[hash % rows.length];
-  return { url: pick.image_url as string, credit: pick.image_credit, sourceUrl: pick.image_source_url, caption: pick.name };
+  return list[hash % list.length];
 }
 
-/** Backdrop for a competition: the stadium of its most recent winner, otherwise a stadium picked for it. */
+/** Backdrop for a competition: its trophy or a final, otherwise a neutral photo. Never a club's ground. */
 export async function getCompetitionBanner(competitionId: number, slug: string): Promise<TeamBanner | null> {
   "use cache";
   cacheLife("days");
   cacheTag("competitions");
-  const rows = unwrap(await supabasePublic.from("seasons").select("winner_team_id").eq("competition_id", competitionId).not("winner_team_id", "is", null).order("start_year", { ascending: false }).limit(3), "competition banner");
-  for (const row of rows) {
-    const banner = await getTeamBanner(row.winner_team_id as number);
-    if (banner) return banner;
-  }
+  const rows = unwrap(await supabasePublic.from("competitions").select("banner_url, banner_credit, banner_source_url").eq("id", competitionId).limit(1), "competition banner");
+  const row = rows[0];
+  return row?.banner_url ? { url: row.banner_url, credit: row.banner_credit, sourceUrl: row.banner_source_url, caption: null } : getDefaultBanner(slug);
+}
+
+/** A photo of the team itself (squad photo), when we hold one. */
+export async function getTeamPhotoBanner(teamId: number): Promise<TeamBanner | null> {
+  "use cache";
+  cacheLife("days");
+  cacheTag("clubs");
+  const rows = unwrap(await supabasePublic.from("teams").select("banner_url, banner_credit, banner_source_url").eq("id", teamId).limit(1), "team photo banner");
+  const row = rows[0];
+  return row?.banner_url ? { url: row.banner_url, credit: row.banner_credit, sourceUrl: row.banner_source_url, caption: null } : null;
+}
+
+/** Backdrop for a player or manager: a wide photo of the person, otherwise their portrait softly blurred. */
+export async function getPersonBanner(personId: number, slug: string, portrait: { url: string; credit: string | null; sourceUrl: string | null } | null): Promise<TeamBanner | null> {
+  "use cache";
+  cacheLife("days");
+  cacheTag("people");
+  const rows = unwrap(await supabasePublic.from("people").select("banner_url, banner_credit, banner_source_url").eq("id", personId).limit(1), "person banner");
+  const row = rows[0];
+  if (row?.banner_url) return { url: row.banner_url, credit: row.banner_credit, sourceUrl: row.banner_source_url, caption: null };
+  if (portrait) return { ...portrait, caption: null, blur: true };
   return getDefaultBanner(slug);
-}
-
-/** The largest stadium we hold a photo of in a country (by country id or ISO code). */
-export async function getCountryBanner(country: { id?: number | null; iso2?: string | null }): Promise<TeamBanner | null> {
-  "use cache";
-  cacheLife("days");
-  cacheTag("clubs");
-  let countryId = country.id ?? null;
-  if (!countryId && country.iso2) {
-    const found = unwrap(await supabasePublic.from("countries").select("id").eq("iso2", country.iso2).limit(1), "banner country");
-    countryId = found[0]?.id ?? null;
-  }
-  if (!countryId) return null;
-  const rows = unwrap(await supabasePublic.from("stadiums").select("name, image_url, image_credit, image_source_url").eq("country_id", countryId).not("image_url", "is", null).order("capacity", { ascending: false, nullsFirst: false }).limit(1), "country banner");
-  const pick = rows[0];
-  return pick ? { url: pick.image_url as string, credit: pick.image_credit, sourceUrl: pick.image_source_url, caption: pick.name } : null;
-}
-
-/** Backdrop for a national team: its own stadium, otherwise the biggest stadium in its country. */
-export async function getNationalBanner(teamId: number, slug: string): Promise<TeamBanner | null> {
-  "use cache";
-  cacheLife("days");
-  cacheTag("clubs");
-  const own = await getTeamBanner(teamId);
-  if (own) return own;
-  const rows = unwrap(await supabasePublic.from("teams").select("country_id").eq("id", teamId).limit(1), "national banner");
-  return (await getCountryBanner({ id: rows[0]?.country_id ?? null })) ?? getDefaultBanner(slug);
 }

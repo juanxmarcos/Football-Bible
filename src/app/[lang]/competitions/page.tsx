@@ -22,7 +22,7 @@ export default async function CompetitionsPage({ params }: PageProps<"/[lang]/co
   const t = getDictionary(lang);
   return (
     <div>
-      <PageHero locale={lang} banner={await getDefaultBanner("competitions")} crumbs={[{ name: t.common.home, href: urls.home(lang) }, { name: t.nav.competitions, href: urls.competitions(lang) }]} title={t.nav.competitions} />
+      <PageHero locale={lang} banner={getDefaultBanner("competitions")} crumbs={[{ name: t.common.home, href: urls.home(lang) }, { name: t.nav.competitions, href: urls.competitions(lang) }]} title={t.nav.competitions} />
       <CompetitionGroups competitions={await listCompetitions(lang)} locale={lang} />
     </div>
   );

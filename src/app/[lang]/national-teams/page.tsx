@@ -23,7 +23,7 @@ export default async function NationalTeamsPage({ params }: PageProps<"/[lang]/n
   const groups = await listNationalTeams(lang);
   return (
     <div>
-      <PageHero locale={lang} banner={await getDefaultBanner("national-teams")} crumbs={[{ name: t.common.home, href: urls.home(lang) }, { name: t.national.all, href: urls.nationalTeams(lang) }]} title={t.national.all} subtitle={t.national.allDescription} />
+      <PageHero locale={lang} banner={getDefaultBanner("national-teams")} crumbs={[{ name: t.common.home, href: urls.home(lang) }, { name: t.national.all, href: urls.nationalTeams(lang) }]} title={t.national.all} subtitle={t.national.allDescription} />
       <div className="space-y-8">
         {groups.map((group) => (
           <section key={group.confederation ?? "other"}>

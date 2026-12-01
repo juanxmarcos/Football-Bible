@@ -1,7 +1,7 @@
 import { Breadcrumbs, type Crumb } from "@/components/Breadcrumbs";
 import { getDictionary, type Locale } from "@/lib/i18n";
 
-export type Banner = { url: string; credit: string | null; sourceUrl: string | null; caption?: string | null };
+export type Banner = { url: string; credit: string | null; sourceUrl: string | null; caption?: string | null; blur?: boolean };
 
 /**
  * Full-width photograph band behind the page header, darkened so white text reads on it in both themes.
@@ -13,7 +13,7 @@ export function Backdrop({ banner }: { banner: Banner | null }) {
     <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-1/2 -z-10 w-screen -translate-x-1/2 overflow-hidden bg-ink">
       {banner && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={banner.url} alt="" fetchPriority="high" decoding="async" className="h-full w-full object-cover" />
+        <img src={banner.url} alt="" fetchPriority="high" decoding="async" className={`h-full w-full object-cover ${banner.blur ? "scale-125 object-[50%_25%] blur-2xl saturate-150" : "object-[50%_30%]"}`} />
       )}
       <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/45 to-black/80" />
     </div>
@@ -41,7 +41,7 @@ export function PageHero({ banner, crumbs, badge, title, subtitle, aside, locale
         {aside}
       </div>
       {children}
-      {banner && (
+      {banner && !banner.blur && (
         <p className="mt-2 truncate text-[10px] text-white/60">
           {banner.caption ? `${banner.caption} · ` : ""}{t.person.photo}:{" "}
           {banner.sourceUrl ? <a href={banner.sourceUrl} rel="noopener nofollow" className="underline-offset-2 hover:underline">{banner.credit ?? "Wikimedia Commons"}</a> : banner.credit}

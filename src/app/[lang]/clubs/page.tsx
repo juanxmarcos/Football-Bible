@@ -23,7 +23,7 @@ export default async function ClubsPage({ params }: PageProps<"/[lang]/clubs">) 
   const groups = await listCurrentClubs(lang);
   return (
     <div>
-      <PageHero locale={lang} banner={await getDefaultBanner("clubs")} crumbs={[{ name: t.common.home, href: urls.home(lang) }, { name: t.nav.clubs, href: urls.clubs(lang) }]} title={t.club.allClubs} subtitle={t.club.clubsDescription} />
+      <PageHero locale={lang} banner={getDefaultBanner("clubs")} crumbs={[{ name: t.common.home, href: urls.home(lang) }, { name: t.nav.clubs, href: urls.clubs(lang) }]} title={t.club.allClubs} subtitle={t.club.clubsDescription} />
       <div className="space-y-8">
         {groups.map((group) => (
           <section key={group.competition.slug}>

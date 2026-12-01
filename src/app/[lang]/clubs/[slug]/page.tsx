@@ -9,7 +9,7 @@ import { getDictionary, isLocale, locales } from "@/lib/i18n";
 import { ExpandableSeasons } from "@/components/ExpandableSeasons";
 import { Flag } from "@/components/Flag";
 import { PageHero } from "@/components/PageHero";
-import { getCountryBanner, getDefaultBanner, getTeamBanner } from "@/lib/data/shared";
+import { getDefaultBanner, getTeamBanner, getTeamPhotoBanner } from "@/lib/data/shared";
 import { GradePanel, HeaderRing } from "@/components/Grades";
 import { getClub, listCurrentClubSlugs } from "@/lib/data/clubs";
 import { getEntityGrades } from "@/lib/data/grades";
@@ -79,7 +79,7 @@ export default async function ClubPage({ params }: Props) {
         ...(club.stadium ? { location: { "@type": "StadiumOrArena", name: club.stadium.name } } : {}),
       }} />
 
-      <PageHero locale={lang} banner={banner ?? await getCountryBanner({ iso2: club.flag }) ?? await getDefaultBanner(club.slug)} crumbs={[
+      <PageHero locale={lang} banner={banner ?? await getTeamPhotoBanner(club.id) ?? getDefaultBanner(club.slug)} crumbs={[
         { name: t.common.home, href: urls.home(lang) },
         { name: t.nav.clubs, href: urls.clubs(lang) },
         { name: club.name, href: urls.club(lang, club.slug) },

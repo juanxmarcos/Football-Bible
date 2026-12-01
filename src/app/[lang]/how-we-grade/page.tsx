@@ -25,7 +25,7 @@ export default async function HowWeGradePage({ params }: PageProps<"/[lang]/how-
 
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHero locale={lang} banner={await getDefaultBanner("how-we-grade")} crumbs={[{ name: t.common.home, href: urls.home(lang) }, { name: t.grades.title, href: urls.howWeGrade(lang) }]} title={t.grades.title} subtitle={t.grades.intro} />
+      <PageHero locale={lang} banner={getDefaultBanner("how-we-grade")} crumbs={[{ name: t.common.home, href: urls.home(lang) }, { name: t.grades.title, href: urls.howWeGrade(lang) }]} title={t.grades.title} subtitle={t.grades.intro} />
 
       <section className="mt-8">
         <h2 className="mb-3 text-xl font-bold tracking-tight">{t.grades.labelsTitle}</h2>

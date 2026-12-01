@@ -15,7 +15,7 @@ export async function CompareShell({ locale, segment, picked, children }: { loca
   const pairs = [[0, 1], [2, 3], [0, 2], [4, 5], [1, 3], [6, 7]].filter(([a, b]) => top[a] && top[b]).map(([a, b]) => [top[a], top[b]]);
   return (
     <div>
-      <PageHero locale={locale} banner={await getDefaultBanner(`compare-${segment}`)} crumbs={[
+      <PageHero locale={locale} banner={getDefaultBanner(`compare-${segment}`)} crumbs={[
         { name: t.common.home, href: urls.home(locale) }, { name: t.grades.compare, href: urls.compare(locale) },
         ...(picked.length ? [{ name: picked.map((p) => p.name).join(` ${t.grades.vs} `), href: urls.compare(locale, segment, picked.map((p) => p.slug)) }] : []),
       ]}

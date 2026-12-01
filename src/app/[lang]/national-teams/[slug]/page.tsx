@@ -10,7 +10,7 @@ import { GradePanel, HeaderRing } from "@/components/Grades";
 import { PageHero } from "@/components/PageHero";
 import { getEntityGrades } from "@/lib/data/grades";
 import { getNationalTeam } from "@/lib/data/national";
-import { getNationalBanner } from "@/lib/data/shared";
+import { getDefaultBanner, getTeamPhotoBanner } from "@/lib/data/shared";
 import { pageMetadata } from "@/lib/seo";
 import { urls } from "@/lib/urls";
 
@@ -76,7 +76,7 @@ export default async function NationalTeamPage({ params }: Props) {
     <div>
       <JsonLd data={{ "@context": "https://schema.org", "@type": "SportsTeam", name: `${team.name} national football team`, sport: "Association football", url: `${siteConfig.url}${urls.nationalTeam(lang, team.slug)}` }} />
 
-      <PageHero locale={lang} banner={await getNationalBanner(team.id, team.slugs.en)} crumbs={[
+      <PageHero locale={lang} banner={await getTeamPhotoBanner(team.id) ?? getDefaultBanner(team.slugs.en)} crumbs={[
         { name: t.common.home, href: urls.home(lang) },
         { name: t.national.all, href: urls.nationalTeams(lang) },
         { name: team.name, href: urls.nationalTeam(lang, team.slug) },
