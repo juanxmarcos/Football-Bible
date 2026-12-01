@@ -59,6 +59,9 @@ instead of the database (countries job only).
 | `npm run import:current` | Current season of each league: fixtures, results, official table | football-data.org API |
 | `npm run import:images` | Crests and competition logos (links); player photos with author and licence | football-data.org API + Wikimedia Commons |
 | `npm run import:photo-copies` | Small copies of player photos in Supabase storage, so pages do not depend on Wikimedia's servers | Wikimedia Commons |
+| `npm run import:stadium-images` | Stadium photos used as page banners, copied to storage with credit | Wikimedia Commons |
+| `npm run import:alumni` | Best-known former players of each club (grade input and club page list) | Wikidata |
+| `npm run import:pageviews` | Wikipedia page views over 12 months (grade input); slow by design | Wikimedia |
 | `npm run import:metrics` | Wikipedia language counts for teams (a grade input) | Wikidata |
 | `npm run grades` | Recomputes every grade; manual overrides are kept | computed |
 | `npm run import:all` | All of the above, in order | |

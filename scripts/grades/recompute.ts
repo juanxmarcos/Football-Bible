@@ -17,7 +17,7 @@ const THIS_YEAR = new Date().getUTCFullYear();
 const TODAY = new Date().toISOString().slice(0, 10);
 
 runJob("grades", "computed", async () => {
-  const [categories, teams, competitions, seasons, standings, seasonTeams, people, spells, managerSpells, stats, squads, metrics, matches, existing, compEs] = await Promise.all([
+  const [categories, teams, competitions, seasons, standings, seasonTeams, people, spells, managerSpells, stats, squads, metrics, matches, existing, compEs, alumni] = await Promise.all([
     selectAll<Category>("grade_categories", "id, entity_type, key, name, weight, formula_key, params, is_overall"),
     selectAll<Team>("teams", "id, kind, name, gradable, stadiums(capacity)"),
     selectAll<{ id: number; slug: string; kind: string; name: string }>("competitions", "id, slug, kind, name"),
@@ -33,6 +33,7 @@ runJob("grades", "computed", async () => {
     selectAll<{ match_date: string | null; home_team_id: number; away_team_id: number; home_score: number | null; away_score: number | null; status: string }>("matches", "match_date, home_team_id, away_team_id, home_score, away_score, status"),
     selectAll<{ entity_type: string; entity_id: number; category_id: number; override_value: number | null }>("grades", "entity_type, entity_id, category_id, override_value"),
     db().from("translations").select("entity_type, entity_id, name").in("entity_type", ["competition", "grade_category"]).eq("locale", "es").limit(1000).then((r) => r.data ?? []),
+    selectAll<{ team_id: number; person_name: string; person_id: number | null; wikipedia_languages: number }>("club_alumni", "team_id, person_name, person_id, wikipedia_languages", "team_id,rank"),
   ]);
 
   const esName = (type: string, id: number, fallback: string) => compEs.find((t) => t.entity_type === type && t.entity_id === id)?.name ?? fallback;
@@ -43,6 +44,10 @@ runJob("grades", "computed", async () => {
   const languages = (type: string, id: number) => metrics.find((m) => m.entity_type === type && m.entity_id === id && m.metric === "wikipedia_languages")?.value ?? null;
   const languagesBy = new Map(metrics.filter((m) => m.metric === "wikipedia_languages").map((m) => [`${m.entity_type}:${m.entity_id}`, Number(m.value)]));
   const lang = (type: string, id: number) => languagesBy.get(`${type}:${id}`) ?? null;
+  const pageviewsBy = new Map(metrics.filter((m) => m.metric === "wikipedia_pageviews_12m").map((m) => [`${m.entity_type}:${m.entity_id}`, Number(m.value)]));
+  const alumniByTeam = new Map<number, typeof alumni>();
+  for (const a of alumni) alumniByTeam.set(a.team_id, [...(alumniByTeam.get(a.team_id) ?? []), a]);
+  const currentSquadIds = new Set(spells.filter((x) => x.is_current && !x.is_national).map((x) => `${x.team_id}:${x.person_id}`));
   void languages;
 
   const leagueIds = new Set(competitions.filter((c) => c.kind === "league").map((c) => c.id));
@@ -110,7 +115,10 @@ runJob("grades", "computed", async () => {
       clTitles: count(clSeasons, "winner_team_id", club.id), clFinals: count(clSeasons, "runner_up_team_id", club.id),
       elTitles: count(elSeasons, "winner_team_id", club.id), elFinals: count(elSeasons, "runner_up_team_id", club.id),
     }, params("club", "history")));
-    put("club", club.id, "fanbase", F.clubFanbase({ capacity: club.stadiums?.capacity ?? null, languages: lang("club", club.id) }, params("club", "fanbase")));
+    put("club", club.id, "fanbase", F.clubFanbase({ pageviews: pageviewsBy.get(`club:${club.id}`) ?? null, capacity: club.stadiums?.capacity ?? null, languages: lang("club", club.id) }, params("club", "fanbase")));
+    put("club", club.id, "legends", F.clubLegends({
+      players: (alumniByTeam.get(club.id) ?? []).filter((a) => !(a.person_id && currentSquadIds.has(`${club.id}:${a.person_id}`))).map((a) => ({ name: a.person_name, languages: a.wikipedia_languages })),
+    }, params("club", "legends")));
   }
 
   // ---------- players ----------

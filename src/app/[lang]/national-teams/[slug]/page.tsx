@@ -7,6 +7,7 @@ import { Breadcrumbs, JsonLd } from "@/components/Breadcrumbs";
 import { TeamBadge } from "@/components/TeamLink";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
 import { GradePanel, HeaderRing } from "@/components/Grades";
+import { PageHero } from "@/components/PageHero";
 import { getEntityGrades } from "@/lib/data/grades";
 import { getNationalTeam } from "@/lib/data/national";
 import { pageMetadata } from "@/lib/seo";
@@ -79,14 +80,10 @@ export default async function NationalTeamPage({ params }: Props) {
       ]} />
       <JsonLd data={{ "@context": "https://schema.org", "@type": "SportsTeam", name: `${team.name} national football team`, sport: "Association football", url: `${siteConfig.url}${urls.nationalTeam(lang, team.slug)}` }} />
 
-      <div className="flex items-center gap-3">
-        <TeamBadge team={{ id: team.id, name: team.code ?? team.name, kind: "national" }} size="lg" />
-        <div className="min-w-0">
-          <h1 className="display text-3xl sm:text-5xl">{team.name}</h1>
-          <p className="text-sm text-muted">{[t.national.all, team.confederation].filter(Boolean).join(" · ")}</p>
-        </div>
-        <HeaderRing grades={grades} />
-      </div>
+      <PageHero locale={lang} banner={null} title={team.name}
+        badge={<TeamBadge team={{ id: team.id, name: team.code ?? team.name, kind: "national" }} size="lg" />}
+        subtitle={[t.national.all, team.confederation].filter(Boolean).join(" · ")}
+        aside={<HeaderRing grades={grades} />} />
 
       <div className="my-5"><AdSlot placement="leaderboard" locale={lang} /></div>
 

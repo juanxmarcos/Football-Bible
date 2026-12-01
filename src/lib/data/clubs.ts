@@ -42,11 +42,20 @@ export type ClubSeasonRecord = {
   position: number; played: number; won: number; drawn: number; lost: number; goalsFor: number; goalsAgainst: number; points: number;
 };
 
+export type ClubCompetitionSeason = {
+  competition: { slug: string; name: string }; seasonSlug: string; position: number | null; points: number | null;
+  played: number; won: number; drawn: number; lost: number; goalsFor: number; goalsAgainst: number;
+};
+/** One season across every competition we hold, with the per-competition rows behind it. */
+export type ClubSeason = { startYear: number; label: string; isCurrent: boolean; played: number; won: number; drawn: number; lost: number; goalsFor: number; goalsAgainst: number; competitions: ClubCompetitionSeason[] };
+
 export type ClubDetail = {
   id: number; slug: string; name: string; officialName: string | null; foundedYear: number | null; city: string | null;
   country: string | null; flag: string | null; website: string | null;
   stadium: { name: string; capacity: number | null } | null;
   seasons: ClubSeasonRecord[];
+  allSeasons: ClubSeason[];
+  alumni: { name: string; slug: string | null; languages: number }[];
   titles: { competition: { slug: string; name: string }; won: string[]; runnerUp: string[] }[];
   recentMatches: { id: number; date: string | null; competition: string; home: TeamRef; away: TeamRef; homeScore: number; awayScore: number }[];
 };
@@ -106,6 +115,46 @@ export async function getClub(locale: Locale, slug: string): Promise<ClubDetail 
   }));
   await localizeTeams(recent.flatMap((m) => [m.home, m.away]), locale);
 
+  // Every finished match of the club, grouped by season and competition.
+  const allMatches: { season_id: number; home_team_id: number; home_score: number | null; away_score: number | null }[] = [];
+  for (let from = 0; from < 3000; from += 1000) {
+    const page = unwrap(await supabasePublic.from("matches").select("season_id, home_team_id, home_score, away_score")
+      .or(`home_team_id.eq.${id},away_team_id.eq.${id}`).eq("status", "finished").order("id").range(from, from + 999), "club all matches");
+    allMatches.push(...page);
+    if (page.length < 1000) break;
+  }
+  const seasonIds = [...new Set(allMatches.map((m) => m.season_id))];
+  const seasonRows = seasonIds.length === 0 ? [] : unwrap(await supabasePublic.from("seasons").select("id, slug, label, start_year, is_current, competitions!inner(id, slug, name, sort_order)").in("id", seasonIds), "club seasons");
+  const seasonCompTr = await getTranslations("competition", seasonRows.map((r) => (r.competitions as unknown as Comp).id), locale);
+  const standingBySeasonSlug = new Map(standings.map((r) => { const se = seasonOf(r); return [`${se.competitions.id}:${se.slug}`, r]; }));
+  const bySeasonId = new Map<number, ClubCompetitionSeason & { startYear: number; label: string; isCurrent: boolean; order: number }>();
+  for (const r of seasonRows) {
+    const c = r.competitions as unknown as Comp;
+    const table = standingBySeasonSlug.get(`${c.id}:${r.slug}`);
+    bySeasonId.set(r.id, {
+      competition: { slug: seasonCompTr.get(c.id)?.slug ?? c.slug, name: seasonCompTr.get(c.id)?.name ?? c.name }, seasonSlug: r.slug,
+      position: table?.position ?? null, points: table?.points ?? null, played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0,
+      startYear: r.start_year, label: r.label, isCurrent: r.is_current, order: c.sort_order ?? 0,
+    });
+  }
+  for (const m of allMatches) {
+    const row = bySeasonId.get(m.season_id);
+    if (!row || m.home_score === null || m.away_score === null) continue;
+    const [own, other] = m.home_team_id === id ? [m.home_score, m.away_score] : [m.away_score, m.home_score];
+    row.played++; row.goalsFor += own; row.goalsAgainst += other;
+    if (own > other) row.won++; else if (own === other) row.drawn++; else row.lost++;
+  }
+  const byYear = new Map<number, ClubSeason>();
+  for (const row of [...bySeasonId.values()].sort((a, b) => a.order - b.order)) {
+    const season = byYear.get(row.startYear) ?? { startYear: row.startYear, label: row.label, isCurrent: row.isCurrent, played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0, competitions: [] };
+    season.played += row.played; season.won += row.won; season.drawn += row.drawn; season.lost += row.lost; season.goalsFor += row.goalsFor; season.goalsAgainst += row.goalsAgainst;
+    season.isCurrent ||= row.isCurrent;
+    season.competitions.push({ competition: row.competition, seasonSlug: row.seasonSlug, position: row.position, points: row.points, played: row.played, won: row.won, drawn: row.drawn, lost: row.lost, goalsFor: row.goalsFor, goalsAgainst: row.goalsAgainst });
+    byYear.set(row.startYear, season);
+  }
+
+  const alumniRows = unwrap(await supabasePublic.from("club_alumni").select("person_name, wikipedia_languages, people(slug)").eq("team_id", id).order("rank").limit(24), "club alumni");
+
   const tr = (await getTranslations("team", [id], locale)).get(id);
   const country = team.countries as unknown as { id: number; name: string; iso2: string | null } | null;
   const countryTr = country ? (await getTranslations("country", [country.id], locale)).get(country.id) : undefined;
@@ -123,6 +172,8 @@ export async function getClub(locale: Locale, slug: string): Promise<ClubDetail 
         };
       })
       .sort((a, b) => b.startYear - a.startYear),
+    allSeasons: [...byYear.values()].sort((a, b) => b.startYear - a.startYear),
+    alumni: alumniRows.map((a) => ({ name: a.person_name, slug: (a.people as unknown as { slug: string } | null)?.slug ?? null, languages: a.wikipedia_languages })),
     titles: [...titles.values()].sort((a, b) => a.order - b.order).map((t) => ({ competition: t.competition, won: labels(t.won), runnerUp: labels(t.runnerUp) })),
     recentMatches: recent,
   };

@@ -74,6 +74,8 @@ export type PersonDetail = {
   clubCareer: CareerRow[]; youthCareer: CareerRow[]; international: CareerRow[];
   managerCareer: (CareerRow & { played: number; won: number; drawn: number; lost: number })[];
   currentManagedTeam: TeamRef | null;
+  /** This season's numbers per competition (only for players our source lists among the scorers). */
+  seasonStats: { seasonLabel: string; startYear: number; rows: { competition: string; appearances: number | null; goals: number | null; assists: number | null }[] }[];
   marketValue: { value: number; currency: string; source: string; sourceUrl: string | null; asOf: string } | null;
 };
 
@@ -93,6 +95,7 @@ export async function getPerson(locale: Locale, slug: string, role: "player" | "
   if (!p) return null;
 
   const TEAM = "teams(id, slug, name, kind)";
+  const statsRes = await supabasePublic.from("player_season_stats").select("appearances, goals, assists, seasons!inner(label, start_year, competitions!inner(id, name, sort_order))").eq("person_id", p.id).limit(100);
   const [playerRes, managerRes, valueRes] = await Promise.all([
     supabasePublic.from("player_spells").select(`team_name, start_year, end_year, is_current, is_youth, is_national, appearances, goals, ${TEAM}`).eq("person_id", p.id).limit(200),
     supabasePublic.from("manager_spells").select(`team_id, team_name, start_year, end_year, start_date, end_date, is_current, is_national, ${TEAM}`).eq("person_id", p.id).limit(100),
@@ -140,6 +143,17 @@ export async function getPerson(locale: Locale, slug: string, role: "player" | "
   const country = p.countries as unknown as { id: number; name: string; iso2: string | null } | null;
   const countryTr = country ? (await getTranslations("country", [country.id], locale)).get(country.id) : undefined;
   const value = unwrap(valueRes, "market value")[0];
+  type StatSeason = { label: string; start_year: number; competitions: { id: number; name: string; sort_order: number } };
+  const statRows = unwrap(statsRes, "season stats");
+  const statCompTr = await getTranslations("competition", statRows.map((r) => (r.seasons as unknown as StatSeason).competitions.id), locale);
+  const seasonStats = new Map<string, PersonDetail["seasonStats"][number] & { order: number[] }>();
+  for (const r of [...statRows].sort((a, b) => (a.seasons as unknown as StatSeason).competitions.sort_order - (b.seasons as unknown as StatSeason).competitions.sort_order)) {
+    const se = r.seasons as unknown as StatSeason;
+    // A league season "2026/27" and a tournament "2026" are different rows.
+    const entry = seasonStats.get(se.label) ?? { seasonLabel: se.label, startYear: se.start_year, rows: [], order: [] };
+    entry.rows.push({ competition: statCompTr.get(se.competitions.id)?.name ?? se.competitions.name, appearances: r.appearances, goals: r.goals, assists: r.assists });
+    seasonStats.set(se.label, entry);
+  }
 
   return {
     id: p.id, slug: p.slug, name: p.name, isPlayer: p.is_player, isManager: p.is_manager,
@@ -148,6 +162,7 @@ export async function getPerson(locale: Locale, slug: string, role: "player" | "
     currentTeam: clubCareer.find((s) => s.isCurrent)?.team ?? null,
     clubCareer, youthCareer, international, managerCareer,
     currentManagedTeam: managerCareer.find((s) => s.isCurrent)?.team ?? null,
+    seasonStats: [...seasonStats.values()].map(({ seasonLabel, startYear, rows }) => ({ seasonLabel, startYear, rows })).sort((a, b) => b.startYear - a.startYear || b.seasonLabel.localeCompare(a.seasonLabel)),
     marketValue: value ? { value: Number(value.value), currency: value.currency, source: value.source, sourceUrl: value.source_url, asOf: value.as_of } : null,
   };
 }

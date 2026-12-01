@@ -2,7 +2,9 @@ import Link from "next/link";
 import { siteConfig } from "../../site.config";
 import { AdSlot } from "@/components/AdSlot";
 import { Breadcrumbs, JsonLd } from "@/components/Breadcrumbs";
+import { ExpandableSeasons } from "@/components/ExpandableSeasons";
 import { Flag } from "@/components/Flag";
+import { PageHero, type Banner } from "@/components/PageHero";
 import { GradePanel, HeaderRing } from "@/components/Grades";
 import type { EntityGrades } from "@/lib/data/grades";
 import { PersonBadge, TeamLink } from "@/components/TeamLink";
@@ -65,7 +67,7 @@ function CareerTable({ rows, locale, appsLabel }: { rows: CareerRow[]; locale: L
 }
 
 /** Shared layout for player and manager pages; `role` decides which sections lead. */
-export function PersonPage({ person, role, locale, grades }: { person: PersonDetail; role: "player" | "manager"; locale: Locale; grades: EntityGrades | null }) {
+export function PersonPage({ person, role, locale, grades, banner }: { person: PersonDetail; role: "player" | "manager"; locale: Locale; grades: EntityGrades | null; banner: Banner | null }) {
   const t = getDictionary(locale);
   const self = role === "player" ? urls.player(locale, person.slug) : urls.manager(locale, person.slug);
   const currentTeam = role === "player" ? person.currentTeam : person.currentManagedTeam;
@@ -120,8 +122,22 @@ export function PersonPage({ person, role, locale, grades }: { person: PersonDet
     </section>
   );
 
+  const statColumns = [{ key: "apps", label: t.person.apps }, { key: "goals", label: t.person.goals, strong: true }, { key: "assists", label: t.person.assists }];
+  const sum = (rows: { appearances: number | null; goals: number | null; assists: number | null }[], key: "appearances" | "goals" | "assists") => (rows.some((r) => r[key] !== null) ? rows.reduce((a, r) => a + (r[key] ?? 0), 0) : null);
   const playerTables = (
     <>
+      {person.seasonStats.length > 0 && (
+        <section aria-labelledby="season-stats">
+          <h2 id="season-stats" className="mb-1 text-xl font-bold tracking-tight">{t.person.thisSeason}</h2>
+          <p className="mb-2 text-xs text-muted">{t.club.clickSeason}</p>
+          <ExpandableSeasons seasonLabel={t.common.season} detailLabel={t.nav.competitions} columns={statColumns} openFirst
+            groups={person.seasonStats.map((s) => ({
+              id: s.seasonLabel, label: s.seasonLabel, summary: s.rows.length === 1 ? s.rows[0].competition : t.club.competitionsCount(s.rows.length),
+              totals: { apps: sum(s.rows, "appearances"), goals: sum(s.rows, "goals"), assists: sum(s.rows, "assists") },
+              details: s.rows.map((r) => ({ label: r.competition, values: { apps: r.appearances, goals: r.goals, assists: r.assists } })),
+            }))} />
+        </section>
+      )}
       {person.clubCareer.length > 0 && (
         <section aria-labelledby="club-career">
           <h2 id="club-career" className="mb-2 text-xl font-bold tracking-tight">{t.person.clubCareer}</h2>
@@ -159,14 +175,10 @@ export function PersonPage({ person, role, locale, grades }: { person: PersonDet
         ...(currentTeam ? { memberOf: { "@type": "SportsTeam", name: currentTeam.name } } : {}),
       }} />
 
-      <div className="flex items-center gap-3">
-        <PersonBadge name={person.name} photo={person.photo?.url} />
-        <div className="min-w-0">
-          <h1 className="display text-3xl sm:text-5xl">{person.name}</h1>
-          {subtitle && <p className="text-sm text-muted"><Flag code={person.flag} /> {subtitle}</p>}
-        </div>
-        <HeaderRing grades={grades} />
-      </div>
+      <PageHero locale={locale} banner={banner} title={person.name}
+        badge={<PersonBadge name={person.name} photo={person.photo?.url} />}
+        subtitle={subtitle ? <><Flag code={person.flag} /> {subtitle}</> : undefined}
+        aside={<HeaderRing grades={grades} />} />
 
       <div className="my-5"><AdSlot placement="leaderboard" locale={locale} /></div>
 

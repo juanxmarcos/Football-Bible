@@ -123,3 +123,8 @@ join public.grade_labels gl on gl.min_score = v.min_score
 on conflict (entity_type, entity_id, locale) do nothing;
 
 select public.refresh_search_index();
+
+-- Added after launch: quality of a club's past players.
+insert into public.grade_categories (entity_type, key, name, description, weight, formula_key, is_overall, sort_order)
+values ('club', 'legends', 'Past players', 'Quality of the players who have played for the club.', 0.15, 'club_legends', false, 25)
+on conflict (entity_type, key) do nothing;

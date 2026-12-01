@@ -4,6 +4,7 @@ import { PersonPage } from "@/components/PersonPage";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
 import { getEntityGrades } from "@/lib/data/grades";
 import { getPerson, listProminentSlugs } from "@/lib/data/people";
+import { getTeamBanner } from "@/lib/data/shared";
 import { pageMetadata } from "@/lib/seo";
 import { urls } from "@/lib/urls";
 
@@ -29,5 +30,5 @@ export default async function PlayerPage({ params }: Props) {
   if (!isLocale(lang)) notFound();
   const person = await getPerson(lang, slug, "player");
   if (!person) notFound();
-  return <PersonPage person={person} role="player" locale={lang} grades={await getEntityGrades(lang, "player", person.id)} />;
+  return <PersonPage person={person} role="player" locale={lang} grades={await getEntityGrades(lang, "player", person.id)} banner={person.currentTeam ? await getTeamBanner(person.currentTeam.id) : null} />;
 }

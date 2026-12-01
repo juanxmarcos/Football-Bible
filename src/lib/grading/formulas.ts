@@ -21,7 +21,8 @@ export const DEFAULTS: Record<string, Params> = {
   club_performance: { seasons: 5, missingSeasonScore: 1, clTitleBonus: 0.5, clFinalBonus: 0.25, maxBonus: 1, yearsForBonus: 10 },
   club_history: { leagueTitle: 3, leagueRunnerUp: 1, clTitle: 6, clFinal: 2, elTitle: 2.5, elFinal: 1, pointsForTen: 250 },
   club_squad: { players: 16 },
-  club_fanbase: { capacityForTen: 80000, languagesForTen: 160, capacityWeight: 0.5 },
+  club_legends: { players: 25, languagesForTen: 150, minPlayers: 5 },
+  club_fanbase: { pageviewsWeight: 0.5, capacityWeight: 0.25, languagesWeight: 0.25, pageviewsForTen: 12000000, capacityForTen: 80000, languagesForTen: 160 },
   club_marketability: { languagesForTen: 160, reachWeight: 0.5, starWeight: 0.3, europeWeight: 0.2, clParticipation: 6, clTitle: 2, clFinal: 1 },
   national_performance: { worldCupWeight: 0.6, notQualified: 1.5 },
   national_history: { worldCupTitle: 10, worldCupFinal: 4, continentalTitle: 4, continentalFinal: 1.5, pointsForTen: 80 },
@@ -82,17 +83,39 @@ export function squadQuality(key: "club_squad" | "national_squad", i: { grades: 
   };
 }
 
-export function clubFanbase(i: { capacity: number | null; languages: number | null }, params?: Params): GradeResult {
+/** Quality of the players who have played for the club: how widely known its best past players are. */
+export function clubLegends(i: { players: { name: string; languages: number }[] }, params?: Params): GradeResult {
+  const p = P("club_legends", params);
+  const top = [...i.players].sort((a, b) => b.languages - a.languages).slice(0, p.players);
+  if (top.length < p.minPlayers) return none("Too few past players on record.", "Muy pocos jugadores históricos registrados.");
+  const mean = top.reduce((a, x) => a + logScale(x.languages, p.languagesForTen), 0) / top.length;
+  const names = top.slice(0, 5).map((x) => x.name).join(", ");
+  return {
+    value: round1(mean),
+    rationale: {
+      en: `Based on the ${top.length} best-known former players, including ${names}`,
+      es: `A partir de los ${top.length} exjugadores más conocidos, entre ellos ${names}`,
+    },
+    inputs: { players: top.length, best: top.slice(0, 10) },
+  };
+}
+
+export function clubFanbase(i: { pageviews: number | null; capacity: number | null; languages: number | null }, params?: Params): GradeResult {
   const p = P("club_fanbase", params);
-  if (i.capacity === null && i.languages === null) return none("No stadium or Wikipedia data.", "Sin datos de estadio ni de Wikipedia.");
-  const cap = i.capacity === null ? null : clamp((10 * i.capacity) / p.capacityForTen);
-  const lang = i.languages === null ? null : logScale(i.languages, p.languagesForTen);
-  const value = cap !== null && lang !== null ? p.capacityWeight * cap + (1 - p.capacityWeight) * lang : (cap ?? lang)!;
+  // Each signal that exists contributes with its weight; missing ones drop out and the rest are rescaled.
+  const parts = [
+    { weight: p.pageviewsWeight, score: i.pageviews === null ? null : logScale(i.pageviews / 1000, p.pageviewsForTen / 1000) },
+    { weight: p.capacityWeight, score: i.capacity === null ? null : clamp((10 * i.capacity) / p.capacityForTen) },
+    { weight: p.languagesWeight, score: i.languages === null ? null : logScale(i.languages, p.languagesForTen) },
+  ].filter((x): x is { weight: number; score: number } => x.score !== null);
+  if (parts.length === 0) return none("No audience data.", "Sin datos de audiencia.");
+  const value = parts.reduce((a, x) => a + x.weight * x.score, 0) / parts.reduce((a, x) => a + x.weight, 0);
+  const millions = (n: number, locale: string) => (n >= 1e6 ? `${(n / 1e6).toLocaleString(locale, { maximumFractionDigits: 1 })} million` : n.toLocaleString(locale));
   return {
     value: round1(value),
     rationale: {
-      en: list([i.capacity !== null ? `Stadium capacity ${i.capacity.toLocaleString("en-GB")}` : "", i.languages !== null ? `Wikipedia article in ${i.languages} languages` : ""]),
-      es: list([i.capacity !== null ? `Aforo del estadio: ${i.capacity.toLocaleString("es-ES")}` : "", i.languages !== null ? `Artículo de Wikipedia en ${i.languages} idiomas` : ""]),
+      en: list([i.pageviews !== null ? `${millions(i.pageviews, "en-GB")} Wikipedia page views in the last 12 months` : "", i.languages !== null ? `article in ${i.languages} languages` : "", i.capacity !== null ? `stadium capacity ${i.capacity.toLocaleString("en-GB")}` : ""]),
+      es: list([i.pageviews !== null ? `${millions(i.pageviews, "es-ES").replace("million", "millones")} de visitas en Wikipedia en los últimos 12 meses` : "", i.languages !== null ? `artículo en ${i.languages} idiomas` : "", i.capacity !== null ? `aforo del estadio: ${i.capacity.toLocaleString("es-ES")}` : ""]),
     },
     inputs: i,
   };

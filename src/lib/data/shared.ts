@@ -83,3 +83,15 @@ export async function getPersonPhotos(ids: number[]): Promise<Record<number, str
   const rows = unwrap(await supabasePublic.from("people").select("id, photo_url").in("id", ids).not("photo_url", "is", null), "person photos");
   return Object.fromEntries(rows.map((r) => [r.id, r.photo_url as string]));
 }
+
+export type TeamBanner = { url: string; credit: string | null; sourceUrl: string | null; caption: string | null };
+
+/** The stadium photo of a team, used as the banner on its own page and on its players' pages. */
+export async function getTeamBanner(teamId: number): Promise<TeamBanner | null> {
+  "use cache";
+  cacheLife("days");
+  cacheTag("clubs");
+  const rows = unwrap(await supabasePublic.from("teams").select("stadiums(name, image_url, image_credit, image_source_url)").eq("id", teamId).limit(1), "team banner");
+  const stadium = rows[0]?.stadiums as unknown as { name: string; image_url: string | null; image_credit: string | null; image_source_url: string | null } | null;
+  return stadium?.image_url ? { url: stadium.image_url, credit: stadium.image_credit, sourceUrl: stadium.image_source_url, caption: stadium.name } : null;
+}

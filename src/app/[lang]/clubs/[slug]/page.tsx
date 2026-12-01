@@ -6,7 +6,10 @@ import { AdSlot } from "@/components/AdSlot";
 import { Breadcrumbs, JsonLd } from "@/components/Breadcrumbs";
 import { TeamBadge, TeamLink } from "@/components/TeamLink";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
+import { ExpandableSeasons } from "@/components/ExpandableSeasons";
 import { Flag } from "@/components/Flag";
+import { PageHero } from "@/components/PageHero";
+import { getTeamBanner } from "@/lib/data/shared";
 import { GradePanel, HeaderRing } from "@/components/Grades";
 import { getClub, listCurrentClubSlugs } from "@/lib/data/clubs";
 import { getEntityGrades } from "@/lib/data/grades";
@@ -40,6 +43,13 @@ export default async function ClubPage({ params }: Props) {
   const t = getDictionary(lang);
   const { manager, squad } = await getClubPeople(lang, club.id);
   const grades = await getEntityGrades(lang, "club", club.id);
+  const banner = await getTeamBanner(club.id);
+  const pct = (won: number, played: number) => (played ? `${Math.round((100 * won) / played)}%` : null);
+  const seasonColumns = [
+    { key: "position", label: t.table.pos, title: t.table.position, strong: true }, { key: "played", label: t.table.played, title: t.table.playedLong }, { key: "won", label: t.table.won, title: t.table.wonLong },
+    { key: "drawn", label: t.table.drawn, title: t.table.drawnLong }, { key: "lost", label: t.table.lost, title: t.table.lostLong }, { key: "gf", label: t.table.goalsFor, title: t.table.goalsForLong },
+    { key: "ga", label: t.table.goalsAgainst, title: t.table.goalsAgainstLong }, { key: "points", label: t.table.points, title: t.table.pointsLong }, { key: "win", label: t.club.winPct, strong: true },
+  ];
   const scorers = await getScorers(lang, { teamId: club.id }, 8);
   const squadGroups = (["GK", "DF", "MF", "FW", "other"] as const)
     .map((key) => ({ key, players: squad.filter((p: SquadPlayer) => (p.position ?? "other") === key) }))
@@ -74,14 +84,10 @@ export default async function ClubPage({ params }: Props) {
         ...(club.stadium ? { location: { "@type": "StadiumOrArena", name: club.stadium.name } } : {}),
       }} />
 
-      <div className="flex items-center gap-3">
-        <TeamBadge team={{ id: club.id, name: club.name, kind: "club" }} size="lg" />
-        <div className="min-w-0">
-          <h1 className="display text-3xl sm:text-5xl">{club.name}</h1>
-          <p className="text-sm text-muted"><Flag code={club.flag} /> {[club.city, club.country].filter(Boolean).join(", ")}</p>
-        </div>
-        <HeaderRing grades={grades} />
-      </div>
+      <PageHero locale={lang} banner={banner} title={club.name}
+        badge={<TeamBadge team={{ id: club.id, name: club.name, kind: "club" }} size="lg" />}
+        subtitle={<><Flag code={club.flag} /> {[club.city, club.country].filter(Boolean).join(", ")}</>}
+        aside={<HeaderRing grades={grades} />} />
 
       <div className="my-5"><AdSlot placement="leaderboard" locale={lang} /></div>
 
@@ -178,45 +184,35 @@ export default async function ClubPage({ params }: Props) {
 
           <div className="lg:hidden"><AdSlot placement="rectangle" locale={lang} /></div>
 
-          {club.seasons.length > 0 && (
+          {club.allSeasons.length > 0 && (
             <section aria-labelledby="seasons">
-              <h2 id="seasons" className="mb-2 text-xl font-bold tracking-tight">{t.club.seasonRecord}</h2>
-              <div className="card overflow-x-auto">
-                <table className="w-full min-w-max border-collapse text-sm">
-                  <thead className="border-b border-border text-xs text-muted">
-                    <tr>
-                      <th scope="col" className="sticky left-0 z-10 bg-surface px-2 py-1.5 text-left font-medium shadow-[1px_0_0_var(--border)]">{t.common.season}</th>
-                      <th scope="col" className="hidden px-2 py-1.5 text-left font-medium sm:table-cell">{t.nav.competitions}</th>
-                      <th scope="col" className={head}><abbr title={t.table.position} className="no-underline">{t.table.pos}</abbr></th>
-                      <th scope="col" className={head}><abbr title={t.table.playedLong} className="no-underline">{t.table.played}</abbr></th>
-                      <th scope="col" className={head}><abbr title={t.table.wonLong} className="no-underline">{t.table.won}</abbr></th>
-                      <th scope="col" className={head}><abbr title={t.table.drawnLong} className="no-underline">{t.table.drawn}</abbr></th>
-                      <th scope="col" className={head}><abbr title={t.table.lostLong} className="no-underline">{t.table.lost}</abbr></th>
-                      <th scope="col" className={head}><abbr title={t.table.goalsForLong} className="no-underline">{t.table.goalsFor}</abbr></th>
-                      <th scope="col" className={head}><abbr title={t.table.goalsAgainstLong} className="no-underline">{t.table.goalsAgainst}</abbr></th>
-                      <th scope="col" className={head}><abbr title={t.table.pointsLong} className="no-underline">{t.table.points}</abbr></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {club.seasons.map((s) => (
-                      <tr key={`${s.competition.slug}-${s.seasonSlug}`} className="border-b border-border last:border-0">
-                        <th scope="row" className="sticky left-0 z-10 whitespace-nowrap bg-surface px-2 py-1.5 text-left font-mono font-normal tabular-nums shadow-[1px_0_0_var(--border)]">
-                          <Link href={urls.season(lang, s.competition.slug, s.seasonSlug)} className="text-accent hover:underline">{s.seasonLabel}</Link>
-                        </th>
-                        <td className="hidden px-2 py-1.5 sm:table-cell">{s.competition.name}</td>
-                        <td className={`${num} font-semibold`}>{s.position}</td>
-                        <td className={num}>{s.played}</td>
-                        <td className={num}>{s.won}</td>
-                        <td className={num}>{s.drawn}</td>
-                        <td className={num}>{s.lost}</td>
-                        <td className={num}>{s.goalsFor}</td>
-                        <td className={num}>{s.goalsAgainst}</td>
-                        <td className={`${num} font-semibold`}>{s.points}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <h2 id="seasons" className="mb-1 text-xl font-bold tracking-tight">{t.club.seasonRecord}</h2>
+              <p className="mb-2 text-xs text-muted">{t.club.clickSeason}</p>
+              <ExpandableSeasons seasonLabel={t.common.season} detailLabel={t.nav.competitions} columns={seasonColumns}
+                groups={club.allSeasons.map((s) => ({
+                  id: String(s.startYear), label: s.label, summary: s.competitions.length === 1 ? s.competitions[0].competition.name : t.club.competitionsCount(s.competitions.length),
+                  // The consolidated row shows the league position; points only make sense per competition.
+                  totals: { position: s.competitions.find((c) => c.position !== null)?.position ?? null, played: s.played, won: s.won, drawn: s.drawn, lost: s.lost, gf: s.goalsFor, ga: s.goalsAgainst, points: s.competitions.length === 1 ? s.competitions[0].points : null, win: pct(s.won, s.played) },
+                  details: s.competitions.map((c) => ({
+                    label: c.competition.name, href: urls.season(lang, c.competition.slug, c.seasonSlug),
+                    values: { position: c.position, played: c.played, won: c.won, drawn: c.drawn, lost: c.lost, gf: c.goalsFor, ga: c.goalsAgainst, points: c.points, win: pct(c.won, c.played) },
+                  })),
+                }))} />
+            </section>
+          )}
+
+          {club.alumni.length > 0 && (
+            <section aria-labelledby="former-players">
+              <h2 id="former-players" className="mb-2 text-xl font-bold tracking-tight">{t.club.formerPlayers}</h2>
+              <ol className="card grid grid-cols-1 gap-x-6 p-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                {club.alumni.map((p, i) => (
+                  <li key={`${p.name}-${i}`} className="flex items-baseline gap-2 border-b border-border py-1.5 last:border-0">
+                    <span className="w-5 shrink-0 text-right font-mono text-xs text-muted">{i + 1}</span>
+                    {p.slug ? <Link href={urls.player(lang, p.slug)} className="truncate font-medium hover:underline">{p.name}</Link> : <span className="truncate font-medium">{p.name}</span>}
+                  </li>
+                ))}
+              </ol>
+              <p className="mt-1.5 text-xs text-muted">{t.club.formerPlayersNote}</p>
             </section>
           )}
 
