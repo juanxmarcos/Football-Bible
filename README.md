@@ -58,6 +58,7 @@ instead of the database (countries job only).
 | `npm run import:people` | Current squads, coaches and scorers; career history | football-data.org API + Wikidata |
 | `npm run import:fd` | Eleven club competitions over the seasons the free tier serves: clubs, matches, official tables, scorers. `-- --current` refreshes only the season in progress | football-data.org API |
 | `npm run import:history` | Winners and finalists of domestic cups, other international club competitions and more national team tournaments | Wikidata |
+| `npm run import:archive` | Every World Cup from 1930 and the Euros openfootball holds: matches, goalscorers, group tables, finishing stage | openfootball |
 | `npm run import:current` | Current season of each league: fixtures, results, official table | football-data.org API |
 | `npm run import:images` | Crests and competition logos (links); player photos with author and licence | football-data.org API + Wikimedia Commons |
 | `npm run import:photo-copies` | Small copies of player photos in Supabase storage, so pages do not depend on Wikimedia's servers | Wikimedia Commons |

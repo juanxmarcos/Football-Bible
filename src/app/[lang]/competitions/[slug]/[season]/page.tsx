@@ -5,7 +5,9 @@ import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { StandingsTable } from "@/components/StandingsTable";
 import { TeamLink } from "@/components/TeamLink";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
-import { getCompetition, getSeason, listCompetitions, type MatchRow } from "@/lib/data/competitions";
+import { ScorersTable } from "@/components/ScorersTable";
+import { getCompetition, getSeason, getSeasonGoalLeaders, listCompetitions, type MatchRow } from "@/lib/data/competitions";
+import { getScorers } from "@/lib/data/people";
 import { formatDate } from "@/lib/format";
 import { pageMetadata } from "@/lib/seo";
 import { urls } from "@/lib/urls";
@@ -60,6 +62,8 @@ export default async function SeasonPage({ params }: Props) {
   const season = await getSeason(lang, competition.id, seasonSlug);
   if (!season) notFound();
   const t = getDictionary(lang);
+  const scorers = await getScorers(lang, { seasonId: season.id }, 10);
+  const goalLeaders = scorers.length === 0 ? await getSeasonGoalLeaders(lang, season.id) : [];
 
   const roundName = (name: string) => (/^Group /.test(name) ? `${t.rounds.Group} ${name.slice(6)}` : t.rounds[name] ?? name);
   const groupTables = [...new Map(season.standings.filter((r) => r.stage?.kind === "group").map((r) => [r.stage!.name, r.stage!])).values()].sort((a, b) => a.order - b.order);
@@ -111,6 +115,28 @@ export default async function SeasonPage({ params }: Props) {
                 <h2 id="standings" className="mb-2 text-xl font-bold tracking-tight">{t.competition.standings}</h2>
                 <StandingsTable rows={season.standings} locale={lang} />
                 <p className="mt-1.5 max-w-3xl text-xs text-muted">{t.table.tieBreakNote}</p>
+              </section>
+            )}
+
+            {scorers.length > 0 && (
+              <section aria-labelledby="scorers">
+                <h2 id="scorers" className="mb-2 text-xl font-bold tracking-tight">{t.person.topScorers}</h2>
+                <ScorersTable rows={scorers} locale={lang} />
+              </section>
+            )}
+            {goalLeaders.length > 0 && (
+              <section aria-labelledby="scorers">
+                <h2 id="scorers" className="mb-2 text-xl font-bold tracking-tight">{t.person.topScorers}</h2>
+                <ol className="card divide-y divide-border text-sm">
+                  {goalLeaders.map((g, i) => (
+                    <li key={`${g.name}-${g.team.id}`} className="flex items-center gap-3 px-3 py-1.5">
+                      <span className="w-5 text-right font-mono text-xs text-muted">{i + 1}</span>
+                      <span className="min-w-0 flex-1 truncate font-medium">{g.name}</span>
+                      <span className="hidden shrink-0 text-muted sm:inline"><TeamLink team={g.team} locale={lang} /></span>
+                      <span className="w-6 shrink-0 text-right font-mono font-semibold tabular-nums">{g.goals}</span>
+                    </li>
+                  ))}
+                </ol>
               </section>
             )}
 

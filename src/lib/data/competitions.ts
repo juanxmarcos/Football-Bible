@@ -196,3 +196,30 @@ export async function getSeason(locale: Locale, competitionId: number, seasonSlu
     lastResultDate: matches.filter((m) => m.finished && m.date).map((m) => m.date!).sort().at(-1) ?? null,
   };
 }
+
+export type GoalLeader = { name: string; team: TeamRef; goals: number };
+
+/** Top scorers of a season counted from the goals recorded on its matches (used for tournaments in the archive). */
+export async function getSeasonGoalLeaders(locale: Locale, seasonId: number, limit = 10): Promise<GoalLeader[]> {
+  "use cache";
+  cacheLife("days");
+  cacheTag("competitions");
+
+  const matchIds = unwrap(await supabasePublic.from("matches").select("id").eq("season_id", seasonId).limit(1000), "goal leader matches").map((m) => m.id as number);
+  const goals: { player_name: string; team: TeamRef; kind: string }[] = [];
+  for (let i = 0; i < matchIds.length; i += 150) {
+    const rows = unwrap(await supabasePublic.from("match_goals").select(`player_name, kind, team:teams(${TEAM})`).in("match_id", matchIds.slice(i, i + 150)).limit(1000), "goal leaders");
+    goals.push(...rows.map((r) => ({ player_name: r.player_name, kind: r.kind, team: r.team as unknown as TeamRef })));
+  }
+  const tally = new Map<string, GoalLeader>();
+  for (const g of goals) {
+    if (g.kind === "own_goal") continue; // own goals are recorded against the scorer's opponents
+    const key = `${g.player_name}|${g.team.id}`;
+    const entry = tally.get(key) ?? { name: g.player_name, team: g.team, goals: 0 };
+    entry.goals++;
+    tally.set(key, entry);
+  }
+  const leaders = [...tally.values()].sort((a, b) => b.goals - a.goals || a.name.localeCompare(b.name)).slice(0, limit);
+  await localizeTeams([...new Map(leaders.map((l) => [l.team.id, l.team])).values()], locale);
+  return leaders;
+}

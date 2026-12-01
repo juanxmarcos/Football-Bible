@@ -3,7 +3,14 @@
     "AA Argentinos Juniors": "Q220621",
     "CA Boca Juniors": "Q5008937",
     "CA Huracán": "Q327172",
+    "CA Lanús": "Q324589",
     "CA River Plate": "Q15799",
+    "CA Rosario Central": "Q318307",
+    "CA Talleres": "Q1022939",
+    "CA Vélez Sarsfield": "Q215163",
+    "CD Godoy Cruz Antonio Tomba": "Q80882",
+    "CS Independiente Rivadavia": "Q2454482",
+    "Estudiantes de La Plata": "Q214940",
     "Racing Club": "Q276533"
   },
   "austria": {
@@ -21,10 +28,13 @@
     "Royale Union Saint-Gilloise": "Q196160"
   },
   "bolivia": {
+    "CD Blooming": "Q94571",
     "Club Always Ready": "Q1102942",
+    "Club Aurora": "Q127925",
     "Club Bolívar": "Q128024",
     "Club Nacional Potosí": "Q676897",
-    "Club The Strongest": "Q128020"
+    "Club The Strongest": "Q128020",
+    "San Antonio Bulo Bulo": "Q123925120"
   },
   "brazil": {
     "AC Goianiense": "Q198034",
@@ -56,10 +66,26 @@
     "SE Palmeiras": "Q80964"
   },
   "chile": {
+    "CD Cobresal": "Q642669",
+    "CD Coquimbo Unido": "Q2407595",
+    "CD Huachipato": "Q1023191",
     "CD Nublense": "Q2317539",
+    "CD Palestino": "Q719719",
+    "CD Universidad Católica": "Q427446",
     "CDP Curicó Unido": "Q1023125",
+    "CF Universidad de Chile": "Q737753",
     "CSD Colo-Colo": "Q207373",
-    "Magallanes": "Q515425"
+    "Magallanes": "Q515425",
+    "O'Higgins FC": "Q719722"
+  },
+  "colombia": {
+    "CD Independiente Medellín": "Q332527",
+    "CDC Atlético Nacional": "Q332605",
+    "CDP Junior FC": "Q332524",
+    "Deportivo Pereira": "Q515178",
+    "Independiente Santa Fe": "Q1424072",
+    "Millonarios FC": "Q391984",
+    "Rionegro Águilas": "Q332833"
   },
   "croatia": {
     "GNK Dinamo Zagreb": "Q172803"
@@ -73,6 +99,12 @@
   },
   "denmark": {
     "FC København": "Q188430"
+  },
+  "ecuador": {
+    "Barcelona SC": "Q248782",
+    "LDU de Quito": "Q249643",
+    "SD Aucas": "Q2476133",
+    "Universidad Catolica": "Q2308911"
   },
   "england": {
     "AFC Bournemouth": "Q19568",
@@ -319,6 +351,21 @@
     "FK Bodø/Glimt": "Q478167",
     "Viking FK": "Q211177"
   },
+  "paraguay": {
+    "2 de Mayo": "Q1926287",
+    "Club Cerro Porteño": "Q914086",
+    "Club Guaraní": "Q605044",
+    "Club Libertad Asuncion": "Q848642",
+    "Club Nacional": "Q603101",
+    "Olimpia Asuncion": "Q604589",
+    "Sportivo Trinidense": "Q2980011"
+  },
+  "peru": {
+    "Club Alianza Lima": "Q572957",
+    "Club Universitario de Deportes": "Q19066",
+    "Cusco FC": "Q602397",
+    "FBC Melgar": "Q602542"
+  },
   "portugal": {
     "Académico de Viseu FC": "Q2410944",
     "Boavista FC": "Q219703",
@@ -409,6 +456,27 @@
   },
   "ukraine": {
     "FK Shakhtar Donetsk": "Q172969"
+  },
+  "uruguay": {
+    "CA Boston River": "Q1022910",
+    "CA Peñarol": "Q16320",
+    "CD Maldonado": "Q1023199",
+    "Club Nacional de Football": "Q499616",
+    "Defensor SC": "Q844238",
+    "Juventud de Las Piedras": "Q217644",
+    "Liverpool FC": "Q1131189"
+  },
+  "venezuela": {
+    "Academia Puerto Cabello": "Q17619991",
+    "Carabobo FC": "Q1035297",
+    "Caracas FC": "Q1130244",
+    "Deportivo La Guaira FC": "Q628860",
+    "Deportivo Táchira FC": "Q178378",
+    "Metropolitanos FC": "Q6012105",
+    "Monagas SC": "Q1636856",
+    "Portuguesa FC": "Q1458264",
+    "Universidad Central de Venezuela FC": "Q3076549",
+    "Zamora FC": "Q145885"
   },
   "wales": {
     "Cardiff City FC": "Q18662",

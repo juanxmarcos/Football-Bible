@@ -12,7 +12,7 @@
     "import:leagues": "tsx --env-file=.env.local scripts/import/leagues.ts",
     "import:find-club": "tsx scripts/import/find-club.mts",
     "import:winners": "tsx --env-file=.env.local scripts/import/winners.ts",
-    "import:all": "npm run import:countries && npm run import:leagues && npm run import:winners && npm run import:current && npm run import:uefa && npm run import:national && npm run import:people && npm run import:images && npm run import:photo-copies && npm run import:stadium-images && npm run import:alumni && npm run import:pageviews -- --teams-only && npm run import:metrics && npm run grades",
+    "import:all": "npm run import:countries && npm run import:leagues && npm run import:winners && npm run import:fd && npm run import:uefa -- --history-only && npm run import:national && npm run import:history && npm run import:archive && npm run import:people && npm run import:images && npm run import:photo-copies && npm run import:stadium-images && npm run import:alumni && npm run import:pageviews -- --teams-only && npm run import:metrics && npm run grades",
     "import:current": "tsx --env-file=.env.local scripts/import/current-season.ts",
     "import:people": "tsx --env-file=.env.local scripts/import/people.ts",
     "import:uefa": "tsx --env-file=.env.local scripts/import/uefa.ts",
@@ -25,7 +25,8 @@
     "import:pageviews": "tsx --env-file=.env.local scripts/import/pageviews.ts",
     "import:stadium-images": "tsx --env-file=.env.local scripts/import/stadium-images.ts",
     "import:fd": "tsx --env-file=.env.local scripts/import/footballdata.ts",
-    "import:history": "tsx --env-file=.env.local scripts/import/history.ts"
+    "import:history": "tsx --env-file=.env.local scripts/import/history.ts",
+    "import:archive": "tsx --env-file=.env.local scripts/import/tournament-archive.ts"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",

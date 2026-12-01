@@ -139,7 +139,8 @@ runJob("history", "wikidata", async () => {
       console.log(`history: ${entry.slug} failed: ${(error as Error).message.slice(0, 100)}`);
     }
   }
-  const { error } = await db().rpc("refresh_search_index");
-  if (error) throw new Error(`refresh_search_index: ${error.message}`);
+  // Fold duplicate clubs together, drop unreferenced ones, and rebuild the search index.
+  const { error } = await db().rpc("maintain_teams");
+  if (error) throw new Error(`maintain_teams: ${error.message}`);
   return stats;
 });

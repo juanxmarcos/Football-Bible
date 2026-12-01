@@ -200,21 +200,27 @@ runJob("people", "football-data+wikidata", async () => {
     }
   }
 
-  // Champions League clubs from outside the five leagues: squads and coaches, plus the competition's scorers.
+  // Every other club competition with a football-data code (more leagues, Champions League, Copa Libertadores):
+  // squads and coaches of clubs not covered above, plus each competition's scorers.
   if (!onlyLeague) {
     const withApiId = await selectAll<{ id: number; football_data_id: number | null }>("teams", "id, football_data_id");
     const teamIdByApiId = new Map(withApiId.filter((t) => t.football_data_id).map((t) => [t.football_data_id!, t.id]));
-    const alreadyCovered = new Set(members.map((m) => m.teamId));
-    const { data: season } = await db().from("seasons").select("id, competitions!inner(slug)").eq("competitions.slug", "champions-league").eq("slug", slug).maybeSingle();
-    if (season) {
-      const { teams } = await api<{ teams: ApiTeam[] }>(`/competitions/CL/teams?season=${CURRENT_SEASON_START}`);
+    const covered = new Set(LEAGUES.map((l) => l.slug));
+    const others = (await selectAll<{ slug: string; team_kind: string; external_ids: Record<string, string> }>("competitions", "slug, team_kind, external_ids"))
+      .filter((c) => c.team_kind === "club" && c.external_ids?.football_data && !covered.has(c.slug));
+    for (const competition of others) {
+      const code = competition.external_ids.football_data;
+      const { data: season } = await db().from("seasons").select("id, start_year, competitions!inner(slug)").eq("competitions.slug", competition.slug).eq("is_current", true).maybeSingle();
+      if (!season) continue;
+      const alreadyCovered = new Set(members.map((m) => m.teamId));
+      const { teams } = await api<{ teams: ApiTeam[] }>(`/competitions/${code}/teams?season=${season.start_year}`);
       for (const team of teams) {
         const id = teamIdByApiId.get(team.id);
         if (!id || alreadyCovered.has(id)) continue;
         for (const player of team.squad ?? []) members.push({ person: player, teamId: id, role: "player" });
         if (team.coach?.id && team.coach.name) members.push({ person: team.coach, teamId: id, role: "manager" });
       }
-      const top = await api<{ scorers: ApiScorer[] }>(`/competitions/CL/scorers?season=${CURRENT_SEASON_START}&limit=100`);
+      const top = await api<{ scorers: ApiScorer[] }>(`/competitions/${code}/scorers?season=${season.start_year}&limit=100`);
       for (const scorer of top.scorers) {
         const id = teamIdByApiId.get(scorer.team.id);
         if (id) scorers.push({ scorer, seasonId: season.id as number, teamId: id });

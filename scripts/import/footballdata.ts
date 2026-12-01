@@ -221,7 +221,8 @@ runJob("football-data", SOURCE, async () => {
       console.log(`football-data: ${competition.slug} ${label} done (${known.length} matches)`);
     }
   }
-  const { error } = await db().rpc("refresh_search_index");
-  if (error) throw new Error(`refresh_search_index: ${error.message}`);
+  // Fold duplicate clubs together, drop unreferenced ones, and rebuild the search index.
+  const { error } = await db().rpc("maintain_teams");
+  if (error) throw new Error(`maintain_teams: ${error.message}`);
   return stats;
 });
