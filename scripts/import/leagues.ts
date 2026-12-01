@@ -5,7 +5,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CURRENT_SEASON_START, FIRST_SEASON_START, LEAGUES, seasonSlug, type LeagueSource } from "./config";
+import { CURRENT_SEASON_START, EXTRA_LEAGUES, FIRST_SEASON_START, LEAGUES, seasonSlug, type LeagueSource } from "./config";
 import { resolveTeamNames, upsertClubs } from "./lib/clubs";
 import { db, runJob, upsert } from "./lib/db";
 import { fetchSeason, readScore, type OpenFootballSeason } from "./lib/openfootball";
@@ -31,8 +31,13 @@ async function importLeague(league: LeagueSource, fromYear: number): Promise<Rec
     .eq("seasons.competition_id", competition.id).eq("seasons.is_current", true).eq("source", "football-data");
   const lastYear = currentFromApi ? CURRENT_SEASON_START - 1 : CURRENT_SEASON_START;
 
+  // Seasons already loaded from football-data.org are fuller (scorers, squads): never overwrite them.
+  const { data: apiSeasons } = await db().from("seasons").select("start_year").eq("competition_id", competition.id).eq("source", "football-data");
+  const fromApi = new Set((apiSeasons ?? []).map((s) => s.start_year as number));
+
   const files = new Map<number, OpenFootballSeason>();
   for (let year = fromYear; year <= lastYear; year++) {
+    if (fromApi.has(year)) continue;
     try {
       files.set(year, await fetchSeason(seasonSlug(year), league.openfootball));
     } catch {
@@ -125,7 +130,7 @@ runJob("leagues", "openfootball+wikidata", async () => {
   const only = arg("league");
   const fromYear = Number(arg("from") ?? FIRST_SEASON_START);
   const stats: Record<string, number> = {};
-  for (const league of LEAGUES.filter((l) => !only || l.slug === only)) {
+  for (const league of [...LEAGUES, ...EXTRA_LEAGUES].filter((l) => !only || l.slug === only)) {
     Object.assign(stats, await importLeague(league, fromYear));
   }
   const { error } = await db().rpc("refresh_search_index");

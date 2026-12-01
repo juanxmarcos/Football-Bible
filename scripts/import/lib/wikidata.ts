@@ -26,15 +26,23 @@ export async function sparql(query: string): Promise<Record<string, string>[]> {
 }
 
 async function runQuery(query: string): Promise<Record<string, string>[]> {
-  const response = await fetchWithRetry(ENDPOINT, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/sparql-results+json" },
-    body: new URLSearchParams({ query }).toString(),
-  });
-  const json = (await response.json()) as { results: { bindings: Binding[] } };
-  return json.results.bindings.map((binding) =>
-    Object.fromEntries(Object.entries(binding).map(([key, cell]) => [key, cell.value])),
-  );
+  // A long answer is sometimes cut off mid-transfer, which shows up as broken JSON: ask again.
+  for (let attempt = 1; ; attempt++) {
+    const response = await fetchWithRetry(ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/sparql-results+json" },
+      body: new URLSearchParams({ query }).toString(),
+    });
+    try {
+      const json = JSON.parse(await response.text()) as { results: { bindings: Binding[] } };
+      return json.results.bindings.map((binding) =>
+        Object.fromEntries(Object.entries(binding).map(([key, cell]) => [key, cell.value])),
+      );
+    } catch (error) {
+      if (attempt >= 3) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 5000 * attempt));
+    }
+  }
 }
 
 /** "http://www.wikidata.org/entity/Q9448" -> "Q9448" */

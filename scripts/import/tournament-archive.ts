@@ -4,15 +4,19 @@
  * Editions already imported in full from the results API are left alone.
  * Usage: npm run import:archive [-- --only=world-cup]
  */
+import { resolveTeamNames, upsertClubs } from "./lib/clubs";
 import { db, runJob, selectAll, upsert } from "./lib/db";
 import { fetchWithRetry } from "./lib/http";
 import { readScore, type OpenFootballMatch } from "./lib/openfootball";
 import { slugify } from "./lib/slug";
 
 const only = process.argv.find((a) => a.startsWith("--only="))?.split("=")[1];
-const SOURCES = [
+type Source = { slug: string; repo: string; file: string; years: number[]; /** Club competition spanning two years: files live in "2018-19/" folders. */ clubs?: boolean };
+const twoYear = (year: number) => `${year}-${String((year + 1) % 100).padStart(2, "0")}`;
+const SOURCES: Source[] = [
   { slug: "world-cup", repo: "worldcup.json", file: "worldcup.json", years: [1930, 1934, 1938, 1950, 1954, 1958, 1962, 1966, 1970, 1974, 1978, 1982, 1986, 1990, 1994, 1998, 2002, 2006, 2010, 2014, 2018, 2022] },
   { slug: "european-championship", repo: "euro.json", file: "euro.json", years: [1960, 1964, 1968, 1972, 1976, 1980, 1984, 1988, 1992, 1996, 2000, 2004, 2008, 2012, 2016, 2020] },
+  { slug: "champions-league", repo: "football.json", file: "uefa.cl.json", years: [2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022], clubs: true },
 ];
 /** Source names that differ from our country names. Former states without a successor are created as their own teams. */
 const ALIASES: Record<string, string> = {
@@ -22,6 +26,15 @@ const ALIASES: Record<string, string> = {
   "trinidad & tobago": "trinidad and tobago", "serbia & montenegro": "serbia and montenegro", "fr yugoslavia": "yugoslavia", "ussr": "soviet union", "cis": "commonwealth of independent states",
   "dutch east indies": "dutch east indies", "zaire": "zaire", "east germany": "east germany", "holland": "netherlands",
 };
+/** Country codes the source appends to club names, e.g. "Chelsea FC (ENG)". */
+const CLUB_COUNTRIES: Record<string, string> = {
+  ENG: "england", SCO: "scotland", WAL: "wales", NIR: "northern ireland", ESP: "spain", GER: "germany", ITA: "italy", FRA: "france", POR: "portugal", NED: "netherlands", BEL: "belgium",
+  RUS: "russia", UKR: "ukraine", TUR: "turkey", GRE: "greece", SUI: "switzerland", AUT: "austria", CZE: "czech republic", CRO: "croatia", SRB: "serbia", ROU: "romania", BLR: "belarus",
+  CYP: "cyprus", ISR: "israel", KAZ: "kazakhstan", SWE: "sweden", DEN: "denmark", NOR: "norway", POL: "poland", BUL: "bulgaria", HUN: "hungary", SVN: "slovenia", SVK: "slovakia",
+  AZE: "azerbaijan", MDA: "moldova", SCT: "scotland", IRL: "ireland", FIN: "finland", ISL: "iceland", BIH: "bosnia and herzegovina", MKD: "north macedonia", ALB: "albania", MON: "monaco",
+};
+const CLUB_LANGUAGES = ["en", "de", "fr", "es", "it", "pt", "nl", "tr", "cs", "sk", "nb", "da", "sv", "pl", "el", "uk", "hr", "sr", "az", "hu", "ro", "ru"];
+const UK = new Set(["england", "scotland", "wales", "northern-ireland"]);
 const KNOCKOUT_NAMES: Record<string, string> = {
   "round of 16": "Round of 16", "quarter-finals": "Quarter-finals", "quarterfinals": "Quarter-finals", "semi-finals": "Semi-finals", "semifinals": "Semi-finals",
   "match for third place": "Third place play-off", "third place": "Third place play-off", "third place match": "Third place play-off", "third-place play-off": "Third place play-off", "match for 3rd place": "Third place play-off", "3rd place": "Third place play-off", "round of 32": "Round of 32", "eighth-finals": "Round of 16", "final round": "Final round", "first round": "First round", "second round": "Second round", "preliminary round": "Preliminary round", "third-place match": "Third place play-off", "third place play-off": "Third place play-off", "final": "Final",
@@ -39,7 +52,47 @@ runJob("tournament-archive", "openfootball", async () => {
   const teamByName = new Map(national.map((t) => [t.name.toLowerCase(), t.id]));
   const usedSlugs = new Set(national.map((t) => t.slug));
 
+  const clubBySource = new Map<string, number>();
+  /** Resolves every club named in a competition's files, country by country, creating basic pages as needed. */
+  async function resolveClubs(names: string[]): Promise<void> {
+    const fullCountries = await selectAll<{ id: number; slug: string; name: string; wikidata_id: string }>("countries", "id, slug, name, wikidata_id");
+    const clubs = (await selectAll<{ id: number; kind: string; name: string; slug: string; country_id: number | null }>("teams", "id, kind, name, slug, country_id")).filter((t) => t.kind === "club");
+    const clubSlugs = new Set(clubs.map((t) => t.slug));
+    const byCode = new Map<string, string[]>();
+    for (const n of names) { const code = n.match(/\(([A-Z]{3})\)$/)?.[1] ?? ""; byCode.set(code, [...(byCode.get(code) ?? []), n]); }
+    for (const [code, list] of byCode) {
+      const country = fullCountries.find((c) => c.name.toLowerCase() === CLUB_COUNTRIES[code]);
+      const bare = (n: string) => n.replace(/\s*\([A-Z]{3}\)$/, "");
+      let resolved = new Map<string, string>();
+      let ids = new Map<string, number>();
+      if (country) {
+        const wikidataCountries = UK.has(country.slug) ? ["Q145", country.wikidata_id] : country.wikidata_id === "Q29999" ? ["Q55", "Q29999"] : [country.wikidata_id];
+        ({ resolved } = await resolveTeamNames(country.slug, [...new Set(list.map(bare))], wikidataCountries, CLUB_LANGUAGES));
+        const sourceNames = new Map<string, string[]>();
+        for (const [name, id] of resolved) sourceNames.set(id, [...(sourceNames.get(id) ?? []), name]);
+        ids = await upsertClubs([...resolved.values()], country.id, "basic", sourceNames);
+      }
+      for (const n of list) {
+        const id = resolved.get(bare(n)) ? ids.get(resolved.get(bare(n))!) : undefined;
+        if (id) { clubBySource.set(n, id); continue; }
+        // Not on Wikidata under this name: reuse a club of that name, otherwise create a basic page.
+        const existing = clubs.find((t) => t.name.toLowerCase() === bare(n).toLowerCase() && (!country || t.country_id === country.id));
+        if (existing) { clubBySource.set(n, existing.id); continue; }
+        let slug = slugify(bare(n));
+        if (clubSlugs.has(slug)) slug = `${slug}-${code.toLowerCase() || "club"}`;
+        clubSlugs.add(slug);
+        const { data, error } = await db().from("teams").insert({ kind: "club", slug, name: bare(n), official_name: bare(n), country_id: country?.id ?? null, detail_level: "basic", source: "openfootball" }).select("id").single();
+        if (error) throw new Error(`insert club ${n}: ${error.message}`);
+        clubs.push({ id: data.id as number, kind: "club", name: bare(n), slug, country_id: country?.id ?? null });
+        clubBySource.set(n, data.id as number);
+        stats.new_teams++;
+      }
+    }
+  }
+
   async function teamId(source: string): Promise<number> {
+    const club = clubBySource.get(source);
+    if (club) return club;
     const key = ALIASES[source.toLowerCase()] ?? source.toLowerCase();
     const known = teamByName.get(key);
     if (known) return known;
@@ -59,17 +112,23 @@ runJob("tournament-archive", "openfootball", async () => {
     const { data: competition } = await db().from("competitions").select("id").eq("slug", source.slug).single();
     if (!competition) continue;
     for (const year of source.years) {
-      const slug = String(year);
+      const slug = source.clubs ? twoYear(year) : String(year);
+      const label = source.clubs ? `${year}/${String((year + 1) % 100).padStart(2, "0")}` : slug;
       const { data: before } = await db().from("seasons").select("id, detail_level, source, winner_team_id, runner_up_team_id").eq("competition_id", competition.id).eq("slug", slug).maybeSingle();
       if (before?.detail_level === "full" && before.source !== "openfootball") { stats.skipped++; continue; }
       let file: { matches: Match[] };
       try {
-        file = (await (await fetchWithRetry(`https://raw.githubusercontent.com/openfootball/${source.repo}/master/${year}/${source.file}`, {}, 2)).json()) as { matches: Match[] };
+        file = (await (await fetchWithRetry(`https://raw.githubusercontent.com/openfootball/${source.repo}/master/${source.clubs ? twoYear(year) : year}/${source.file}`, {}, 2)).json()) as { matches: Match[] };
       } catch { stats.skipped++; continue; }
       if (!file.matches?.length) { stats.skipped++; continue; }
+      if (source.clubs) {
+        await resolveClubs([...new Set(file.matches.flatMap((m) => [m.team1, m.team2]))].filter((n) => !clubBySource.has(n)));
+        // The source writes "Group A" as the round of a club match.
+        for (const m of file.matches) if (!m.group && /^Group /i.test(m.round ?? "")) m.group = m.round;
+      }
 
       const dates = file.matches.map((m) => m.date).sort();
-      await upsert("seasons", [{ competition_id: competition.id, slug, label: slug, start_year: year, end_year: Number(dates.at(-1)!.slice(0, 4)), start_date: dates[0], end_date: dates.at(-1), is_current: false,
+      await upsert("seasons", [{ competition_id: competition.id, slug, label, start_year: year, end_year: Number(dates.at(-1)!.slice(0, 4)), start_date: dates[0], end_date: dates.at(-1), is_current: false,
         format: "groups_knockout", detail_level: "full", source: "openfootball" }], "competition_id,slug");
       const { data: season } = await db().from("seasons").select("id, winner_team_id, runner_up_team_id").eq("competition_id", competition.id).eq("slug", slug).single();
       const seasonId = season!.id as number;

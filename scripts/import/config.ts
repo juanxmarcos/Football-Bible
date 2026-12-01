@@ -22,6 +22,13 @@ export const LEAGUES: LeagueSource[] = [
   { slug: "ligue-1", openfootball: "fr.1", footballData: "FL1", wikidata: "Q13394", countrySlug: "france", clubCountries: ["Q142", "Q235"], pointsForWin: 3, languages: ["en", "fr"] },
 ];
 
+/** Leagues whose recent seasons come from football-data.org; openfootball only fills in the older ones. */
+export const EXTRA_LEAGUES: LeagueSource[] = [
+  { slug: "championship", openfootball: "en.2", footballData: "ELC", wikidata: "", countrySlug: "england", clubCountries: ["Q145", "Q21", "Q25"], pointsForWin: 3, languages: ["en"] },
+  { slug: "eredivisie", openfootball: "nl.1", footballData: "DED", wikidata: "", countrySlug: "netherlands", clubCountries: ["Q55", "Q29999"], pointsForWin: 3, languages: ["en", "nl"] },
+  { slug: "primeira-liga", openfootball: "pt.1", footballData: "PPL", wikidata: "", countrySlug: "portugal", clubCountries: ["Q45"], pointsForWin: 3, languages: ["en", "pt"] },
+];
+
 /** First and last season folders to try in openfootball. */
 export const FIRST_SEASON_START = 2010;
 export const CURRENT_SEASON_START = 2026;

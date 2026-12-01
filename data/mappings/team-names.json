@@ -14,18 +14,27 @@
     "Racing Club": "Q276533"
   },
   "austria": {
+    "Austria Wien": "Q131209",
     "FC Red Bull Salzburg": "Q994811",
     "LASK Linz": "Q392310",
+    "RB Salzburg": "Q994811",
     "SK Sturm Graz": "Q124007617"
   },
   "azerbaijan": {
     "Qarabağ Ağdam FK": "Q723476",
+    "Qarabağ FK": "Q723476",
     "Sabah FK": "Q43082535"
+  },
+  "belarus": {
+    "BATE Borisov": "Q191101"
   },
   "belgium": {
     "Club Brugge KV": "Q190916",
+    "KAA Gent": "Q18232",
+    "KRC Genk": "Q216032",
     "Royal Antwerp FC": "Q732002",
-    "Royale Union Saint-Gilloise": "Q196160"
+    "Royale Union Saint-Gilloise": "Q196160",
+    "RSC Anderlecht": "Q187528"
   },
   "bolivia": {
     "CD Blooming": "Q94571",
@@ -65,6 +74,9 @@
     "SC Recife": "Q219098",
     "SE Palmeiras": "Q80964"
   },
+  "bulgaria": {
+    "PFC Ludogorets Razgrad": "Q1339086"
+  },
   "chile": {
     "CD Cobresal": "Q642669",
     "CD Coquimbo Unido": "Q2407595",
@@ -88,17 +100,22 @@
     "Rionegro Águilas": "Q332833"
   },
   "croatia": {
+    "Dinamo Zagreb": "Q172803",
     "GNK Dinamo Zagreb": "Q172803"
   },
   "cyprus": {
+    "APOEL Nikosia": "Q131378",
     "Paphos FC": "Q17442894"
   },
   "czech-republic": {
     "AC Sparta Praha": "Q193481",
-    "SK Slavia Praha": "Q194393"
+    "SK Slavia Praha": "Q194393",
+    "Slavia Praha": "Q194393",
+    "Viktoria Plzeň": "Q206838"
   },
   "denmark": {
-    "FC København": "Q188430"
+    "FC København": "Q188430",
+    "FC Nordsjælland": "Q210025"
   },
   "ecuador": {
     "Barcelona SC": "Q248782",
@@ -111,6 +128,7 @@
     "Arsenal FC": "Q9617",
     "Aston Villa": "Q18711",
     "Aston Villa FC": "Q18711",
+    "Barnsley FC": "Q19442",
     "Birmingham City": "Q19444",
     "Birmingham City FC": "Q19444",
     "Blackburn Rovers": "Q19446",
@@ -121,27 +139,36 @@
     "Brentford FC": "Q19571",
     "Brighton & Hove Albion": "Q19453",
     "Brighton & Hove Albion FC": "Q19453",
+    "Bristol City": "Q19456",
     "Bristol City FC": "Q19456",
     "Burnley FC": "Q19458",
     "Cardiff City": "Q18662",
+    "Cardiff City FC": "Q18662",
+    "Charlton Athletic": "Q19462",
     "Charlton Athletic FC": "Q19462",
     "Chelsea FC": "Q9616",
+    "Coventry City": "Q19580",
     "Coventry City FC": "Q19580",
     "Crystal Palace": "Q19467",
     "Crystal Palace FC": "Q19467",
+    "Derby County": "Q19470",
     "Derby County FC": "Q19470",
+    "Doncaster Rovers": "Q19589",
     "Everton FC": "Q5794",
     "Fulham FC": "Q18708",
     "Huddersfield Town": "Q19473",
     "Huddersfield Town AFC": "Q19473",
     "Hull City": "Q19477",
     "Hull City AFC": "Q19477",
+    "Ipswich Town": "Q9653",
     "Ipswich Town FC": "Q9653",
+    "Leeds United": "Q1128631",
     "Leeds United FC": "Q1128631",
     "Leicester City": "Q19481",
     "Leicester City FC": "Q19481",
     "Lincoln City FC": "Q18519",
     "Liverpool FC": "Q1130849",
+    "Luton Town": "Q18520",
     "Luton Town FC": "Q18520",
     "Manchester City": "Q50602",
     "Manchester City FC": "Q50602",
@@ -149,27 +176,36 @@
     "Manchester United FC": "Q18656",
     "Middlesbrough FC": "Q18661",
     "Millwall FC": "Q19487",
+    "Milton Keynes Dons": "Q248188",
     "Newcastle United": "Q18716",
     "Newcastle United FC": "Q18716",
     "Norwich City": "Q18721",
     "Norwich City FC": "Q18721",
+    "Nottingham Forest": "Q19490",
     "Nottingham Forest FC": "Q19490",
     "Oxford United FC": "Q48946",
+    "Peterborough United": "Q19495",
+    "Peterborough United FC": "Q19495",
     "Plymouth Argyle FC": "Q48947",
     "Portsmouth FC": "Q19604",
+    "Preston North End": "Q19612",
     "Preston North End FC": "Q19612",
     "Queens Park Rangers": "Q18723",
     "Queens Park Rangers FC": "Q18723",
     "Reading FC": "Q18729",
+    "Rotherham United": "Q48950",
     "Rotherham United FC": "Q48950",
+    "Scunthorpe United": "Q19615",
     "Sheffield United": "Q19607",
     "Sheffield United FC": "Q19607",
+    "Sheffield Wednesday": "Q19498",
     "Sheffield Wednesday FC": "Q19498",
     "Southampton FC": "Q18732",
     "Stoke City": "Q18736",
     "Stoke City FC": "Q18736",
     "Sunderland AFC": "Q18739",
     "Swansea City": "Q18659",
+    "Swansea City AFC": "Q18659",
     "Tottenham Hotspur": "Q18741",
     "Tottenham Hotspur FC": "Q18741",
     "Watford FC": "Q2714",
@@ -178,8 +214,11 @@
     "West Ham United": "Q18747",
     "West Ham United FC": "Q18747",
     "Wigan Athletic": "Q18750",
+    "Wigan Athletic FC": "Q18750",
     "Wolverhampton Wanderers": "Q19500",
-    "Wolverhampton Wanderers FC": "Q19500"
+    "Wolverhampton Wanderers FC": "Q19500",
+    "Wycombe Wanderers FC": "Q48953",
+    "Yeovil Town": "Q19651"
   },
   "france": {
     "AC Ajaccio": "Q270051",
@@ -268,7 +307,12 @@
     "Werder Bremen": "Q51976"
   },
   "greece": {
+    "AEK Athen": "Q201584",
+    "Olympiakos Piraeus": "Q19628",
     "PAE AEK": "Q201584"
+  },
+  "israel": {
+    "Maccabi Tel Aviv": "Q223728"
   },
   "italy": {
     "AC Cesena": "Q6664",
@@ -320,6 +364,7 @@
     "Venezia FC": "Q501245"
   },
   "kazakhstan": {
+    "FK Astana": "Q779698",
     "FK Kairat": "Q420594"
   },
   "netherlands": {
@@ -327,25 +372,37 @@
     "AFC Ajax": "Q81888",
     "Almere City FC": "Q653119",
     "AZ": "Q191264",
+    "AZ Alkmaar": "Q191264",
+    "De Graafschap": "Q221927",
+    "FC Emmen": "Q1061627",
     "FC Groningen": "Q24711",
+    "FC Twente": "Q19603",
     "FC Twente '65": "Q19603",
     "FC Utrecht": "Q24680",
     "FC Volendam": "Q738060",
+    "Feyenoord": "Q134241",
     "Feyenoord Rotterdam": "Q134241",
     "Fortuna Sittard": "Q854167",
     "Go Ahead Eagles": "Q749589",
     "Heracles Almelo": "Q11961",
     "NAC Breda": "Q332642",
     "NEC": "Q318348",
+    "NEC Nijmegen": "Q318348",
     "PEC Zwolle": "Q269151",
     "PSV": "Q11938",
+    "PSV Eindhoven": "Q11938",
     "RKC Waalwijk": "Q24699",
     "SBV Excelsior": "Q370712",
     "SBV Vitesse": "Q219233",
+    "SC Cambuur": "Q875120",
     "SC Cambuur-Leeuwarden": "Q875120",
+    "sc Heerenveen": "Q200321",
     "SC Heerenveen": "Q200321",
     "Sparta Rotterdam": "Q209895",
-    "Telstar 1963": "Q1071713"
+    "Telstar 1963": "Q1071713",
+    "Vitesse": "Q219233",
+    "VVV-Venlo": "Q24689",
+    "Willem II": "Q332664"
   },
   "norway": {
     "FK Bodø/Glimt": "Q478167",
@@ -366,10 +423,17 @@
     "Cusco FC": "Q602397",
     "FBC Melgar": "Q602542"
   },
+  "poland": {
+    "Legia Warszawa": "Q193749"
+  },
   "portugal": {
     "Académico de Viseu FC": "Q2410944",
+    "Belenenses SAD": "Q59212899",
+    "Boavista": "Q219703",
     "Boavista FC": "Q219703",
     "Casa Pia AC": "Q1046440",
+    "CD Aves": "Q1023163",
+    "CD Feirense": "Q671042",
     "CD Nacional": "Q216459",
     "CD Santa Clara": "Q740637",
     "CD Tondela": "Q1023227",
@@ -381,25 +445,49 @@
     "FC Porto": "Q128446",
     "FC Vizela": "Q1387855",
     "GD Chaves": "Q543467",
+    "GD Estoril": "Q634829",
     "GD Estoril Praia": "Q634829",
+    "Gil Vicente": "Q926438",
     "Gil Vicente FC": "Q926438",
     "Moreirense FC": "Q1346314",
+    "Paços de Ferreira": "Q371136",
     "Portimonense SC": "Q621120",
     "Rio Ave FC": "Q622432",
     "SC Farense": "Q744353",
+    "SL Benfica": "Q131499",
     "Sport Lisboa e Benfica": "Q131499",
+    "Sporting Braga": "Q75684",
     "Sporting Clube de Braga": "Q75684",
     "Sporting Clube de Portugal": "Q75729",
-    "Vitória SC": "Q223450"
+    "Sporting CP": "Q75729",
+    "Vitória Guimarães": "Q223450",
+    "Vitória SC": "Q223450",
+    "Vitória Setúbal": "Q208585"
+  },
+  "romania": {
+    "CFR Cluj": "Q205998",
+    "FC Steaua Bucureşti": "Q179658",
+    "Oţelul Galaţi": "Q220863"
+  },
+  "russia": {
+    "CSKA Moskva": "Q176371",
+    "FK Rostov": "Q182930",
+    "Lokomotiv Moskva": "Q29115",
+    "Spartak Moskva": "Q29112",
+    "Zenit St. Petersburg": "Q29108"
   },
   "scotland": {
     "Celtic FC": "Q19593"
   },
   "serbia": {
+    "Crvena Zvezda": "Q173009",
     "FK Crvena Zvezda": "Q173009"
   },
   "slovakia": {
     "ŠK Slovan Bratislava": "Q192253"
+  },
+  "slovenia": {
+    "NK Maribor": "Q210530"
   },
   "spain": {
     "Athletic Club": "Q8687",
@@ -447,15 +535,24 @@
     "Valencia CF": "Q10333",
     "Villarreal CF": "Q12297"
   },
+  "sweden": {
+    "Malmö FF": "Q204881"
+  },
   "switzerland": {
-    "BSC Young Boys": "Q190526"
+    "BSC Young Boys": "Q190526",
+    "FC Basel 1893": "Q189671"
   },
   "turkey": {
+    "Beşiktaş": "Q172567",
     "Fenerbahçe SK": "Q6601875",
-    "Galatasaray SK": "Q495299"
+    "Galatasaray": "Q495299",
+    "Galatasaray SK": "Q495299",
+    "Trabzonspor": "Q192641"
   },
   "ukraine": {
-    "FK Shakhtar Donetsk": "Q172969"
+    "Dinamo Kiev": "Q179075",
+    "FK Shakhtar Donetsk": "Q172969",
+    "Shakhtar Donetsk": "Q172969"
   },
   "uruguay": {
     "CA Boston River": "Q1022910",
