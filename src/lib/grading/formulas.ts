@@ -22,7 +22,7 @@ export const DEFAULTS: Record<string, Params> = {
   club_history: { leagueTitle: 3, leagueRunnerUp: 1, clTitle: 6, clFinal: 2, elTitle: 2.5, elFinal: 1, pointsForTen: 250 },
   club_squad: { players: 16 },
   club_legends: { players: 25, languagesForTen: 150, minPlayers: 5 },
-  club_fanbase: { pageviewsWeight: 0.5, capacityWeight: 0.25, languagesWeight: 0.25, pageviewsForTen: 12000000, capacityForTen: 80000, languagesForTen: 160 },
+  club_fanbase: { pageviewsWeight: 0.5, capacityWeight: 0.25, languagesWeight: 0.25, pageviewsForTen: 5500000, capacityForTen: 80000, languagesForTen: 160 },
   club_marketability: { languagesForTen: 160, reachWeight: 0.5, starWeight: 0.3, europeWeight: 0.2, clParticipation: 6, clTitle: 2, clFinal: 1 },
   national_performance: { worldCupWeight: 0.6, notQualified: 1.5 },
   national_history: { worldCupTitle: 10, worldCupFinal: 4, continentalTitle: 4, continentalFinal: 1.5, pointsForTen: 80 },
