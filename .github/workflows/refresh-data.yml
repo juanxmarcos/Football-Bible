@@ -32,18 +32,28 @@ jobs:
       FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
       REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
     steps:
+      # Until the secrets are added the job ends here quietly instead of failing every day.
+      - name: Check secrets
+        id: ready
+        run: |
+          if [ -n "$SUPABASE_SECRET_KEY" ] && [ -n "$FOOTBALL_DATA_API_KEY" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else echo "::notice::Secrets are not set yet; nothing was refreshed."; fi
       - uses: actions/checkout@v4
+        if: steps.ready.outputs.ok == 'true'
       - uses: actions/setup-node@v4
+        if: steps.ready.outputs.ok == 'true'
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+        if: steps.ready.outputs.ok == 'true'
       # The scripts read .env.local; in CI the values come from the environment, so an empty file is enough.
       - run: touch .env.local
+        if: steps.ready.outputs.ok == 'true'
       - name: Current season of every competition
+        if: steps.ready.outputs.ok == 'true'
         run: npm run import:fd -- --current
       - name: Weekly - squads, images and slow sources
-        if: github.event.schedule == '41 2 * * 1' || inputs.full
+        if: steps.ready.outputs.ok == 'true' && (github.event.schedule == '41 2 * * 1' || inputs.full)
         run: |
           npm run import:people
           npm run import:images
@@ -53,4 +63,5 @@ jobs:
           npm run import:pageviews -- --teams-only
           npm run import:metrics
       - name: Recompute grades
+        if: steps.ready.outputs.ok == 'true'
         run: npm run grades
