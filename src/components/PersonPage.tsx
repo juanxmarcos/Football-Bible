@@ -22,11 +22,11 @@ function TeamCell({ row, locale }: { row: CareerRow; locale: Locale }) {
 
 function years(row: CareerRow, present: string): string {
   if (row.startYear === null && row.endYear === null) return "—";
+  if (!row.isCurrent && row.endYear === row.startYear) return String(row.startYear);
   const end = row.isCurrent || (row.endYear === null && row.startYear !== null) ? (row.isCurrent ? present : "") : String(row.endYear);
   return `${row.startYear ?? ""}–${end}`;
 }
 
-/** Career table: years and team pinned on the left, numbers on the right, totals at the bottom. */
 function CareerTable({ rows, locale, appsLabel }: { rows: CareerRow[]; locale: Locale; appsLabel: string }) {
   const t = getDictionary(locale);
   const total = (key: "appearances" | "goals") => (rows.some((r) => r[key] !== null) ? rows.reduce((sum, r) => sum + (r[key] ?? 0), 0) : null);
@@ -45,7 +45,7 @@ function CareerTable({ rows, locale, appsLabel }: { rows: CareerRow[]; locale: L
           {rows.map((row, i) => (
             <tr key={i} className="border-b border-border last:border-0">
               <td className="whitespace-nowrap px-2 py-1.5 font-mono tabular-nums text-muted">{years(row, t.person.present)}</td>
-              <th scope="row" className="px-2 py-1.5 text-left font-medium"><TeamCell row={row} locale={locale} /></th>
+              <th scope="row" className="px-2 py-1.5 text-left font-medium"><span className="inline-flex flex-wrap items-center gap-x-2"><TeamCell row={row} locale={locale} />{row.isLoan && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium uppercase tracking-wide text-muted">{t.person.loan}</span>}</span></th>
               <td className={num}>{row.appearances ?? t.common.notAvailable}</td>
               <td className={num}>{row.goals ?? t.common.notAvailable}</td>
             </tr>

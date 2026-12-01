@@ -63,7 +63,7 @@ export async function getClubPeople(locale: Locale, teamId: number): Promise<Clu
   };
 }
 
-export type CareerRow = { team: TeamRef | null; teamName: string; startYear: number | null; endYear: number | null; isCurrent: boolean; appearances: number | null; goals: number | null };
+export type CareerRow = { team: TeamRef | null; teamName: string; startYear: number | null; endYear: number | null; isCurrent: boolean; appearances: number | null; goals: number | null; isLoan?: boolean };
 
 export type PersonDetail = {
   id: number; slug: string; name: string; isPlayer: boolean; isManager: boolean;
@@ -97,7 +97,7 @@ export async function getPerson(locale: Locale, slug: string, role: "player" | "
   const TEAM = "teams(id, slug, name, kind)";
   const statsRes = await supabasePublic.from("player_season_stats").select("appearances, goals, assists, seasons!inner(label, start_year, competitions!inner(id, name, sort_order))").eq("person_id", p.id).limit(100);
   const [playerRes, managerRes, valueRes] = await Promise.all([
-    supabasePublic.from("player_spells").select(`team_name, start_year, end_year, is_current, is_youth, is_national, appearances, goals, ${TEAM}`).eq("person_id", p.id).limit(200),
+    supabasePublic.from("player_spells").select(`team_name, start_year, end_year, is_current, is_youth, is_national, is_loan, appearances, goals, ${TEAM}`).eq("person_id", p.id).limit(200),
     supabasePublic.from("manager_spells").select(`team_id, team_name, start_year, end_year, start_date, end_date, is_current, is_national, ${TEAM}`).eq("person_id", p.id).limit(100),
     supabasePublic.from("market_values").select("value, currency, source, source_url, as_of").eq("person_id", p.id).eq("is_current", true).limit(1),
   ]);
@@ -114,10 +114,18 @@ export async function getPerson(locale: Locale, slug: string, role: "player" | "
   const byStart = (a: CareerRow, b: CareerRow) => (a.startYear ?? 9999) - (b.startYear ?? 9999) || (a.endYear ?? 9999) - (b.endYear ?? 9999);
   const toRow = (s: (typeof playerSpells)[number]): CareerRow => ({
     team: ref(s.teams), teamName: cleanTeamLabel(s.team_name ?? ""), startYear: s.start_year, endYear: s.end_year, isCurrent: s.is_current,
-    appearances: s.appearances, goals: s.goals,
+    appearances: s.appearances, goals: s.goals, isLoan: s.is_loan,
   });
 
   const clubCareer = playerSpells.filter((s) => !s.is_national && !s.is_youth).map(toRow).sort(byStart);
+  // A short spell that sits wholly inside a longer spell at another club is a loan from that club.
+  for (const row of clubCareer) {
+    if (row.isLoan || row.startYear === null || row.isCurrent) continue;
+    const end = row.endYear ?? row.startYear;
+    row.isLoan = clubCareer.some((parent) => parent !== row && parent.startYear !== null && parent.teamName !== row.teamName
+      && parent.startYear <= row.startYear! && (parent.isCurrent || (parent.endYear ?? 0) >= end)
+      && ((parent.isCurrent ? 9999 : parent.endYear ?? 0) - parent.startYear) > (end - row.startYear!) && (parent.startYear < row.startYear! || (parent.isCurrent ? 9999 : parent.endYear ?? 0) > end));
+  }
   const youthCareer = playerSpells.filter((s) => s.is_youth).map(toRow).sort(byStart);
   const international = playerSpells.filter((s) => s.is_national && !s.is_youth).map(toRow).sort(byStart);
 
