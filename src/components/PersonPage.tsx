@@ -2,7 +2,8 @@ import Link from "next/link";
 import { siteConfig } from "../../site.config";
 import { AdSlot } from "@/components/AdSlot";
 import { Breadcrumbs, JsonLd } from "@/components/Breadcrumbs";
-import { GradePanel } from "@/components/Grades";
+import { Flag } from "@/components/Flag";
+import { GradePanel, HeaderRing } from "@/components/Grades";
 import type { EntityGrades } from "@/lib/data/grades";
 import { Initials, TeamLink } from "@/components/TeamLink";
 import { getDictionary, type Locale } from "@/lib/i18n";
@@ -76,7 +77,7 @@ export function PersonPage({ person, role, locale, grades }: { person: PersonDet
     [t.person.born, person.birthDate ? formatDate(person.birthDate, locale) : null],
     [t.person.died, person.deathDate ? formatDate(person.deathDate, locale) : null],
     [t.person.birthPlace, person.birthPlace],
-    [t.person.nationality, person.country],
+    [t.person.nationality, person.country ? <><Flag code={person.flag} /> {person.country}</> : null],
     [t.person.position, role === "player" && person.position ? t.person.positions[person.position] : null],
     [t.person.height, role === "player" && person.heightCm ? <span className="font-mono">{(person.heightCm / 100).toFixed(2)} m</span> : null],
   ];
@@ -162,8 +163,9 @@ export function PersonPage({ person, role, locale, grades }: { person: PersonDet
         <Initials name={person.name} size="lg" />
         <div className="min-w-0">
           <h1 className="display text-3xl sm:text-5xl">{person.name}</h1>
-          {subtitle && <p className="text-sm text-muted">{subtitle}</p>}
+          {subtitle && <p className="text-sm text-muted"><Flag code={person.flag} /> {subtitle}</p>}
         </div>
+        <HeaderRing grades={grades} />
       </div>
 
       <div className="my-5"><AdSlot placement="leaderboard" locale={locale} /></div>

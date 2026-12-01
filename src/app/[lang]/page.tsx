@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { siteConfig } from "../../../site.config";
 import { AdSlot } from "@/components/AdSlot";
 import { CompetitionGroups } from "@/components/CompetitionGroups";
+import { TopGraded } from "@/components/TopGraded";
 import { getDictionary, isLocale } from "@/lib/i18n";
 import { listCompetitions } from "@/lib/data/competitions";
 import { pageMetadata } from "@/lib/seo";
@@ -44,7 +45,12 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
         </ul>
       </section>
 
+      <TopGraded type="club" locale={lang} />
       <AdSlot placement="leaderboard" locale={lang} />
+      <TopGraded type="player" locale={lang} />
+      <TopGraded type="national_team" locale={lang} />
+      <TopGraded type="manager" locale={lang} />
+      <div className="lg:hidden"><AdSlot placement="rectangle" locale={lang} /></div>
       <CompetitionGroups competitions={competitions} locale={lang} />
     </div>
   );

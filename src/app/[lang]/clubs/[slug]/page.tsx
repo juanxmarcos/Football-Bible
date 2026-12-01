@@ -6,7 +6,8 @@ import { AdSlot } from "@/components/AdSlot";
 import { Breadcrumbs, JsonLd } from "@/components/Breadcrumbs";
 import { Initials, TeamLink } from "@/components/TeamLink";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
-import { GradePanel } from "@/components/Grades";
+import { Flag } from "@/components/Flag";
+import { GradePanel, HeaderRing } from "@/components/Grades";
 import { getClub, listCurrentClubSlugs } from "@/lib/data/clubs";
 import { getEntityGrades } from "@/lib/data/grades";
 import { ScorersTable } from "@/components/ScorersTable";
@@ -77,8 +78,9 @@ export default async function ClubPage({ params }: Props) {
         <Initials name={club.name} size="lg" />
         <div className="min-w-0">
           <h1 className="display text-3xl sm:text-5xl">{club.name}</h1>
-          <p className="text-sm text-muted">{[club.city, club.country].filter(Boolean).join(", ")}</p>
+          <p className="text-sm text-muted"><Flag code={club.flag} /> {[club.city, club.country].filter(Boolean).join(", ")}</p>
         </div>
+        <HeaderRing grades={grades} />
       </div>
 
       <div className="my-5"><AdSlot placement="leaderboard" locale={lang} /></div>
@@ -133,7 +135,7 @@ export default async function ClubPage({ params }: Props) {
                           <th scope="row" className="sticky left-0 z-10 max-w-[10.5rem] truncate bg-surface px-2 py-1.5 text-left font-medium shadow-[1px_0_0_var(--border)] sm:max-w-none">
                             <Link href={urls.player(lang, p.slug)} className="hover:underline">{p.name}</Link>
                           </th>
-                          <td className="whitespace-nowrap px-2 py-1.5 text-muted">{p.country ?? t.common.notAvailable}</td>
+                          <td className="whitespace-nowrap px-2 py-1.5 text-muted"><Flag code={p.flag} /> {p.country ?? t.common.notAvailable}</td>
                           <td className={num}>{p.age ?? t.common.notAvailable}</td>
                           <td className={`${num} hidden text-muted sm:table-cell`}>{p.since ?? t.common.notAvailable}</td>
                           <td className={num}>{p.appearances ?? t.common.notAvailable}</td>

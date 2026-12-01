@@ -1,3 +1,4 @@
+import { cacheLife, cacheTag } from "next/cache";
 import { supabasePublic } from "@/lib/supabase/public";
 import type { Locale } from "@/lib/i18n";
 
@@ -53,4 +54,13 @@ export async function resolveSlug(entityType: "competition" | "team", table: "co
   if (kind) query = query.eq("kind", kind);
   const rows = unwrap(await query.limit(1), "resolveSlug");
   return rows[0]?.id ?? null;
+}
+
+/** Flag code (countries.iso2) of every national team, keyed by team id. Small and cached, so any component can use it. */
+export async function getNationalFlags(): Promise<Record<number, string>> {
+  "use cache";
+  cacheLife("days");
+  cacheTag("national");
+  const rows = unwrap(await supabasePublic.from("teams").select("id, countries(iso2)").eq("kind", "national").limit(1000), "national flags");
+  return Object.fromEntries(rows.map((r) => [r.id, (r.countries as unknown as { iso2: string | null } | null)?.iso2 ?? ""]).filter(([, code]) => code));
 }

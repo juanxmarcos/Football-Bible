@@ -94,7 +94,8 @@ Known limits of the free sources:
 
 Sources: [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing) and
 [openfootball](https://github.com/openfootball/football.json), both public domain (CC0).
-No crests, logos or player photos are used.
+No crests, logos or player photos are used. Country flags come from
+[flag-icons](https://github.com/lipis/flag-icons) (MIT licence), copied into `public/flags`.
 
 ## Admin
 

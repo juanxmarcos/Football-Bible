@@ -4,7 +4,7 @@ import type { Locale } from "@/lib/i18n";
 import { getTranslations, localizeTeams, resolveSlug, unwrap, type TeamRef } from "./shared";
 import type { Position } from "./people";
 
-export type NationalListGroup = { confederation: string | null; teams: (TeamRef & { code: string | null })[] };
+export type NationalListGroup = { confederation: string | null; teams: (TeamRef & { code: string | null; flag: string | null })[] };
 
 /** All national teams grouped by confederation. */
 export async function listNationalTeams(locale: Locale): Promise<NationalListGroup[]> {
@@ -12,8 +12,8 @@ export async function listNationalTeams(locale: Locale): Promise<NationalListGro
   cacheLife("hours");
   cacheTag("national");
 
-  const rows = unwrap(await supabasePublic.from("teams").select("id, slug, name, kind, short_name, confederation").eq("kind", "national").order("name").limit(1000), "listNationalTeams");
-  const teams = rows.map((r) => ({ id: r.id, slug: r.slug, name: r.name, kind: r.kind, code: r.short_name, confederation: r.confederation as string | null }));
+  const rows = unwrap(await supabasePublic.from("teams").select("id, slug, name, kind, short_name, confederation, countries(iso2)").eq("kind", "national").order("name").limit(1000), "listNationalTeams");
+  const teams = rows.map((r) => ({ id: r.id, slug: r.slug, name: r.name, kind: r.kind, code: r.short_name, flag: (r.countries as unknown as { iso2: string | null } | null)?.iso2 ?? null, confederation: r.confederation as string | null }));
   await localizeTeams(teams, locale);
   const order = ["UEFA", "CONMEBOL", "CONCACAF", "CAF", "AFC", "OFC", null];
   return order
@@ -22,7 +22,7 @@ export async function listNationalTeams(locale: Locale): Promise<NationalListGro
 }
 
 export type NationalDetail = {
-  id: number; slug: string; slugs: Record<string, string>; name: string; code: string | null; confederation: string | null;
+  id: number; slug: string; slugs: Record<string, string>; name: string; code: string | null; flag: string | null; confederation: string | null;
   manager: { slug: string; name: string } | null;
   titles: { competition: { slug: string; name: string }; won: string[]; runnerUp: string[] }[];
   tournaments: { competition: { slug: string; name: string }; seasonSlug: string; label: string; year: number; result: string | null; hasDetail: boolean }[];
@@ -41,7 +41,7 @@ export async function getNationalTeam(locale: Locale, slug: string): Promise<Nat
 
   type Comp = { id: number; slug: string; name: string; sort_order: number };
   const [teamRes, managerRes, wonRes, runnerRes, playedRes, squadSeasonRes, scorersRes, cappedRes] = await Promise.all([
-    supabasePublic.from("teams").select("id, slug, name, kind, short_name, confederation").eq("id", id).eq("kind", "national").single(),
+    supabasePublic.from("teams").select("id, slug, name, kind, short_name, confederation, countries(iso2)").eq("id", id).eq("kind", "national").single(),
     supabasePublic.from("manager_spells").select("people!inner(slug, name)").eq("team_id", id).eq("is_current", true).limit(1),
     supabasePublic.from("seasons").select("label, start_year, competitions!inner(id, slug, name, sort_order)").eq("winner_team_id", id),
     supabasePublic.from("seasons").select("label, start_year, competitions!inner(id, slug, name, sort_order)").eq("runner_up_team_id", id),
@@ -104,7 +104,7 @@ export async function getNationalTeam(locale: Locale, slug: string): Promise<Nat
   const esSlug = (await getTranslations("team", [id], "es")).get(id)?.slug;
 
   return {
-    id, slug: tr?.slug ?? team.slug, slugs: { en: team.slug, es: esSlug ?? team.slug }, name: tr?.name ?? team.name, code: team.short_name, confederation: team.confederation,
+    id, slug: tr?.slug ?? team.slug, slugs: { en: team.slug, es: esSlug ?? team.slug }, name: tr?.name ?? team.name, code: team.short_name, flag: (team.countries as unknown as { iso2: string | null } | null)?.iso2 ?? null, confederation: team.confederation,
     manager: manager ? person(manager) : null,
     titles: [...titles.values()].sort((a, b) => a.order - b.order).map((t) => ({ competition: t.competition, won: labels(t.won), runnerUp: labels(t.runnerUp) })),
     tournaments: played.map((r) => {

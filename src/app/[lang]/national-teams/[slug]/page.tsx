@@ -6,7 +6,8 @@ import { AdSlot } from "@/components/AdSlot";
 import { Breadcrumbs, JsonLd } from "@/components/Breadcrumbs";
 import { Initials } from "@/components/TeamLink";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
-import { GradePanel } from "@/components/Grades";
+import { Flag } from "@/components/Flag";
+import { GradePanel, HeaderRing } from "@/components/Grades";
 import { getEntityGrades } from "@/lib/data/grades";
 import { getNationalTeam } from "@/lib/data/national";
 import { pageMetadata } from "@/lib/seo";
@@ -80,11 +81,12 @@ export default async function NationalTeamPage({ params }: Props) {
       <JsonLd data={{ "@context": "https://schema.org", "@type": "SportsTeam", name: `${team.name} national football team`, sport: "Association football", url: `${siteConfig.url}${urls.nationalTeam(lang, team.slug)}` }} />
 
       <div className="flex items-center gap-3">
-        <Initials name={team.code ?? team.name} size="lg" />
+        {team.flag ? <Flag code={team.flag} size="lg" /> : <Initials name={team.code ?? team.name} size="lg" />}
         <div className="min-w-0">
           <h1 className="display text-3xl sm:text-5xl">{team.name}</h1>
           <p className="text-sm text-muted">{[t.national.all, team.confederation].filter(Boolean).join(" · ")}</p>
         </div>
+        <HeaderRing grades={grades} />
       </div>
 
       <div className="my-5"><AdSlot placement="leaderboard" locale={lang} /></div>

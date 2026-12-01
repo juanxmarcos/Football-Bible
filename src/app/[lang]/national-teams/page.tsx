@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
+import { Flag } from "@/components/Flag";
 import { getDictionary, isLocale } from "@/lib/i18n";
 import { listNationalTeams } from "@/lib/data/national";
 import { pageMetadata } from "@/lib/seo";
@@ -32,7 +33,7 @@ export default async function NationalTeamsPage({ params }: PageProps<"/[lang]/n
               {group.teams.map((team) => (
                 <li key={team.id}>
                   <Link href={urls.nationalTeam(lang, team.slug)} className="card flex items-center justify-between gap-2 px-3 py-2 text-sm hover:shadow-md">
-                    <span className="truncate font-medium">{team.name}</span>
+                    <span className="flex min-w-0 items-center gap-2"><Flag code={team.flag} /><span className="truncate font-medium">{team.name}</span></span>
                     {team.code && <span className="shrink-0 font-mono text-xs text-muted">{team.code}</span>}
                   </Link>
                 </li>

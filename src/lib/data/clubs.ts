@@ -44,7 +44,7 @@ export type ClubSeasonRecord = {
 
 export type ClubDetail = {
   id: number; slug: string; name: string; officialName: string | null; foundedYear: number | null; city: string | null;
-  country: string | null; website: string | null;
+  country: string | null; flag: string | null; website: string | null;
   stadium: { name: string; capacity: number | null } | null;
   seasons: ClubSeasonRecord[];
   titles: { competition: { slug: string; name: string }; won: string[]; runnerUp: string[] }[];
@@ -61,7 +61,7 @@ export async function getClub(locale: Locale, slug: string): Promise<ClubDetail 
 
   const [teamRes, standingsRes, wonRes, runnerRes, matchesRes] = await Promise.all([
     supabasePublic.from("teams")
-      .select("id, slug, name, kind, official_name, founded_year, city, website, countries(id, name), stadiums(name, capacity)").eq("id", id).single(),
+      .select("id, slug, name, kind, official_name, founded_year, city, website, countries(id, name, iso2), stadiums(name, capacity)").eq("id", id).single(),
     supabasePublic.from("standings")
       .select("position, played, won, drawn, lost, goals_for, goals_against, points, seasons!inner(slug, label, is_current, start_year, competitions!inner(id, slug, name))")
       .eq("team_id", id),
@@ -107,12 +107,12 @@ export async function getClub(locale: Locale, slug: string): Promise<ClubDetail 
   await localizeTeams(recent.flatMap((m) => [m.home, m.away]), locale);
 
   const tr = (await getTranslations("team", [id], locale)).get(id);
-  const country = team.countries as unknown as { id: number; name: string } | null;
+  const country = team.countries as unknown as { id: number; name: string; iso2: string | null } | null;
   const countryTr = country ? (await getTranslations("country", [country.id], locale)).get(country.id) : undefined;
 
   return {
     id, slug: tr?.slug ?? team.slug, name: tr?.name ?? team.name, officialName: team.official_name, foundedYear: team.founded_year,
-    city: team.city, country: countryTr?.name ?? country?.name ?? null, website: team.website,
+    city: team.city, country: countryTr?.name ?? country?.name ?? null, flag: country?.iso2 ?? null, website: team.website,
     stadium: team.stadiums as unknown as { name: string; capacity: number | null } | null,
     seasons: standings
       .map((s) => {

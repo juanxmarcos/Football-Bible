@@ -88,3 +88,14 @@ export function GradePanel({ grades, locale }: { grades: EntityGrades | null; lo
     </section>
   );
 }
+
+/** The overall grade beside a page title: compact on phones, large from tablet up. */
+export function HeaderRing({ grades }: { grades: EntityGrades | null }) {
+  if (!grades?.overall) return null;
+  return (
+    <span className="ml-auto shrink-0">
+      <span className="sm:hidden"><ScoreRing value={grades.overall.value} labels={grades.labels} size="md" /></span>
+      <span className="hidden sm:inline-flex"><ScoreRing value={grades.overall.value} labels={grades.labels} size="lg" /></span>
+    </span>
+  );
+}
