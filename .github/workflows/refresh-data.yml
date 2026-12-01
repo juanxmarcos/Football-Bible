@@ -1,0 +1,56 @@
+# Keeps the site's data fresh without anyone running anything by hand.
+# Needs three repository secrets (Settings > Secrets and variables > Actions):
+#   SUPABASE_SECRET_KEY      - Supabase secret key (Project Settings > API keys)
+#   FOOTBALL_DATA_API_KEY    - the football-data.org token
+#   REVALIDATE_SECRET        - same value as the REVALIDATE_SECRET variable in Vercel
+name: Refresh data
+
+on:
+  schedule:
+    - cron: "23 4 * * *" # every day at 04:23 UTC: results, tables, scorers, grades
+    - cron: "41 2 * * 1" # Mondays at 02:41 UTC: squads, photos and the slower sources
+  workflow_dispatch:
+    inputs:
+      full:
+        description: "Also refresh squads, photos and slow sources"
+        type: boolean
+        default: false
+
+concurrency:
+  group: refresh-data
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://wtxwcljoerirurgutupg.supabase.co
+      NEXT_PUBLIC_SITE_URL: https://football-bible.vercel.app
+      IMPORT_CONTACT: https://football-bible.vercel.app
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
+      REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # The scripts read .env.local; in CI the values come from the environment, so an empty file is enough.
+      - run: touch .env.local
+      - name: Current season of every competition
+        run: npm run import:fd -- --current
+      - name: Weekly - squads, images and slow sources
+        if: github.event.schedule == '41 2 * * 1' || inputs.full
+        run: |
+          npm run import:people
+          npm run import:images
+          npm run import:photo-copies
+          npm run import:stadium-images
+          npm run import:alumni
+          npm run import:pageviews -- --teams-only
+          npm run import:metrics
+      - name: Recompute grades
+        run: npm run grades
