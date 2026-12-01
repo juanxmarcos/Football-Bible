@@ -34,7 +34,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
         </div>
         <h2 className="mb-3 mt-8 text-xs font-semibold uppercase tracking-widest text-on-ink-muted">{t.home.browse}</h2>
         <ul className="-mx-5 flex snap-x gap-3 overflow-x-auto px-5 pb-1 sm:-mx-10 sm:px-10">
-          {competitions.map((c) => (
+          {competitions.filter((c) => c.currentSeasonLabel).map((c) => (
             <li key={c.id} className="w-40 shrink-0 snap-start sm:w-44">
               <Link href={urls.competition(lang, c.slug)} className="flex h-32 flex-col justify-between rounded-2xl border border-ink-border bg-ink-surface p-3 hover:border-on-ink-muted">
                 <span className="flex items-start justify-between gap-2"><span className="font-semibold leading-tight">{c.name}</span><CompetitionLogo url={c.logoUrl} size={36} /></span>

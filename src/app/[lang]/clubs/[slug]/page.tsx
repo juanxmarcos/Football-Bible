@@ -120,7 +120,7 @@ export default async function ClubPage({ params }: Props) {
                       <th scope="col" className="sticky left-0 z-10 bg-surface px-2 py-1.5 text-left font-medium shadow-[1px_0_0_var(--border)]">{t.nav.players}</th>
                       <th scope="col" className="px-2 py-1.5 text-left font-medium">{t.person.nationality}</th>
                       <th scope="col" className={head}>{t.person.age}</th>
-                      <th scope="col" className={`${head} hidden sm:table-cell`}>{t.person.since}</th>
+                      <th scope="col" className={`${head} hidden sm:table-cell`}>{t.person.joined}</th>
                       <th scope="col" className={head}>{t.person.apps}</th>
                       <th scope="col" className={head}>{t.person.goals}</th>
                     </tr>
