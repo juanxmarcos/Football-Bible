@@ -58,12 +58,19 @@ export default async function ClubPage({ params }: Props) {
   const num = "px-2 py-1.5 text-right font-mono tabular-nums";
   const head = "px-2 py-1.5 text-right font-medium";
 
+  const compact = (n: number) => new Intl.NumberFormat(lang === "es" ? "es-ES" : "en-GB", { notation: "compact", maximumFractionDigits: 1 }).format(n);
+  // A figure taken from a publication is shown with where it came from and when.
+  const figure = (text: string, f: { asOf: string; source: string }) => <><span className="font-mono">{text}</span><span className="block text-[11px] text-muted">{f.source} · {f.asOf.slice(0, 4)}</span></>;
   const facts: [string, React.ReactNode][] = [
     [t.club.fullName, club.officialName],
     [t.club.manager, manager ? <Link href={urls.manager(lang, manager.slug)} className="text-accent hover:underline">{manager.name}</Link> : null],
     [t.common.founded, club.foundedYear ? <span className="font-mono">{club.foundedYear}</span> : null],
     [t.common.stadium, club.stadium?.name],
     [t.common.capacity, club.stadium?.capacity ? <span className="font-mono">{formatNumber(club.stadium.capacity, lang)}</span> : null],
+    [t.club.socialFollowers, club.figures.social_followers ? <span className="font-mono">{compact(club.figures.social_followers.value)}</span> : null],
+    [t.club.avgAttendance, club.figures.avg_attendance ? figure(formatNumber(club.figures.avg_attendance.value, lang), club.figures.avg_attendance) : null],
+    [t.club.shirtSales, club.figures.shirt_sales ? figure(compact(club.figures.shirt_sales.value), club.figures.shirt_sales) : null],
+    [t.club.valuation, club.figures.valuation_eur ? figure(`€${compact(club.figures.valuation_eur.value)}`, club.figures.valuation_eur) : null],
     [t.common.city, club.city],
     [t.common.country, club.country],
     [t.common.website, club.website ? <a href={club.website} rel="noopener nofollow" className="break-all text-accent hover:underline">{club.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</a> : null],
@@ -203,14 +210,13 @@ export default async function ClubPage({ params }: Props) {
           {club.alumni.length > 0 && (
             <section aria-labelledby="former-players">
               <h2 id="former-players" className="mb-2 text-xl font-bold tracking-tight">{t.club.formerPlayers}</h2>
-              <ol className="card grid grid-cols-1 gap-x-6 p-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+              <ul className="card grid grid-cols-1 gap-x-6 p-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
                 {club.alumni.map((p, i) => (
                   <li key={`${p.name}-${i}`} className="flex items-baseline gap-2 border-b border-border py-1.5 last:border-0">
-                    <span className="w-5 shrink-0 text-right font-mono text-xs text-muted">{i + 1}</span>
                     {p.slug ? <Link href={urls.player(lang, p.slug)} className="truncate font-medium hover:underline">{p.name}</Link> : <span className="truncate font-medium">{p.name}</span>}
                   </li>
                 ))}
-              </ol>
+              </ul>
               <p className="mt-1.5 text-xs text-muted">{t.club.formerPlayersNote}</p>
             </section>
           )}

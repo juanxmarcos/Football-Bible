@@ -36,6 +36,7 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
         [t.compareRows.clTitles]: count(is("champions-league")), [t.compareRows.elTitles]: count(is("europa-league")),
         [t.compareRows.clubWorldCups]: count(is("club-world-cup")), [t.compareRows.intercontinental]: count(is("intercontinental-cup")),
         [t.compareRows.totalTrophies]: count(() => true),
+        [t.club.socialFollowers]: c.figures.social_followers?.value ?? null, [t.club.avgAttendance]: c.figures.avg_attendance?.value ?? null, [t.club.valuation]: c.figures.valuation_eur?.value ?? null,
       } };
     }
     if (type === "national_team") {

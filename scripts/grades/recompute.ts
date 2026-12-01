@@ -30,7 +30,7 @@ runJob("grades", "computed", async () => {
     selectAll<{ person_id: number; season_id: number; team_id: number | null; appearances: number | null; goals: number | null; assists: number | null }>("player_season_stats", "person_id, season_id, team_id, appearances, goals, assists", "person_id,season_id,team_id"),
     selectAll<{ season_id: number; team_id: number; person_id: number }>("season_squads", "season_id, team_id, person_id", "season_id,team_id,person_id"),
     selectAll<{ entity_type: string; entity_id: number; metric: string; value: number }>("entity_metrics", "entity_type, entity_id, metric, value", "entity_type,entity_id,metric"),
-    selectAll<{ season_id: number; match_date: string | null; home_team_id: number; away_team_id: number; home_score: number | null; away_score: number | null; status: string }>("matches", "season_id, match_date, home_team_id, away_team_id, home_score, away_score, status"),
+    selectAll<{ season_id: number; round: string | null; match_date: string | null; home_team_id: number; away_team_id: number; home_score: number | null; away_score: number | null; status: string }>("matches", "season_id, round, match_date, home_team_id, away_team_id, home_score, away_score, status"),
     selectAll<{ entity_type: string; entity_id: number; category_id: number; override_value: number | null }>("grades", "entity_type, entity_id, category_id, override_value"),
     db().from("translations").select("entity_type, entity_id, name").in("entity_type", ["competition", "grade_category"]).eq("locale", "es").limit(1000).then((r) => r.data ?? []),
     selectAll<{ team_id: number; person_name: string; person_id: number | null; wikipedia_languages: number }>("club_alumni", "team_id, person_name, person_id, wikipedia_languages", "team_id,rank"),
@@ -61,7 +61,9 @@ runJob("grades", "computed", async () => {
   const leagueSeasons = seasonsOf(leagueIds);
   // Honours: top-division league titles, domestic cups, and the continental and world trophies.
   const topLeagueSeasons = seasonsOf(new Set(competitions.filter((c) => c.kind === "league" && (c.tier ?? 1) === 1).map((c) => c.id)));
-  const domesticCupSeasons = seasonsOf(new Set(competitions.filter((c) => c.kind === "cup" && c.team_kind === "club" && c.country_id !== null).map((c) => c.id)));
+  const NATIONAL_SUPER_CUPS = new Set(["supercopa-de-espana", "community-shield", "supercoppa-italiana", "trophee-des-champions"]);
+  const domesticCupSeasons = seasonsOf(new Set(competitions.filter((c) => c.kind === "cup" && c.team_kind === "club" && c.country_id !== null && !NATIONAL_SUPER_CUPS.has(c.slug)).map((c) => c.id)));
+  const nationalSuperCupSeasons = seasonsOf(new Set(competitions.filter((c) => NATIONAL_SUPER_CUPS.has(c.slug)).map((c) => c.id)));
   const libertadoresSeasons = seasonsOf(idsOf("copa-libertadores"));
   const secondTierSeasons = seasonsOf(idsOf("europa-league", "cup-winners-cup"));
   const otherContinentalSeasons = seasonsOf(idsOf("conference-league", "uefa-super-cup"));
@@ -101,6 +103,18 @@ runJob("grades", "computed", async () => {
   // Continental competitions by tier, for recent runs.
   const tierOf = new Map<number, 1 | 2 | 3>([...clSeasons, ...libertadoresSeasons].map((s) => [s.id, 1] as [number, 1 | 2 | 3]).concat(elSeasons.map((s) => [s.id, 2]), conferenceSeasons.map((s) => [s.id, 3])));
   const topSeasonIds = new Set([...clSeasons, ...libertadoresSeasons].map((s) => s.id));
+  // How far each club went in each continental season, read from the matches themselves.
+  const ROUND_RANK: Record<string, number> = { "Final": 9, "Semi-finals": 8, "Quarter-finals": 7, "Round of 16": 6, "Knockout play-offs": 5, "Round of 32": 5 };
+  const deepest = new Map<string, string>();
+  for (const m of matches) {
+    if (!tierOf.has(m.season_id) || !m.round || !(m.round in ROUND_RANK)) continue;
+    for (const id of [m.home_team_id, m.away_team_id]) {
+      const key = `${m.season_id}:${id}`;
+      if ((ROUND_RANK[m.round] ?? 0) > (ROUND_RANK[deepest.get(key) ?? ""] ?? 0)) deepest.set(key, m.round);
+    }
+  }
+  const socialBy = new Map(metrics.filter((m) => m.metric === "social_followers").map((m) => [`${m.entity_type}:${m.entity_id}`, Number(m.value)]));
+  const metricOf = (type: string, id: number, metric: string) => { const v = metrics.find((m) => m.entity_type === type && m.entity_id === id && m.metric === metric)?.value; return v === undefined ? null : Number(v); };
 
   for (const club of clubs) {
     const rows = leagueByTeam.get(club.id) ?? [];
@@ -111,6 +125,8 @@ runJob("grades", "computed", async () => {
     const league = latest ? compById.get(latest.competition_id)!.name : "";
     const labelOf = (y: number) => { const row = byYear.get(y); return row ? seasonById.get(row.season_id)!.label : String(y); };
     const mine = seasonTeamsByTeam.get(club.id) ?? [];
+    const europeYears = [currentYear - 1, currentYear - 2, currentYear - 3];
+    const europeLabel = (y: number) => `${y}/${String((y + 1) % 100).padStart(2, "0")}`;
     const strength = F.clubStrength({
       league,
       seasons: years.map((y) => {
@@ -119,12 +135,15 @@ runJob("grades", "computed", async () => {
         const comp = season ? compById.get(season.competition_id)! : null;
         return { label: labelOf(y), position: row?.position ?? null, teams: row ? standingsBySeason.get(row.season_id)!.length : 20, strength: comp ? Number(comp.strength) : 1, league: comp?.name };
       }),
-      europe: mine.filter((st) => tierOf.has(st.season_id) && years.includes(seasonById.get(st.season_id)!.start_year)).map((st) => {
+      // Continental football: the last three completed seasons only. An unfinished campaign is not a result.
+      europe: mine.filter((st) => tierOf.has(st.season_id) && !seasonById.get(st.season_id)!.is_current && europeYears.includes(seasonById.get(st.season_id)!.start_year)).map((st) => {
         const season = seasonById.get(st.season_id)!;
         const comp = compById.get(season.competition_id)!;
-        // A season still being played has no final result yet: count the stage reached so far.
-        return { label: labelOf(season.start_year), competition: comp.name, competitionEs: esName("competition", comp.id, comp.name), tier: tierOf.get(st.season_id)!, result: season.winner_team_id === club.id ? "Winner" : season.runner_up_team_id === club.id ? "Runner-up" : st.stage_reached };
+        const reached = deepest.get(`${st.season_id}:${club.id}`) ?? st.stage_reached;
+        return { label: europeLabel(season.start_year), competition: comp.name, competitionEs: esName("competition", comp.id, comp.name), tier: tierOf.get(st.season_id)!,
+          result: season.winner_team_id === club.id ? "Winner" : season.runner_up_team_id === club.id || reached === "Final" ? "Runner-up" : reached };
       }),
+      europeSeasons: europeYears.map(europeLabel),
     }, params("club", "strength"));
     if (strength.value === null) continue; // clubs outside the covered leagues stay ungraded for now
     gradedClubs.push(club);
@@ -135,7 +154,7 @@ runJob("grades", "computed", async () => {
       leagueTitles: count(topLeagueSeasons, "winner_team_id", club.id), leagueRunnerUp: count(topLeagueSeasons, "runner_up_team_id", club.id),
       clTitles: count(topContinental, "winner_team_id", club.id), clFinals: count(topContinental, "runner_up_team_id", club.id),
       elTitles: count(secondTierSeasons, "winner_team_id", club.id), elFinals: count(secondTierSeasons, "runner_up_team_id", club.id),
-      domesticCups: count(domesticCupSeasons, "winner_team_id", club.id), otherContinental: count(otherContinentalSeasons, "winner_team_id", club.id), worldTitles: count(worldSeasons, "winner_team_id", club.id),
+      domesticCups: count(domesticCupSeasons, "winner_team_id", club.id), superCups: count(nationalSuperCupSeasons, "winner_team_id", club.id), otherContinental: count(otherContinentalSeasons, "winner_team_id", club.id), worldTitles: count(worldSeasons, "winner_team_id", club.id),
       ...(libertadores ? { topTrophyName: { en: "Copa Libertadores", es: "Copa Libertadores" } } : {}),
     }, params("club", "history")));
     put("club", club.id, "europe", F.clubEurope({
@@ -145,7 +164,7 @@ runJob("grades", "computed", async () => {
       topSeasons: mine.filter((st) => topSeasonIds.has(st.season_id)).length,
       ...(libertadores ? { topName: { en: "Copa Libertadores", es: "Copa Libertadores" } } : {}),
     }, params("club", "europe")));
-    put("club", club.id, "fanbase", F.clubFanbase({ pageviews: pageviewsBy.get(`club:${club.id}`) ?? null, capacity: club.stadiums?.capacity ?? null, languages: lang("club", club.id) }, params("club", "fanbase")));
+    put("club", club.id, "fanbase", F.clubFanbase({ social: socialBy.get(`club:${club.id}`) ?? null, pageviews: pageviewsBy.get(`club:${club.id}`) ?? null, attendance: metricOf("club", club.id, "avg_attendance"), capacity: club.stadiums?.capacity ?? null, languages: lang("club", club.id), shirtSales: metricOf("club", club.id, "shirt_sales") }, params("club", "fanbase")));
     put("club", club.id, "legends", F.clubLegends({
       players: (alumniByTeam.get(club.id) ?? []).filter((a) => !(a.person_id && currentSquadIds.has(`${club.id}:${a.person_id}`))).map((a) => ({ name: a.person_name, languages: a.wikipedia_languages })),
     }, params("club", "legends")));
@@ -238,7 +257,7 @@ runJob("grades", "computed", async () => {
     put("player", id, "peak", F.playerPeak({ position: person.position, seasons: lines, careerApps, careerGoals, age: person.retired ? 99 : age(person.birth_date), honours: effective("player", id, "honours") }, params("player", "peak")));
     const lastYear = person.retired ? Math.max(...senior.map((s) => s.end_year ?? s.start_year ?? 0)) : THIS_YEAR;
     put("player", id, "longevity", F.playerLongevity({ apps: careerApps + caps, years: starts.length ? Math.max(0, (lastYear || THIS_YEAR) - Math.min(...starts)) : null }, params("player", "longevity")));
-    put("player", id, "popularity", F.popularity("player_popularity", { pageviews: pageviewsBy.get(`player:${id}`) ?? null, languages: lang("player", id) }, params("player", "popularity")));
+    put("player", id, "popularity", F.popularity("player_popularity", { social: socialBy.get(`player:${id}`) ?? null, pageviews: pageviewsBy.get(`player:${id}`) ?? null, languages: lang("player", id) }, params("player", "popularity")));
     put("player", id, "potential", F.playerPotential({ current: effective("player", id, "form"), age: age(person.birth_date) }, params("player", "potential")));
     put("player", id, "overall", F.overall(playerCats.map((c) => ({ name: { en: c.name, es: esName("grade_category", c.id, c.name) }, weight: Number(c.weight), value: effective("player", id, c.key) }))));
   }
@@ -299,7 +318,7 @@ runJob("grades", "computed", async () => {
     put("manager", id, "results", F.managerResults({ ...record, expectedPpg: expectedWeight >= record.played / 2 && expectedWeight > 0 ? Math.round((100 * expectedSum) / expectedWeight) / 100 : null }, params("manager", "results")));
     put("manager", id, "trophies", F.managerTrophies(titles, params("manager", "trophies")));
     put("manager", id, "record", F.managerRecord({ played: record.played, won: record.won, strength: record.played ? Math.max(0.5, Math.min(1, strengthSum / record.played)) : 1, teams: managed.size }, params("manager", "record")));
-    put("manager", id, "popularity", F.popularity("manager_popularity", { pageviews: pageviewsBy.get(`manager:${id}`) ?? null, languages: lang("manager", id) }, params("manager", "popularity")));
+    put("manager", id, "popularity", F.popularity("manager_popularity", { social: socialBy.get(`manager:${id}`) ?? null, pageviews: pageviewsBy.get(`manager:${id}`) ?? null, languages: lang("manager", id) }, params("manager", "popularity")));
     put("manager", id, "overall", F.overall(managerCats.map((c) => ({ name: { en: c.name, es: esName("grade_category", c.id, c.name) }, weight: Number(c.weight), value: effective("manager", id, c.key) }))));
   }
 

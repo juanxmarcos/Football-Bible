@@ -53,6 +53,8 @@ export type ClubDetail = {
   id: number; slug: string; name: string; officialName: string | null; foundedYear: number | null; city: string | null;
   country: string | null; flag: string | null; website: string | null;
   stadium: { name: string; capacity: number | null } | null;
+  /** Published figures about the club (social following, attendance, shirt sales, valuation), each with its source. */
+  figures: Record<string, { value: number; asOf: string; source: string }>;
   seasons: ClubSeasonRecord[];
   allSeasons: ClubSeason[];
   alumni: { name: string; slug: string | null; languages: number }[];
@@ -153,7 +155,11 @@ export async function getClub(locale: Locale, slug: string): Promise<ClubDetail 
     byYear.set(row.startYear, season);
   }
 
-  const alumniRows = unwrap(await supabasePublic.from("club_alumni").select("person_name, wikipedia_languages, people(slug)").eq("team_id", id).order("rank").limit(24), "club alumni");
+  const figureRows = unwrap(await supabasePublic.from("entity_metrics").select("metric, value, as_of, source").eq("entity_type", "club").eq("entity_id", id).in("metric", ["social_followers", "avg_attendance", "shirt_sales", "valuation_eur"]), "club figures");
+  // Former players only: anyone in the current squad is left out.
+  const currentIds = new Set(unwrap(await supabasePublic.from("player_spells").select("person_id").eq("team_id", id).eq("is_current", true).limit(200), "club current players").map((s) => s.person_id as number));
+  const alumniRows = unwrap(await supabasePublic.from("club_alumni").select("person_name, person_id, wikipedia_languages, people(slug)").eq("team_id", id).order("rank").limit(60), "club alumni")
+    .filter((a) => !(a.person_id && currentIds.has(a.person_id as number))).slice(0, 24);
 
   const tr = (await getTranslations("team", [id], locale)).get(id);
   const country = team.countries as unknown as { id: number; name: string; iso2: string | null } | null;
@@ -163,6 +169,7 @@ export async function getClub(locale: Locale, slug: string): Promise<ClubDetail 
     id, slug: tr?.slug ?? team.slug, name: tr?.name ?? team.name, officialName: team.official_name, foundedYear: team.founded_year,
     city: team.city, country: countryTr?.name ?? country?.name ?? null, flag: country?.iso2 ?? null, website: team.website,
     stadium: team.stadiums as unknown as { name: string; capacity: number | null } | null,
+    figures: Object.fromEntries(figureRows.map((f) => [f.metric as string, { value: Number(f.value), asOf: f.as_of as string, source: f.source as string }])),
     seasons: standings
       .map((s) => {
         const season = seasonOf(s);

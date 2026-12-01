@@ -25,7 +25,9 @@ runJob("alumni", "wikidata", async () => {
       // Men's footballers with a membership statement for this club, best-known first.
       // Two quick queries (one combined query times out): rank everyone who played for the club by fame,
       // then keep the men's footballers among the top of that list and fetch their names.
-      const ranked = await sparql(`SELECT ?person ?n WHERE { ?person wdt:P54 wd:${team.wikidata_id} ; wikibase:sitelinks ?n . } ORDER BY DESC(?n) LIMIT ${KEEP * 2}`);
+      // p:P54 reads every club a player has been at; the shortcut wdt:P54 returns only his current one when it is marked preferred,
+      // which is how Cristiano Ronaldo went missing from Real Madrid.
+      const ranked = await sparql(`SELECT DISTINCT ?person ?n WHERE { ?person p:P54 ?st . ?st ps:P54 wd:${team.wikidata_id} . ?person wikibase:sitelinks ?n . } ORDER BY DESC(?n) LIMIT ${KEEP * 2}`);
       if (ranked.length === 0) continue;
       const named = await sparql(`
         SELECT ?person ?name WHERE {

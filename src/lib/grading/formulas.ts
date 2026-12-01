@@ -21,11 +21,11 @@ const list = (parts: string[]) => parts.filter(Boolean).join("; ");
 
 export const DEFAULTS: Record<string, Params> = {
   club_strength: { seasons: 3, missingSeasonScore: 1, europeWeight: 0.25, noEurope: 3, secondTierFactor: 0.7, thirdTierFactor: 0.5 },
-  club_history: { leagueTitle: 3, leagueRunnerUp: 1, clTitle: 6, clFinal: 2, elTitle: 2.5, elFinal: 1, domesticCup: 1, otherContinental: 1.5, worldTitle: 1.5, pointsForTen: 280 },
+  club_history: { leagueTitle: 3, leagueRunnerUp: 1, clTitle: 6, clFinal: 2, elTitle: 2.5, elFinal: 1, domesticCup: 1, superCup: 0.5, otherContinental: 1.5, worldTitle: 1.5, pointsForTen: 280 },
   club_europe: { topTitle: 10, topFinal: 4, secondTitle: 4, secondFinal: 1.5, worldTitle: 3, superCup: 1, topSeason: 0.3, pointsForTen: 190 },
   club_squad: { players: 16 },
   club_legends: { players: 25, languagesForTen: 150, minPlayers: 5 },
-  club_fanbase: { pageviewsWeight: 0.5, capacityWeight: 0.25, languagesWeight: 0.25, pageviewsForTen: 5500000, capacityForTen: 80000, languagesForTen: 160 },
+  club_fanbase: { socialWeight: 0.35, pageviewsWeight: 0.2, attendanceWeight: 0.2, languagesWeight: 0.15, shirtWeight: 0.1, socialForTen: 400000000, pageviewsForTen: 5500000, attendanceForTen: 75000, capacityForTen: 80000, capacityDiscount: 0.9, languagesForTen: 160, shirtSalesForTen: 3000000 },
   national_performance: { worldCupWeight: 0.6, notQualified: 1.5 },
   national_history: { worldCupTitle: 10, worldCupFinal: 4, continentalTitle: 4, continentalFinal: 1.5, pointsForTen: 80 },
   national_squad: { players: 16 },
@@ -34,12 +34,12 @@ export const DEFAULTS: Record<string, Params> = {
   player_peak: { seasons: 3, minApps: 15, careerMinApps: 100, careerFactor: 0.9, honoursFactor: 0.9, honoursFromAge: 29 },
   player_honours: { appsPerPoint: 60, goalsPerPoint: 30, capsPerPoint: 10, intlGoalsPerPoint: 6, leagueTitle: 3, clTitle: 6, elTitle: 2, domesticCup: 1, clubWorld: 1, worldCup: 9, continental: 4, pointsForTen: 150 },
   player_longevity: { appsForFull: 600, yearsForFull: 16, appsWeight: 0.6 },
-  player_popularity: { pageviewsWeight: 0.6, pageviewsForTen: 15000000, languagesForTen: 150 },
+  player_popularity: { socialWeight: 0.4, pageviewsWeight: 0.3, socialForTen: 700000000, pageviewsForTen: 15000000, languagesForTen: 150 },
   player_potential: { maxAge: 23 },
   manager_results: { ppgForZero: 0.8, ppgForTen: 2.4, relativeWeight: 0.4, relativeSlope: 8, priorMatches: 30, minMatches: 10 },
   manager_trophies: { leagueTitle: 3, clTitle: 6, elTitle: 2.5, domesticCup: 1, clubWorld: 1.5, worldCup: 8, continental: 5, pointsForTen: 90 },
   manager_record: { winPctForZero: 0.25, winPctForTen: 0.65, matchesForFull: 400, volumeShare: 0.3, minMatches: 20 },
-  manager_popularity: { pageviewsWeight: 0.6, pageviewsForTen: 4000000, languagesForTen: 90 },
+  manager_popularity: { socialWeight: 0.3, pageviewsWeight: 0.35, socialForTen: 60000000, pageviewsForTen: 4000000, languagesForTen: 90 },
 };
 const P = (key: string, params: Params = {}) => ({ ...DEFAULTS[key], ...params });
 
@@ -51,6 +51,8 @@ const EUROPE_ES: Record<string, string> = { "Winner": "campeón", "Runner-up": "
 export function clubStrength(i: {
   league: string; seasons: { label: string; position: number | null; teams: number; strength?: number; league?: string }[];
   europe: { label: string; competition: string; competitionEs: string; tier: 1 | 2 | 3; result: string | null }[];
+  /** Labels of the last three completed continental seasons, newest first. */
+  europeSeasons: string[];
 }, params?: Params): GradeResult {
   const p = P("club_strength", params);
   const seasons = i.seasons.slice(0, p.seasons);
@@ -61,9 +63,12 @@ export function clubStrength(i: {
   const scores = seasons.map((s) => (s.position === null ? p.missingSeasonScore : Math.max(p.missingSeasonScore, (10 - (9 * (s.position - 1)) / Math.max(1, s.teams - 1)) * (s.strength ?? 1))));
   const league = scores.reduce((sum, v, idx) => sum + v * weights[idx], 0) / total;
   // Europe: the best run in each of the same seasons; a season outside Europe scores low rather than zero.
+  // `europe` holds the last three completed seasons, newest first (an unfinished campaign says nothing yet).
+  const labels = [...new Set(i.europe.map((e) => e.label))];
   const run = (label: string) => i.europe.filter((e) => e.label === label).map((e) => ({ e, score: (EUROPE_SCORES[e.result ?? ""] ?? 4) * (e.tier === 1 ? 1 : e.tier === 2 ? p.secondTierFactor : p.thirdTierFactor) })).sort((a, b) => b.score - a.score)[0];
-  const runs = seasons.map((s) => run(s.label));
-  const europe = runs.reduce((sum, r, idx) => sum + (r ? Math.max(r.score, p.noEurope) : p.noEurope) * weights[idx], 0) / total;
+  const runs = [0, 1, 2].map((idx) => (i.europeSeasons[idx] && labels.includes(i.europeSeasons[idx]) ? run(i.europeSeasons[idx]) : undefined));
+  const europeWeights = [3, 2, 1];
+  const europe = runs.reduce((sum, r, idx) => sum + (r ? Math.max(r.score, p.noEurope) : p.noEurope) * europeWeights[idx], 0) / 6;
   const other = (s: { league?: string }) => (s.league && s.league !== i.league ? ` (${s.league})` : "");
   const positionsEn = seasons.map((s) => (s.position === null ? "—" : `${ordinalEn(s.position)}${other(s)}`)).join(", ");
   const positionsEs = seasons.map((s) => (s.position === null ? "—" : `${s.position}.º${other(s)}`)).join(", ");
@@ -71,8 +76,8 @@ export function clubStrength(i: {
   return {
     value: round1(clamp((1 - p.europeWeight) * league + p.europeWeight * europe)),
     rationale: {
-      en: list([`${i.league} finishes, newest first: ${positionsEn}`, best ? `best continental run: ${best.e.competition} ${best.e.label}, ${(best.e.result ?? "group stage").toLowerCase()}` : "no continental football in that time"]),
-      es: list([`Puestos en ${i.league}, del más reciente al más antiguo: ${positionsEs}`, best ? `mejor actuación continental: ${best.e.competitionEs} ${best.e.label}, ${EUROPE_ES[best.e.result ?? ""] ?? "fase de grupos"}` : "sin competición continental en ese periodo"]),
+      en: list([`${i.league} finishes, newest first: ${positionsEn}`, best ? `best continental run in the last three completed seasons: ${best.e.competition} ${best.e.label}, ${(best.e.result ?? "group stage").toLowerCase()}` : "no continental football in the last three completed seasons"]),
+      es: list([`Puestos en ${i.league}, del más reciente al más antiguo: ${positionsEs}`, best ? `mejor actuación continental en las tres últimas temporadas completas: ${best.e.competitionEs} ${best.e.label}, ${EUROPE_ES[best.e.result ?? ""] ?? "fase de grupos"}` : "sin competición continental en las tres últimas temporadas completas"]),
     },
     inputs: { ...i, league: round1(league), europe: round1(europe) },
   };
@@ -96,21 +101,21 @@ export function clubEurope(i: { topTitles: number; topFinals: number; secondTitl
  */
 export function clubHistory(i: {
   leagueTitles: number; leagueRunnerUp: number; clTitles: number; clFinals: number; elTitles: number; elFinals: number;
-  domesticCups: number; otherContinental: number; worldTitles: number; topTrophyName?: Rationale;
+  domesticCups: number; superCups?: number; otherContinental: number; worldTitles: number; topTrophyName?: Rationale;
 }, params?: Params): GradeResult {
   const p = P("club_history", params);
   const points = p.leagueTitle * i.leagueTitles + p.leagueRunnerUp * i.leagueRunnerUp + p.clTitle * i.clTitles + p.clFinal * i.clFinals + p.elTitle * i.elTitles + p.elFinal * i.elFinals
-    + p.domesticCup * i.domesticCups + p.otherContinental * i.otherContinental + p.worldTitle * i.worldTitles;
+    + p.domesticCup * i.domesticCups + p.superCup * (i.superCups ?? 0) + p.otherContinental * i.otherContinental + p.worldTitle * i.worldTitles;
   const top = i.topTrophyName ?? { en: "European Cup / Champions League", es: "Copa de Europa / Liga de Campeones" };
   const en = list([
     i.leagueTitles ? plural(i.leagueTitles, "league title", "league titles") : "", i.clTitles ? `${i.clTitles} × ${top.en}` : "", i.clFinals ? plural(i.clFinals, "lost final", "lost finals") + " in it" : "",
     i.elTitles ? plural(i.elTitles, "second-tier European trophy", "second-tier European trophies") : "", i.domesticCups ? plural(i.domesticCups, "domestic cup", "domestic cups") : "",
-    i.worldTitles ? plural(i.worldTitles, "Club World Cup", "Club World Cups") : "", i.leagueRunnerUp ? plural(i.leagueRunnerUp, "league runner-up finish", "league runner-up finishes") : "",
+    i.superCups ? plural(i.superCups, "domestic super cup", "domestic super cups") : "", i.worldTitles ? plural(i.worldTitles, "world club title (Club World Cup or Intercontinental Cup)", "world club titles (Club World Cup and Intercontinental Cup)") : "", i.leagueRunnerUp ? plural(i.leagueRunnerUp, "league runner-up finish", "league runner-up finishes") : "",
   ]);
   const es = list([
     i.leagueTitles ? plural(i.leagueTitles, "liga", "ligas") : "", i.clTitles ? `${i.clTitles} × ${top.es}` : "", i.clFinals ? plural(i.clFinals, "final perdida", "finales perdidas") + " en ella" : "",
     i.elTitles ? plural(i.elTitles, "título europeo de segundo nivel", "títulos europeos de segundo nivel") : "", i.domesticCups ? plural(i.domesticCups, "copa nacional", "copas nacionales") : "",
-    i.worldTitles ? plural(i.worldTitles, "Mundial de Clubes", "Mundiales de Clubes") : "", i.leagueRunnerUp ? plural(i.leagueRunnerUp, "subcampeonato de liga", "subcampeonatos de liga") : "",
+    i.superCups ? plural(i.superCups, "supercopa nacional", "supercopas nacionales") : "", i.worldTitles ? plural(i.worldTitles, "título mundial de clubes (Mundial de Clubes o Copa Intercontinental)", "títulos mundiales de clubes (Mundial de Clubes y Copa Intercontinental)") : "", i.leagueRunnerUp ? plural(i.leagueRunnerUp, "subcampeonato de liga", "subcampeonatos de liga") : "",
   ]);
   return { value: round1(logScale(points, p.pointsForTen)), rationale: { en: en || "No major honours recorded.", es: es || "Sin títulos importantes registrados." }, inputs: { ...i, points } };
 }
@@ -147,22 +152,33 @@ export function clubLegends(i: { players: { name: string; languages: number }[] 
   };
 }
 
-export function clubFanbase(i: { pageviews: number | null; capacity: number | null; languages: number | null }, params?: Params): GradeResult {
+const millions = (n: number, locale: string) => (n >= 1e6 ? `${(n / 1e6).toLocaleString(locale, { maximumFractionDigits: 1 })} million` : n.toLocaleString(locale));
+
+/**
+ * How big a club's following is, from every signal we hold: social media followers, Wikipedia readership,
+ * crowds (average attendance where we have it, otherwise stadium capacity at a discount), how many language
+ * editions cover the club, and shirt sales where a figure is on record. Missing signals drop out and the
+ * rest are rescaled.
+ */
+export function clubFanbase(i: { social: number | null; pageviews: number | null; attendance: number | null; capacity: number | null; languages: number | null; shirtSales: number | null }, params?: Params): GradeResult {
   const p = P("club_fanbase", params);
-  // Each signal that exists contributes with its weight; missing ones drop out and the rest are rescaled.
+  const crowd = i.attendance !== null ? clamp((10 * i.attendance) / p.attendanceForTen) : i.capacity !== null ? clamp((10 * i.capacity) / p.capacityForTen) * p.capacityDiscount : null;
   const parts = [
+    { weight: p.socialWeight, score: i.social === null ? null : logScale(i.social / 1000, p.socialForTen / 1000) },
     { weight: p.pageviewsWeight, score: i.pageviews === null ? null : logScale(i.pageviews / 1000, p.pageviewsForTen / 1000) },
-    { weight: p.capacityWeight, score: i.capacity === null ? null : clamp((10 * i.capacity) / p.capacityForTen) },
+    { weight: p.attendanceWeight, score: crowd },
     { weight: p.languagesWeight, score: i.languages === null ? null : logScale(i.languages, p.languagesForTen) },
+    { weight: p.shirtWeight, score: i.shirtSales === null ? null : logScale(i.shirtSales / 1000, p.shirtSalesForTen / 1000) },
   ].filter((x): x is { weight: number; score: number } => x.score !== null);
   if (parts.length === 0) return none("No audience data.", "Sin datos de audiencia.");
   const value = parts.reduce((a, x) => a + x.weight * x.score, 0) / parts.reduce((a, x) => a + x.weight, 0);
-  const millions = (n: number, locale: string) => (n >= 1e6 ? `${(n / 1e6).toLocaleString(locale, { maximumFractionDigits: 1 })} million` : n.toLocaleString(locale));
   return {
     value: round1(value),
     rationale: {
-      en: list([i.pageviews !== null ? `${millions(i.pageviews, "en-GB")} Wikipedia page views in the last 12 months` : "", i.languages !== null ? `article in ${i.languages} languages` : "", i.capacity !== null ? `stadium capacity ${i.capacity.toLocaleString("en-GB")}` : ""]),
-      es: list([i.pageviews !== null ? `${millions(i.pageviews, "es-ES").replace("million", "millones")} de visitas en Wikipedia en los últimos 12 meses` : "", i.languages !== null ? `artículo en ${i.languages} idiomas` : "", i.capacity !== null ? `aforo del estadio: ${i.capacity.toLocaleString("es-ES")}` : ""]),
+      en: list([i.social !== null ? `${millions(i.social, "en-GB")} social media followers` : "", i.attendance !== null ? `average attendance ${i.attendance.toLocaleString("en-GB")}` : i.capacity !== null ? `stadium capacity ${i.capacity.toLocaleString("en-GB")}` : "",
+        i.pageviews !== null ? `${millions(i.pageviews, "en-GB")} Wikipedia page views in the last 12 months` : "", i.languages !== null ? `article in ${i.languages} languages` : "", i.shirtSales !== null ? `${millions(i.shirtSales, "en-GB")} shirts sold a year` : ""]),
+      es: list([i.social !== null ? `${millions(i.social, "es-ES").replace("million", "millones")} de seguidores en redes sociales` : "", i.attendance !== null ? `asistencia media: ${i.attendance.toLocaleString("es-ES")}` : i.capacity !== null ? `aforo del estadio: ${i.capacity.toLocaleString("es-ES")}` : "",
+        i.pageviews !== null ? `${millions(i.pageviews, "es-ES").replace("million", "millones")} de visitas en Wikipedia en los últimos 12 meses` : "", i.languages !== null ? `artículo en ${i.languages} idiomas` : "", i.shirtSales !== null ? `${millions(i.shirtSales, "es-ES").replace("million", "millones")} de camisetas vendidas al año` : ""]),
     },
     inputs: i,
   };
@@ -305,21 +321,21 @@ export function playerLongevity(i: { apps: number; years: number | null }, param
   return { value: round1(clamp(value)), rationale: { en: `${i.apps} senior appearances (league and international) over ${plural(years, "year", "years")}`, es: `${i.apps} partidos como profesional (liga y selección) en ${plural(years, "año", "años")}` }, inputs: i };
 }
 
-/** Public profile: how often the person's Wikipedia article is read, and in how many languages it exists. */
-export function popularity(key: "player_popularity" | "manager_popularity", i: { pageviews: number | null; languages: number | null }, params?: Params): GradeResult {
+/** Public profile: social media following, how often the Wikipedia article is read, and in how many languages it exists. */
+export function popularity(key: "player_popularity" | "manager_popularity", i: { social: number | null; pageviews: number | null; languages: number | null }, params?: Params): GradeResult {
   const p = P(key, params);
   const parts = [
+    { weight: p.socialWeight, score: i.social === null ? null : logScale(i.social / 1000, p.socialForTen / 1000) },
     { weight: p.pageviewsWeight, score: i.pageviews === null ? null : logScale(i.pageviews / 1000, p.pageviewsForTen / 1000) },
-    { weight: 1 - p.pageviewsWeight, score: i.languages === null ? null : logScale(i.languages, p.languagesForTen) },
+    { weight: 1 - p.socialWeight - p.pageviewsWeight, score: i.languages === null ? null : logScale(i.languages, p.languagesForTen) },
   ].filter((x): x is { weight: number; score: number } => x.score !== null);
   if (parts.length === 0) return none("No audience data.", "Sin datos de audiencia.");
   const value = parts.reduce((a, x) => a + x.weight * x.score, 0) / parts.reduce((a, x) => a + x.weight, 0);
-  const millions = (n: number, locale: string) => (n >= 1e6 ? `${(n / 1e6).toLocaleString(locale, { maximumFractionDigits: 1 })} million` : n.toLocaleString(locale));
   return {
     value: round1(value),
     rationale: {
-      en: list([i.pageviews !== null ? `${millions(i.pageviews, "en-GB")} Wikipedia page views in the last 12 months` : "", i.languages !== null ? `article in ${i.languages} languages` : ""]),
-      es: list([i.pageviews !== null ? `${millions(i.pageviews, "es-ES").replace("million", "millones")} de visitas en Wikipedia en los últimos 12 meses` : "", i.languages !== null ? `artículo en ${i.languages} idiomas` : ""]),
+      en: list([i.social !== null ? `${millions(i.social, "en-GB")} social media followers` : "", i.pageviews !== null ? `${millions(i.pageviews, "en-GB")} Wikipedia page views in the last 12 months` : "", i.languages !== null ? `article in ${i.languages} languages` : ""]),
+      es: list([i.social !== null ? `${millions(i.social, "es-ES").replace("million", "millones")} de seguidores en redes sociales` : "", i.pageviews !== null ? `${millions(i.pageviews, "es-ES").replace("million", "millones")} de visitas en Wikipedia en los últimos 12 meses` : "", i.languages !== null ? `artículo en ${i.languages} idiomas` : ""]),
     },
     inputs: i,
   };

@@ -1,0 +1,4 @@
+club_slug,metric,value,as_of,source
+# One row per figure. metric: avg_attendance (people per home league match), shirt_sales (shirts per year), valuation_eur (euros).
+# Example (remove the leading # and replace with a figure and the publication it came from):
+# real-madrid,valuation_eur,6000000000,2026-05-30,Name of the publication
