@@ -15,6 +15,12 @@ export const siteConfig = {
   },
   /** Public URL of the site, without a trailing slash. Set NEXT_PUBLIC_SITE_URL in production. */
   url: (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, ""),
+  /**
+   * Image switches. Crests and competition logos are trademarks of their owners and are shown without a
+   * licence from them; set either to false to fall back to initials everywhere. Photos come from
+   * Wikimedia Commons under free licences and are credited on each person's page.
+   */
+  images: { crests: true, competitionLogos: true, photos: true },
   locales: ["en", "es"] as const,
   defaultLocale: "en" as const,
 } as const;

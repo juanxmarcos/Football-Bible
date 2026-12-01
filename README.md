@@ -57,6 +57,7 @@ instead of the database (countries job only).
 | `npm run import:national` | National teams; World Cup 2026 and Euro 2024 in full; winners of every World Cup, Euro and Copa América | football-data.org API + Wikidata |
 | `npm run import:people` | Current squads, coaches and scorers; career history | football-data.org API + Wikidata |
 | `npm run import:current` | Current season of each league: fixtures, results, official table | football-data.org API |
+| `npm run import:images` | Crests and competition logos (links); player photos with author and licence | football-data.org API + Wikimedia Commons |
 | `npm run import:metrics` | Wikipedia language counts for teams (a grade input) | Wikidata |
 | `npm run grades` | Recomputes every grade; manual overrides are kept | computed |
 | `npm run import:all` | All of the above, in order | |
@@ -94,7 +95,9 @@ Known limits of the free sources:
 
 Sources: [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing) and
 [openfootball](https://github.com/openfootball/football.json), both public domain (CC0).
-No crests, logos or player photos are used. Country flags come from
+Crests and competition logos are trademarks of their owners, shown via links supplied by football-data.org;
+`images` in `site.config.ts` switches crests, logos or photos off site-wide. Player photos are free-licensed
+files from Wikimedia Commons, credited on each person's page. Country flags come from
 [flag-icons](https://github.com/lipis/flag-icons) (MIT licence), copied into `public/flags`.
 
 ## Admin

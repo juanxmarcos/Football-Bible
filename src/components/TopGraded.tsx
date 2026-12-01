@@ -1,10 +1,9 @@
 import Link from "next/link";
-import { Flag } from "@/components/Flag";
 import { ScoreRing } from "@/components/Grades";
-import { Initials } from "@/components/TeamLink";
+import { PersonBadge, TeamBadge } from "@/components/TeamLink";
 import { getDictionary, type Locale } from "@/lib/i18n";
 import { getRanking, type EntityType } from "@/lib/data/grades";
-import { getNationalFlags } from "@/lib/data/shared";
+import { getPersonPhotos } from "@/lib/data/shared";
 import { segmentOf, urls } from "@/lib/urls";
 
 /** The best-graded entities of one type as score cards: a scrolling row on phones, a grid on desktop. */
@@ -12,7 +11,8 @@ export async function TopGraded({ type, locale, count = 6 }: { type: EntityType;
   const t = getDictionary(locale);
   const ranking = await getRanking(locale, type, "overall", null, count);
   if (!ranking || ranking.rows.length === 0) return null;
-  const flags = type === "national_team" ? await getNationalFlags() : {};
+  const isTeam = type === "club" || type === "national_team";
+  const photos = isTeam ? {} : await getPersonPhotos(ranking.rows.map((r) => r.id));
   return (
     <section aria-labelledby={`top-${type}`}>
       <div className="mb-3 flex items-baseline justify-between gap-3">
@@ -25,7 +25,7 @@ export async function TopGraded({ type, locale, count = 6 }: { type: EntityType;
             <Link href={urls.entity(locale, type, row.slug)} className="card flex h-full flex-col overflow-hidden transition-shadow hover:shadow-md">
               {/* Dark tile with the badge and the score ring in the corner, as on a poster card. */}
               <span className="relative flex h-24 items-center justify-center bg-ink">
-                {flags[row.id] ? <Flag code={flags[row.id]} size="lg" /> : <Initials name={row.name} size="lg" />}
+                {isTeam ? <TeamBadge team={{ id: row.id, name: row.name, kind: type === "club" ? "club" : "national" }} size="lg" /> : <PersonBadge name={row.name} photo={photos[row.id]} />}
                 <span className="absolute left-2 top-2 font-mono text-xs font-semibold text-on-ink-muted">{row.rank}</span>
                 <span className="absolute -bottom-4 right-2"><ScoreRing value={row.values.overall ?? null} labels={ranking.labels} /></span>
               </span>

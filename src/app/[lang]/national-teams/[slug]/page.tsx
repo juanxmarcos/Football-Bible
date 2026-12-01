@@ -4,9 +4,8 @@ import { notFound } from "next/navigation";
 import { siteConfig } from "../../../../../site.config";
 import { AdSlot } from "@/components/AdSlot";
 import { Breadcrumbs, JsonLd } from "@/components/Breadcrumbs";
-import { Initials } from "@/components/TeamLink";
+import { TeamBadge } from "@/components/TeamLink";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
-import { Flag } from "@/components/Flag";
 import { GradePanel, HeaderRing } from "@/components/Grades";
 import { getEntityGrades } from "@/lib/data/grades";
 import { getNationalTeam } from "@/lib/data/national";
@@ -81,7 +80,7 @@ export default async function NationalTeamPage({ params }: Props) {
       <JsonLd data={{ "@context": "https://schema.org", "@type": "SportsTeam", name: `${team.name} national football team`, sport: "Association football", url: `${siteConfig.url}${urls.nationalTeam(lang, team.slug)}` }} />
 
       <div className="flex items-center gap-3">
-        {team.flag ? <Flag code={team.flag} size="lg" /> : <Initials name={team.code ?? team.name} size="lg" />}
+        <TeamBadge team={{ id: team.id, name: team.code ?? team.name, kind: "national" }} size="lg" />
         <div className="min-w-0">
           <h1 className="display text-3xl sm:text-5xl">{team.name}</h1>
           <p className="text-sm text-muted">{[t.national.all, team.confederation].filter(Boolean).join(" · ")}</p>

@@ -1,17 +1,47 @@
 import Link from "next/link";
 import type { Locale } from "@/lib/i18n";
-import { getNationalFlags, type TeamRef } from "@/lib/data/shared";
+import { siteConfig } from "../../site.config";
+import { getNationalFlags, getTeamCrests, type TeamRef } from "@/lib/data/shared";
 import { Flag } from "./Flag";
 import { urls } from "@/lib/urls";
 
-/** Team name linking to its club or national team page. National teams get their flag. */
-export async function TeamLink({ team, locale, className = "" }: { team: TeamRef; locale: Locale; className?: string }) {
+const BADGE = { sm: 20, md: 32, lg: 64 } as const;
+
+/**
+ * A team's badge: its crest when we have one (and crests are switched on), otherwise the flag for a
+ * national team, otherwise initials. The box size is fixed so nothing shifts while the image loads.
+ */
+export async function TeamBadge({ team, size = "md" }: { team: { id: number; name: string; kind: string }; size?: keyof typeof BADGE }) {
+  const px = BADGE[size];
+  const crest = siteConfig.images.crests ? (await getTeamCrests())[team.id] : undefined;
+  if (crest) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={crest} alt="" width={px} height={px} loading="lazy" decoding="async" className={`inline-block shrink-0 object-contain ${size === "sm" ? "align-[-4px]" : ""}`} style={{ width: px, height: px }} />
+    );
+  }
   const flag = team.kind === "national" ? (await getNationalFlags())[team.id] : null;
+  if (flag) return <Flag code={flag} size={size === "lg" ? "lg" : "sm"} />;
+  return size === "sm" ? null : <Initials name={team.name} size={size === "lg" ? "lg" : "md"} />;
+}
+
+/** Team name linking to its club or national team page, with a small crest or flag in front. */
+export async function TeamLink({ team, locale, className = "" }: { team: TeamRef; locale: Locale; className?: string }) {
   return (
     <Link href={urls.team(locale, team)} className={`hover:underline ${className}`}>
-      {flag && <><Flag code={flag} />{" "}</>}
+      <TeamBadge team={team} size="sm" />{" "}
       {team.name}
     </Link>
+  );
+}
+
+/** A person's photo (when we have one and photos are switched on), otherwise initials. */
+export function PersonBadge({ name, photo, size = "lg" }: { name: string; photo: string | null | undefined; size?: "sm" | "lg" }) {
+  if (!photo || !siteConfig.images.photos) return size === "sm" ? null : <Initials name={name} size="lg" />;
+  const px = size === "lg" ? 64 : 24;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={photo} alt="" width={px} height={px} loading="lazy" decoding="async" className={`inline-block shrink-0 bg-surface-2 object-cover object-top ${size === "lg" ? "rounded-2xl" : "rounded-full align-[-6px]"}`} style={{ width: px, height: px }} />
   );
 }
 

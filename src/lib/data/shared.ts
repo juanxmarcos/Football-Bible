@@ -64,3 +64,22 @@ export async function getNationalFlags(): Promise<Record<number, string>> {
   const rows = unwrap(await supabasePublic.from("teams").select("id, countries(iso2)").eq("kind", "national").limit(1000), "national flags");
   return Object.fromEntries(rows.map((r) => [r.id, (r.countries as unknown as { iso2: string | null } | null)?.iso2 ?? ""]).filter(([, code]) => code));
 }
+
+/** Crest link of every team that has one, keyed by team id. Small and cached, so any component can use it. */
+export async function getTeamCrests(): Promise<Record<number, string>> {
+  "use cache";
+  cacheLife("days");
+  cacheTag("clubs");
+  const rows = unwrap(await supabasePublic.from("teams").select("id, crest_url").not("crest_url", "is", null).limit(1000), "team crests");
+  return Object.fromEntries(rows.map((r) => [r.id, r.crest_url as string]));
+}
+
+/** Photo links for a set of people, keyed by person id. */
+export async function getPersonPhotos(ids: number[]): Promise<Record<number, string>> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("people");
+  if (ids.length === 0) return {};
+  const rows = unwrap(await supabasePublic.from("people").select("id, photo_url").in("id", ids).not("photo_url", "is", null), "person photos");
+  return Object.fromEntries(rows.map((r) => [r.id, r.photo_url as string]));
+}

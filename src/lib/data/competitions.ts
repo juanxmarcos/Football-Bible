@@ -11,6 +11,7 @@ export type CompetitionListItem = {
   foundedYear: number | null;
   currentSeasonLabel: string | null;
   currentSeasonSlug: string | null;
+  logoUrl: string | null;
 };
 
 /** All competitions with their current season, with names in the requested locale. */
@@ -21,7 +22,7 @@ export async function listCompetitions(locale: Locale): Promise<CompetitionListI
 
   const data = unwrap(
     await supabasePublic.from("competitions")
-      .select("id, slug, name, kind, founded_year, sort_order, seasons(label, slug, is_current)")
+      .select("id, slug, name, kind, founded_year, sort_order, logo_url, seasons(label, slug, is_current)")
       .eq("seasons.is_current", true).order("sort_order"),
     "listCompetitions",
   );
@@ -37,6 +38,7 @@ export async function listCompetitions(locale: Locale): Promise<CompetitionListI
       foundedYear: c.founded_year,
       currentSeasonLabel: current?.label ?? null,
       currentSeasonSlug: current?.slug ?? null,
+      logoUrl: c.logo_url,
     };
   });
 }
@@ -48,7 +50,7 @@ export type SeasonSummary = {
 
 export type CompetitionDetail = {
   id: number; slug: string; name: string; kind: "league" | "cup" | "international"; teamKind: "club" | "national";
-  foundedYear: number | null; format: string | null; country: string | null;
+  foundedYear: number | null; format: string | null; country: string | null; logoUrl: string | null;
   /** Slug of this competition in each locale, for language links. */
   slugs: Record<string, string>;
   seasons: SeasonSummary[];
@@ -68,7 +70,7 @@ export async function getCompetition(locale: Locale, slug: string): Promise<Comp
 
   const c = unwrap(
     await supabasePublic.from("competitions")
-      .select("id, slug, name, kind, team_kind, founded_year, format_summary, countries(id, name)").eq("id", id).single(),
+      .select("id, slug, name, kind, team_kind, founded_year, format_summary, logo_url, countries(id, name)").eq("id", id).single(),
     "getCompetition",
   );
   const seasonRows = unwrap(
@@ -111,7 +113,7 @@ export async function getCompetition(locale: Locale, slug: string): Promise<Comp
   return {
     id, slug: tr?.slug ?? c.slug, name: tr?.name ?? c.name, kind: c.kind, teamKind: c.team_kind,
     foundedYear: c.founded_year, format: tr?.description ?? c.format_summary,
-    country: countryTr?.name ?? country?.name ?? null,
+    country: countryTr?.name ?? country?.name ?? null, logoUrl: c.logo_url,
     slugs: { en: c.slug, es: esSlug ?? c.slug },
     seasons,
     mostSuccessful: [...titles.values()].sort((a, b) => b.titles - a.titles || a.team.name.localeCompare(b.team.name)),

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { siteConfig } from "../../../site.config";
 import { AdSlot } from "@/components/AdSlot";
-import { CompetitionGroups } from "@/components/CompetitionGroups";
+import { CompetitionGroups, CompetitionLogo } from "@/components/CompetitionGroups";
 import { TopGraded } from "@/components/TopGraded";
 import { getDictionary, isLocale } from "@/lib/i18n";
 import { listCompetitions } from "@/lib/data/competitions";
@@ -37,7 +37,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
           {competitions.map((c) => (
             <li key={c.id} className="w-40 shrink-0 snap-start sm:w-44">
               <Link href={urls.competition(lang, c.slug)} className="flex h-32 flex-col justify-between rounded-2xl border border-ink-border bg-ink-surface p-3 hover:border-on-ink-muted">
-                <span className="font-semibold leading-tight">{c.name}</span>
+                <span className="flex items-start justify-between gap-2"><span className="font-semibold leading-tight">{c.name}</span><CompetitionLogo url={c.logoUrl} size={36} /></span>
                 <span className="font-mono text-xs text-on-ink-muted">{c.currentSeasonLabel}</span>
               </Link>
             </li>

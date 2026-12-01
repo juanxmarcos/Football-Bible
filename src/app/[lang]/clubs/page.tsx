@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
-import { Initials } from "@/components/TeamLink";
+import { TeamBadge } from "@/components/TeamLink";
 import { getDictionary, isLocale } from "@/lib/i18n";
 import { listCurrentClubs } from "@/lib/data/clubs";
 import { pageMetadata } from "@/lib/seo";
@@ -36,7 +36,7 @@ export default async function ClubsPage({ params }: PageProps<"/[lang]/clubs">) 
               {group.clubs.map((club) => (
                 <li key={club.id}>
                   <Link href={urls.club(lang, club.slug)} className="flex items-center gap-2 card px-2 py-1.5 hover:border-accent">
-                    <Initials name={club.name} />
+                    <TeamBadge team={club} size="md" />
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-medium">{club.name}</span>
                       {club.city && <span className="block truncate text-xs text-muted">{club.city}</span>}

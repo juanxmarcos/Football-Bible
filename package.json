@@ -12,13 +12,14 @@
     "import:leagues": "tsx --env-file=.env.local scripts/import/leagues.ts",
     "import:find-club": "tsx scripts/import/find-club.mts",
     "import:winners": "tsx --env-file=.env.local scripts/import/winners.ts",
-    "import:all": "npm run import:countries && npm run import:leagues && npm run import:winners && npm run import:current && npm run import:uefa && npm run import:national && npm run import:people && npm run import:metrics && npm run grades",
+    "import:all": "npm run import:countries && npm run import:leagues && npm run import:winners && npm run import:current && npm run import:uefa && npm run import:national && npm run import:people && npm run import:images && npm run import:metrics && npm run grades",
     "import:current": "tsx --env-file=.env.local scripts/import/current-season.ts",
     "import:people": "tsx --env-file=.env.local scripts/import/people.ts",
     "import:uefa": "tsx --env-file=.env.local scripts/import/uefa.ts",
     "import:national": "tsx --env-file=.env.local scripts/import/national.ts",
     "grades": "tsx --env-file=.env.local scripts/grades/recompute.ts",
-    "import:metrics": "tsx --env-file=.env.local scripts/import/metrics.ts"
+    "import:metrics": "tsx --env-file=.env.local scripts/import/metrics.ts",
+    "import:images": "tsx --env-file=.env.local scripts/import/images.ts"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",

@@ -22,7 +22,7 @@ function cleanTeamLabel(label: string): string {
     .trim();
 }
 
-export type SquadPlayer = { id: number; slug: string; name: string; position: Position | null; age: number | null; country: string | null; flag: string | null; shirtNumber: number | null; since: number | null; appearances: number | null; goals: number | null };
+export type SquadPlayer = { id: number; slug: string; name: string; position: Position | null; age: number | null; country: string | null; flag: string | null; photo: string | null; shirtNumber: number | null; since: number | null; appearances: number | null; goals: number | null };
 export type ClubPeople = { manager: { slug: string; name: string; since: number | null } | null; squad: SquadPlayer[] };
 
 /** Current manager and squad of a team. */
@@ -33,13 +33,13 @@ export async function getClubPeople(locale: Locale, teamId: number): Promise<Clu
 
   const [squadRes, managerRes] = await Promise.all([
     supabasePublic.from("player_spells")
-      .select("shirt_number, start_year, appearances, goals, people!inner(id, slug, name, position, birth_date, countries!people_country_id_fkey(id, name, iso2))")
+      .select("shirt_number, start_year, appearances, goals, people!inner(id, slug, name, position, birth_date, photo_url, countries!people_country_id_fkey(id, name, iso2))")
       .eq("team_id", teamId).eq("is_current", true).limit(200),
     supabasePublic.from("manager_spells").select("start_year, people!inner(slug, name)").eq("team_id", teamId).eq("is_current", true)
       .order("start_year", { ascending: false, nullsFirst: false }).limit(1),
   ]);
   const rows = unwrap(squadRes, "squad");
-  type P = { id: number; slug: string; name: string; position: Position | null; birth_date: string | null; countries: { id: number; name: string; iso2: string | null } | null };
+  type P = { id: number; slug: string; name: string; position: Position | null; birth_date: string | null; photo_url: string | null; countries: { id: number; name: string; iso2: string | null } | null };
   const countryTr = await getTranslations("country", rows.map((r) => (r.people as unknown as P).countries?.id).filter((v): v is number => Boolean(v)), locale);
   const now = new Date();
   const order = { GK: 0, DF: 1, MF: 2, FW: 3 } as const;
@@ -51,7 +51,7 @@ export async function getClubPeople(locale: Locale, teamId: number): Promise<Clu
     if (squad.has(p.id)) continue;
     squad.set(p.id, {
       id: p.id, slug: p.slug, name: p.name, position: p.position, age: p.birth_date ? ageOn(p.birth_date, now) : null,
-      country: p.countries ? countryTr.get(p.countries.id)?.name ?? p.countries.name : null, flag: p.countries?.iso2 ?? null,
+      country: p.countries ? countryTr.get(p.countries.id)?.name ?? p.countries.name : null, flag: p.countries?.iso2 ?? null, photo: p.photo_url,
       shirtNumber: r.shirt_number, since: r.start_year, appearances: r.appearances, goals: r.goals,
     });
   }
@@ -68,6 +68,7 @@ export type CareerRow = { team: TeamRef | null; teamName: string; startYear: num
 export type PersonDetail = {
   id: number; slug: string; name: string; isPlayer: boolean; isManager: boolean;
   birthDate: string | null; deathDate: string | null; age: number | null; birthPlace: string | null; country: string | null; flag: string | null;
+  photo: { url: string; credit: string | null; sourceUrl: string | null } | null;
   position: Position | null; heightCm: number | null; retired: boolean;
   currentTeam: TeamRef | null;
   clubCareer: CareerRow[]; youthCareer: CareerRow[]; international: CareerRow[];
@@ -84,7 +85,7 @@ export async function getPerson(locale: Locale, slug: string, role: "player" | "
 
   const people = unwrap(
     await supabasePublic.from("people")
-      .select("id, slug, name, is_player, is_manager, birth_date, death_date, birth_place, position, height_cm, retired, countries!people_country_id_fkey(id, name, iso2)")
+      .select("id, slug, name, is_player, is_manager, birth_date, death_date, birth_place, position, height_cm, retired, photo_url, photo_credit, photo_source_url, countries!people_country_id_fkey(id, name, iso2)")
       .eq("slug", slug).eq(role === "player" ? "is_player" : "is_manager", true).limit(1),
     "getPerson",
   );
@@ -143,7 +144,7 @@ export async function getPerson(locale: Locale, slug: string, role: "player" | "
   return {
     id: p.id, slug: p.slug, name: p.name, isPlayer: p.is_player, isManager: p.is_manager,
     birthDate: p.birth_date, deathDate: p.death_date, age: p.birth_date && !p.death_date ? ageOn(p.birth_date, new Date()) : null,
-    birthPlace: p.birth_place, country: countryTr?.name ?? country?.name ?? null, flag: country?.iso2 ?? null, position: p.position, heightCm: p.height_cm, retired: p.retired,
+    birthPlace: p.birth_place, country: countryTr?.name ?? country?.name ?? null, flag: country?.iso2 ?? null, photo: p.photo_url ? { url: p.photo_url, credit: p.photo_credit, sourceUrl: p.photo_source_url } : null, position: p.position, heightCm: p.height_cm, retired: p.retired,
     currentTeam: clubCareer.find((s) => s.isCurrent)?.team ?? null,
     clubCareer, youthCareer, international, managerCareer,
     currentManagedTeam: managerCareer.find((s) => s.isCurrent)?.team ?? null,

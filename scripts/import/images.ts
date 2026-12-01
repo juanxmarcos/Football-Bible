@@ -1,0 +1,85 @@
+/**
+ * Imports image links.
+ *  - Club and national team crests and competition logos: links supplied by the football-data.org API.
+ *    These are trademarks of their owners; the site can switch them all off in site.config.ts.
+ *  - Player and manager photos: Wikimedia Commons, via each person's Wikidata item. Commons files are
+ *    free-licensed and must be credited, so the author and licence are stored with each photo.
+ * Usage: npm run import:images [-- --photos-only | --crests-only]
+ */
+import { CURRENT_SEASON_START } from "./config";
+import { db, runJob, selectAll } from "./lib/db";
+import { footballData } from "./lib/footballdata";
+import { fetchWithRetry } from "./lib/http";
+import { qid, sparql } from "./lib/wikidata";
+
+const photosOnly = process.argv.includes("--photos-only");
+const crestsOnly = process.argv.includes("--crests-only");
+const COMPETITIONS: [slug: string, code: string, season: number][] = [
+  ["premier-league", "PL", CURRENT_SEASON_START], ["la-liga", "PD", CURRENT_SEASON_START], ["serie-a", "SA", CURRENT_SEASON_START],
+  ["bundesliga", "BL1", CURRENT_SEASON_START], ["ligue-1", "FL1", CURRENT_SEASON_START], ["champions-league", "CL", CURRENT_SEASON_START],
+  ["world-cup", "WC", 2026], ["european-championship", "EC", 2024],
+];
+const chunk = <T,>(list: T[], size: number) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
+const stripHtml = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/\s+/g, " ").trim();
+
+async function importCrests(): Promise<Record<string, number>> {
+  let crests = 0, logos = 0;
+  for (const [slug, code, season] of COMPETITIONS) {
+    const data = await footballData<{ competition: { emblem?: string | null }; teams: { id: number; crest?: string | null }[] }>(`/competitions/${code}/teams?season=${season}`);
+    if (data.competition?.emblem) { await db().from("competitions").update({ logo_url: data.competition.emblem }).eq("slug", slug); logos++; }
+    for (const team of data.teams) {
+      if (!team.crest) continue;
+      const { data: updated } = await db().from("teams").update({ crest_url: team.crest }).eq("football_data_id", team.id).select("id");
+      crests += updated?.length ?? 0;
+    }
+  }
+  return { crest_updates: crests, competition_logos: logos };
+}
+
+async function importPhotos(): Promise<Record<string, number>> {
+  const people = (await selectAll<{ id: number; wikidata_id: string | null }>("people", "id, wikidata_id")).filter((p) => p.wikidata_id);
+  const idByQid = new Map(people.map((p) => [p.wikidata_id!, p.id]));
+
+  // 1. Each person's main image on Wikidata (property P18): a file on Wikimedia Commons.
+  const fileByPerson = new Map<number, string>();
+  for (const batch of chunk([...idByQid.keys()], 200)) {
+    const rows = await sparql(`SELECT ?person ?image WHERE { VALUES ?person { ${batch.map((q) => `wd:${q}`).join(" ")} } ?person wdt:P18 ?image }`);
+    for (const r of rows) {
+      const id = idByQid.get(qid(r.person))!;
+      if (!fileByPerson.has(id)) fileByPerson.set(id, decodeURIComponent(r.image.split("/Special:FilePath/")[1] ?? "").replace(/_/g, " "));
+    }
+  }
+
+  // 2. Thumbnail link, author and licence for each file, from the Commons API.
+  type Info = { thumburl?: string; descriptionurl?: string; extmetadata?: Record<string, { value: string }> };
+  const infoByFile = new Map<string, Info>();
+  for (const batch of chunk([...new Set(fileByPerson.values())].filter(Boolean), 40)) {
+    const url = `https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=320&iiextmetadatafilter=Artist|LicenseShortName|Credit&titles=${encodeURIComponent(batch.map((f) => `File:${f}`).join("|"))}`;
+    const json = (await (await fetchWithRetry(url)).json()) as { query?: { normalized?: { from: string; to: string }[]; pages?: Record<string, { title: string; imageinfo?: Info[] }> } };
+    const original = new Map((json.query?.normalized ?? []).map((n) => [n.to, n.from]));
+    for (const page of Object.values(json.query?.pages ?? {})) {
+      const info = page.imageinfo?.[0];
+      if (info) infoByFile.set((original.get(page.title) ?? page.title).replace(/^File:/, ""), info);
+    }
+  }
+
+  let photos = 0;
+  // Ten updates at a time keeps the run short without flooding the database.
+  for (const batch of chunk([...fileByPerson], 10)) {
+    await Promise.all(batch.map(async ([id, file]) => {
+      const info = infoByFile.get(file);
+      if (!info?.thumburl) return;
+      const author = stripHtml(info.extmetadata?.Artist?.value ?? info.extmetadata?.Credit?.value ?? "").slice(0, 80);
+      const licence = stripHtml(info.extmetadata?.LicenseShortName?.value ?? "");
+      const credit = [author || "Wikimedia Commons", licence].filter(Boolean).join(" · ");
+      const { error } = await db().from("people").update({ photo_url: info.thumburl, photo_credit: credit, photo_source_url: info.descriptionurl ?? null }).eq("id", id);
+      if (!error) photos++;
+    }));
+  }
+  return { people_with_wikidata: people.length, photos };
+}
+
+runJob("images", "football-data+commons", async () => ({
+  ...(photosOnly ? {} : await importCrests()),
+  ...(crestsOnly ? {} : await importPhotos()),
+}));

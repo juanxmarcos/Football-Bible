@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { siteConfig } from "../../../../../site.config";
 import { AdSlot } from "@/components/AdSlot";
 import { Breadcrumbs, JsonLd } from "@/components/Breadcrumbs";
-import { Initials, TeamLink } from "@/components/TeamLink";
+import { TeamBadge, TeamLink } from "@/components/TeamLink";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
 import { Flag } from "@/components/Flag";
 import { GradePanel, HeaderRing } from "@/components/Grades";
@@ -75,7 +75,7 @@ export default async function ClubPage({ params }: Props) {
       }} />
 
       <div className="flex items-center gap-3">
-        <Initials name={club.name} size="lg" />
+        <TeamBadge team={{ id: club.id, name: club.name, kind: "club" }} size="lg" />
         <div className="min-w-0">
           <h1 className="display text-3xl sm:text-5xl">{club.name}</h1>
           <p className="text-sm text-muted"><Flag code={club.flag} /> {[club.city, club.country].filter(Boolean).join(", ")}</p>

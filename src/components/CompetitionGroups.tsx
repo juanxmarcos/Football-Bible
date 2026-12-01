@@ -2,6 +2,19 @@ import Link from "next/link";
 import { getDictionary, type Locale } from "@/lib/i18n";
 import type { CompetitionListItem } from "@/lib/data/competitions";
 import { urls } from "@/lib/urls";
+import { siteConfig } from "../../site.config";
+
+/** Competition logo on a white tile (logos are drawn for light backgrounds), or nothing when unavailable or switched off. */
+export function CompetitionLogo({ url, size = 40 }: { url: string | null; size?: number }) {
+  if (!url || !siteConfig.images.competitionLogos) return null;
+  return (
+    <span className="inline-flex shrink-0 items-center justify-center rounded-xl bg-white p-1" style={{ width: size, height: size }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={url} alt="" width={size - 8} height={size - 8} loading="lazy" decoding="async" className="h-full w-full object-contain" />
+    </span>
+  );
+}
+
 
 /** Competitions grouped as leagues, club cups and national team tournaments. */
 export function CompetitionGroups({ competitions, locale }: { competitions: CompetitionListItem[]; locale: Locale }) {
@@ -19,7 +32,9 @@ export function CompetitionGroups({ competitions, locale }: { competitions: Comp
           <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {group.items.map((c) => (
               <li key={c.id}>
-                <Link href={urls.competition(locale, c.slug)} className="card block px-4 py-3 transition-shadow hover:shadow-md">
+                <Link href={urls.competition(locale, c.slug)} className="card flex items-center gap-3 px-4 py-3 transition-shadow hover:shadow-md">
+                  <CompetitionLogo url={c.logoUrl} />
+                  <div className="min-w-0">
                   <div className="font-semibold">{c.name}</div>
                   <dl className="mt-1 flex flex-wrap gap-x-4 text-xs text-muted">
                     {c.currentSeasonLabel && (
@@ -35,6 +50,7 @@ export function CompetitionGroups({ competitions, locale }: { competitions: Comp
                       </div>
                     )}
                   </dl>
+                  </div>
                 </Link>
               </li>
             ))}

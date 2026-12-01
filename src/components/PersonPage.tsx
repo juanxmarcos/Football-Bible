@@ -5,7 +5,7 @@ import { Breadcrumbs, JsonLd } from "@/components/Breadcrumbs";
 import { Flag } from "@/components/Flag";
 import { GradePanel, HeaderRing } from "@/components/Grades";
 import type { EntityGrades } from "@/lib/data/grades";
-import { Initials, TeamLink } from "@/components/TeamLink";
+import { PersonBadge, TeamLink } from "@/components/TeamLink";
 import { getDictionary, type Locale } from "@/lib/i18n";
 import type { CareerRow, PersonDetail } from "@/lib/data/people";
 import { formatDate, formatNumber } from "@/lib/format";
@@ -160,7 +160,7 @@ export function PersonPage({ person, role, locale, grades }: { person: PersonDet
       }} />
 
       <div className="flex items-center gap-3">
-        <Initials name={person.name} size="lg" />
+        <PersonBadge name={person.name} photo={person.photo?.url} />
         <div className="min-w-0">
           <h1 className="display text-3xl sm:text-5xl">{person.name}</h1>
           {subtitle && <p className="text-sm text-muted"><Flag code={person.flag} /> {subtitle}</p>}
@@ -207,6 +207,11 @@ export function PersonPage({ person, role, locale, grades }: { person: PersonDet
                 </div>
               )}
             </dl>
+            {person.photo && siteConfig.images.photos && (
+              <p className="border-t border-border px-3 py-1.5 text-[11px] text-muted">
+                {t.person.photo}: {person.photo.sourceUrl ? <a href={person.photo.sourceUrl} rel="noopener nofollow" className="underline-offset-2 hover:underline">{person.photo.credit ?? "Wikimedia Commons"}</a> : person.photo.credit}
+              </p>
+            )}
           </section>
           {person.isPlayer && person.isManager && (
             <Link href={role === "player" ? urls.manager(locale, person.slug) : urls.player(locale, person.slug)} className="card block px-3 py-2 text-sm font-medium text-accent hover:underline">

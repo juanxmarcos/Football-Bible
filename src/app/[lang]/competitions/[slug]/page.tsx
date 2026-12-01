@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { siteConfig } from "../../../../../site.config";
 import { AdSlot } from "@/components/AdSlot";
 import { Breadcrumbs, JsonLd } from "@/components/Breadcrumbs";
+import { CompetitionLogo } from "@/components/CompetitionGroups";
 import { StandingsTable } from "@/components/StandingsTable";
 import { TeamLink } from "@/components/TeamLink";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
@@ -58,7 +59,7 @@ export default async function CompetitionPage({ params }: Props) {
         ...(competition.foundedYear ? { foundingDate: String(competition.foundedYear) } : {}),
       }} />
 
-      <h1 className="display text-3xl sm:text-5xl">{competition.name}</h1>
+      <div className="flex items-center gap-3"><CompetitionLogo url={competition.logoUrl} size={64} /><h1 className="display text-3xl sm:text-5xl">{competition.name}</h1></div>
       <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
         {competition.country && <div className="flex gap-1.5"><dt className="text-muted">{t.common.country}:</dt><dd>{competition.country}</dd></div>}
         {competition.foundedYear && <div className="flex gap-1.5"><dt className="text-muted">{t.common.founded}:</dt><dd className="font-mono">{competition.foundedYear}</dd></div>}
