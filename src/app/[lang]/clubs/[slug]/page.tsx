@@ -189,7 +189,7 @@ export default async function ClubPage({ params }: Props) {
               <p className="mb-2 text-xs text-muted">{t.club.clickSeason}</p>
               <ExpandableSeasons seasonLabel={t.common.season} detailLabel={t.nav.competitions} columns={seasonColumns}
                 groups={club.allSeasons.map((s) => ({
-                  id: String(s.startYear), label: s.label, summary: s.competitions.length === 1 ? s.competitions[0].competition.name : t.club.competitionsCount(s.competitions.length),
+                  id: String(s.startYear), label: s.label, summary: s.competitions.length === 1 ? s.competitions[0].competition.name : t.club.allCompetitions,
                   // The consolidated row shows the league position; points only make sense per competition.
                   totals: { position: s.competitions.find((c) => c.position !== null)?.position ?? null, played: s.played, won: s.won, drawn: s.drawn, lost: s.lost, gf: s.goalsFor, ga: s.goalsAgainst, points: s.competitions.length === 1 ? s.competitions[0].points : null, win: pct(s.won, s.played) },
                   details: s.competitions.map((c) => ({

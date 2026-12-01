@@ -73,7 +73,19 @@ function bestWide(list: { title: string; info: Info }[], prefer?: RegExp): Picke
 }
 const search = (query: string, limit = 12) => pages(`${API}&generator=search&gsrnamespace=6&gsrlimit=${limit}&gsrsearch=${encodeURIComponent(`${query} filetype:bitmap`)}`);
 
+/** Resolves the hand-picked neutral photos (data/mappings/generic-banners.json) and writes them for the site. */
+async function writeGeneric(): Promise<number> {
+  const files = JSON.parse(readFileSync(join(process.cwd(), "data", "mappings", "generic-banners.json"), "utf8")) as string[];
+  const json = (await (await fetchWithRetry(`${API}&titles=${encodeURIComponent(files.map((f) => `File:${f}`).join("|"))}`)).json()) as { query?: { normalized?: { from: string; to: string }[]; pages?: Record<string, { title: string; imageinfo?: Info[] }> } };
+  const original = new Map((json.query?.normalized ?? []).map((n) => [n.to, n.from]));
+  const byFile = new Map(Object.values(json.query?.pages ?? {}).filter((p) => p.imageinfo?.[0]?.thumburl).map((p) => [(original.get(p.title) ?? p.title).replace(/^File:/, ""), toPicked(p.imageinfo![0])]));
+  const out = files.flatMap((f) => { const p = byFile.get(f); return p ? [{ url: p.url, credit: p.credit, sourceUrl: p.source, caption: null }] : []; });
+  if (out.length) writeFileSync(join(process.cwd(), "src", "lib", "data", "generic-banners.json"), JSON.stringify(out, null, 2) + "\n");
+  return out.length;
+}
+
 runJob("banners", "commons", async () => {
+  if (flag("generic-only")) return { generic: await writeGeneric() };
   const stats: Record<string, number> = {};
 
   if (!flag("people-only")) {
@@ -124,15 +136,9 @@ runJob("banners", "commons", async () => {
       stats.teams++;
     }
 
-    // Neutral football photos for pages about no one in particular.
-    const generic: (Picked & { caption: null })[] = [];
-    for (const query of ["football pitch corner flag grass", "soccer ball on grass pitch", "football goal net close-up", "football floodlights pitch night", "football centre circle pitch aerial", "football supporters stand flags", "football boots ball grass", "empty football pitch stand"]) {
-      const picked = bestWide(await search(query, 20));
-      if (picked && !generic.some((g) => g.url === picked.url)) generic.push({ ...picked, caption: null });
-      await sleep(1500);
-    }
-    if (generic.length) writeFileSync(join(process.cwd(), "src", "lib", "data", "generic-banners.json"), JSON.stringify(generic.map((g) => ({ url: g.url, credit: g.credit, sourceUrl: g.source, caption: null })), null, 2) + "\n");
-    stats.generic = generic.length;
+    // Neutral photos for pages about no one in particular: hand-picked big-match stadium shots.
+    // The first one is the home page's.
+    stats.generic = await writeGeneric();
   }
 
   if (!flag("skip-people")) {

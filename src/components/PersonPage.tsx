@@ -132,7 +132,7 @@ export function PersonPage({ person, role, locale, grades, banner }: { person: P
           <p className="mb-2 text-xs text-muted">{t.club.clickSeason}</p>
           <ExpandableSeasons seasonLabel={t.common.season} detailLabel={t.nav.competitions} columns={statColumns} openFirst
             groups={person.seasonStats.map((s) => ({
-              id: s.seasonLabel, label: s.seasonLabel, summary: s.rows.length === 1 ? s.rows[0].competition : t.club.competitionsCount(s.rows.length),
+              id: s.seasonLabel, label: s.seasonLabel, summary: s.rows.length === 1 ? s.rows[0].competition : t.club.allCompetitions,
               totals: { apps: sum(s.rows, "appearances"), goals: sum(s.rows, "goals"), assists: sum(s.rows, "assists") },
               details: s.rows.map((r) => ({ label: r.competition, values: { apps: r.appearances, goals: r.goals, assists: r.assists } })),
             }))} />

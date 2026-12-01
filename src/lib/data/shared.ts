@@ -101,6 +101,7 @@ export async function getTeamBanner(teamId: number): Promise<TeamBanner | null> 
 export function getDefaultBanner(seed: string): TeamBanner | null {
   const list = genericBanners as TeamBanner[];
   if (list.length === 0) return null;
+  if (seed === "home") return list[0];
   let hash = 0;
   for (const ch of seed) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
   return list[hash % list.length];
