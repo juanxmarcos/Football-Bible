@@ -63,6 +63,60 @@ const CLUB_COUNTRIES: Record<string, string> = {
 const CLUB_LANGUAGES = ["en", "de", "fr", "es", "it", "pt", "nl", "tr", "cs", "sk", "nb", "da", "sv", "pl", "el", "uk", "hr", "sr", "az", "hu", "ro", "ru"];
 const UK = new Set(["england", "scotland", "wales", "northern-ireland"]);
 
+const MONTHS: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+const TXT_STAGES: Record<string, string> = { quarterfinals: "Quarter-finals", semifinals: "Semi-finals", playoffs: "Knockout play-offs", "knockout round play-offs": "Knockout play-offs", "round 1": "First round", "round 2": "Second round", "round 3": "Third round", "round 4": "Fourth round", "round 5": "Fifth round" };
+
+/**
+ * Reads openfootball's plain-text fixtures ("Football.TXT"): "▪ Stage" headings, date lines, then either
+ * "Home v Away 2-1 (1-0)" or "Home 2-1 (1-0) Away". Extra time and shoot-outs read "4-1 pen. 1-1 a.e.t. (1-1, 0-1)".
+ */
+function parseFootballTxt(text: string, startYear: number, code: string | null): M[] {
+  const out: M[] = [];
+  let stage: string | null = null, kind: "group" | "knockout" | null = null, year = startYear, month = 0, date = "";
+  const SCORE = /(?:(\d+)-(\d+)\s+pen\.?\s+)?(\d+)-(\d+)(\s+a\.e\.t\.)?(?:\s+\(([\d\-, ]+)\))?/;
+  const team = (name: string) => { const n = name.trim().replace(/\s+/g, " "); return /\([A-Z]{3}\)$/.test(n) || !code ? n : `${n} (${code})`; };
+  for (const raw of text.split("\n")) {
+    const line = raw.replace(/\s+$/, "");
+    if (!line.trim() || /^\s*[#=]/.test(line)) continue;
+    const heading = line.match(/^\s*[▪»]\s*(.+)$/);
+    if (heading) {
+      const name = heading[1].trim().replace(/^Gruppe /, "Group ");
+      stage = TXT_STAGES[name.toLowerCase()] ?? name;
+      kind = /^Group |^League (phase|stage)/i.test(stage) ? "group" : "knockout";
+      continue;
+    }
+    const day = line.match(/^\s*\[?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*\.?,?\s+([A-Z][a-z]{2})[a-z]*\.?\s+(\d{1,2})(?:,?\s+(\d{4}))?\]?\s*$/);
+    if (day) {
+      const m = MONTHS[day[1].toLowerCase()];
+      if (day[3]) year = Number(day[3]); else if (month && m < month - 5) year++;
+      month = m;
+      date = `${year}-${String(m).padStart(2, "0")}-${day[2].padStart(2, "0")}`;
+      continue;
+    }
+    if (!date) continue;
+    const body = line.trim().replace(/^\d{1,2}[:.]\d{2}\s+/, "");
+    const score = body.match(SCORE);
+    let home: string, away: string;
+    if (/\s+v\s+/.test(body)) {
+      const [h, rest] = body.split(/\s+v\s+/);
+      home = h; away = score ? rest.slice(0, rest.indexOf(score[0])) : rest;
+    } else if (score) {
+      home = body.slice(0, body.indexOf(score[0])); away = body.slice(body.indexOf(score[0]) + score[0].length);
+    } else continue;
+    home = home.replace(/\s{2,}.*$/, "").trim(); away = away.replace(/\s{2,}.*$/, "").replace(/\s+\[.*$/, "").trim();
+    if (!home || !away) continue;
+    const m: M = { date, home: team(home), away: team(away), score: null, stage, kind };
+    if (score) {
+      const main: Pair = [Number(score[3]), Number(score[4])];
+      const inner = (score[6] ?? "").split(",").map((x) => pair(x.trim())).filter((x): x is Pair => Boolean(x));
+      if (score[5] || score[1]) { m.score = inner[0] ?? main; m.et = main; m.ht = inner[1]; } else { m.score = main; m.ht = inner[0]; }
+      if (score[1]) m.pens = [Number(score[1]), Number(score[2])];
+    }
+    out.push(m);
+  }
+  return out;
+}
+
 runJob("open-archive", "github-datasets", async () => {
   const stats: Record<string, number> = { editions: 0, matches: 0, goals: 0, new_teams: 0, skipped: 0 };
   const created: string[] = [];
@@ -262,7 +316,7 @@ runJob("open-archive", "github-datasets", async () => {
         const last = Number(edition.at(-1)!.date.slice(0, 4));
         if (last < FROM) continue;
         // An edition played in January is often named after the year before (Africa Cup of Nations 2021, played 2022).
-        const year = known.has(String(first)) ? first : known.has(String(first - 1)) ? first - 1 : first;
+        const year = slug === "european-championship" && first === 2021 ? 2020 : known.has(String(first)) ? first : known.has(String(first - 1)) ? first - 1 : first;
         await importEdition({
           competition: slug, slug: String(year), label: String(year), startYear: year, endYear: last, format: "groups_knockout",
           matches: edition.map((r) => {
@@ -324,6 +378,30 @@ runJob("open-archive", "github-datasets", async () => {
           competition: slug, slug: twoYear(year), label: twoYearLabel(year), startYear: year, endYear: year + 1, format: "league", winPoints: year >= threeFrom ? 3 : 2,
           matches: rows.filter((r) => Number(r.Season) === year).map((r) => ({ date: r.Date, home: `${r.home} (${code})`, away: `${r.visitor} (${code})`, score: [num(r.hgoal)!, num(r.vgoal)!] as Pair, ht: pair(r.HT), stage: null, kind: null })),
         }, true);
+      }
+    }
+  }
+
+  // ---------- Recent European and domestic cups (openfootball text files) ----------
+  if (!only || only === "txt") {
+    const SETS: { competition: string; path: (season: string) => string; years: number[]; code: string | null; format: Edition["format"]; skip?: RegExp }[] = [
+      { competition: "champions-league", path: (s) => `champions-league/master/${s}/cl.txt`, years: [2020, 2021, 2022], code: null, format: "groups_knockout" },
+      { competition: "europa-league", path: (s) => `champions-league/master/${s}/el.txt`, years: [2020, 2021, 2022, 2023, 2024, 2025, 2026], code: null, format: "groups_knockout" },
+      { competition: "conference-league", path: (s) => `champions-league/master/${s}/conf.txt`, years: [2021, 2022, 2023, 2024, 2025, 2026], code: null, format: "groups_knockout" },
+      { competition: "fa-cup", path: (s) => `england/master/${s}/facup.txt`, years: [2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026], code: "ENG", format: "knockout", skip: /^(First|Second) round$|Qualif|Prelim/i },
+      { competition: "efl-cup", path: (s) => `england/master/${s}/eflcup.txt`, years: [2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026], code: "ENG", format: "knockout" },
+      { competition: "dfb-pokal", path: (s) => `deutschland/master/${s}/cup.txt`, years: [2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026], code: "GER", format: "knockout" },
+      { competition: "copa-del-rey", path: (s) => `espana/master/${s}/cup.txt`, years: [2020, 2021, 2022, 2023, 2024, 2025, 2026], code: "ESP", format: "knockout", skip: /^First round$|Prelim/i },
+      { competition: "coppa-italia", path: (s) => `italy/master/${s}/cup.txt`, years: [2020, 2021, 2022, 2023, 2024, 2025, 2026], code: "ITA", format: "knockout", skip: /Prelim/i },
+    ];
+    for (const set of SETS) {
+      for (const year of set.years.filter((y) => y >= FROM)) {
+        let text: string;
+        try { text = await (await fetchWithRetry(`${RAW}/openfootball/${set.path(twoYear(year))}`, {}, 2)).text(); } catch { continue; }
+        const matches = parseFootballTxt(text, year, set.code).filter((m) => m.score && !(set.skip && m.stage && set.skip.test(m.stage)));
+        // Only finished competitions: a season still being played belongs to the live results feed.
+        if (matches.length < 5 || !matches.some((m) => m.stage === "Final")) { stats.skipped++; continue; }
+        await importEdition({ competition: set.competition, slug: twoYear(year), label: twoYearLabel(year), startYear: year, endYear: year + 1, format: set.format, matches }, true);
       }
     }
   }
