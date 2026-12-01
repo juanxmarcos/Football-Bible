@@ -58,6 +58,7 @@ instead of the database (countries job only).
 | `npm run import:people` | Current squads, coaches and scorers; career history | football-data.org API + Wikidata |
 | `npm run import:current` | Current season of each league: fixtures, results, official table | football-data.org API |
 | `npm run import:images` | Crests and competition logos (links); player photos with author and licence | football-data.org API + Wikimedia Commons |
+| `npm run import:photo-copies` | Small copies of player photos in Supabase storage, so pages do not depend on Wikimedia's servers | Wikimedia Commons |
 | `npm run import:metrics` | Wikipedia language counts for teams (a grade input) | Wikidata |
 | `npm run grades` | Recomputes every grade; manual overrides are kept | computed |
 | `npm run import:all` | All of the above, in order | |

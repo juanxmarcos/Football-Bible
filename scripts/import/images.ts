@@ -37,7 +37,9 @@ async function importCrests(): Promise<Record<string, number>> {
 }
 
 async function importPhotos(): Promise<Record<string, number>> {
-  const people = (await selectAll<{ id: number; wikidata_id: string | null }>("people", "id, wikidata_id")).filter((p) => p.wikidata_id);
+  const people = (await selectAll<{ id: number; wikidata_id: string | null; photo_remote_url: string | null }>("people", "id, wikidata_id, photo_remote_url")).filter((p) => p.wikidata_id);
+  // Photos we already hold our own copy of (see photo-copies.ts) are left alone unless the source image changed.
+  const copiedFrom = new Map(people.map((p) => [p.id, p.photo_remote_url]));
   const idByQid = new Map(people.map((p) => [p.wikidata_id!, p.id]));
 
   // 1. Each person's main image on Wikidata (property P18): a file on Wikimedia Commons.
@@ -68,7 +70,7 @@ async function importPhotos(): Promise<Record<string, number>> {
   for (const batch of chunk([...fileByPerson], 10)) {
     await Promise.all(batch.map(async ([id, file]) => {
       const info = infoByFile.get(file);
-      if (!info?.thumburl) return;
+      if (!info?.thumburl || copiedFrom.get(id) === info.thumburl) return;
       const author = stripHtml(info.extmetadata?.Artist?.value ?? info.extmetadata?.Credit?.value ?? "").slice(0, 80);
       const licence = stripHtml(info.extmetadata?.LicenseShortName?.value ?? "");
       const credit = [author || "Wikimedia Commons", licence].filter(Boolean).join(" · ");
