@@ -318,6 +318,13 @@ runJob("grades", "computed", async () => {
     // whoever was at the club that autumn: a player who left that summer did not win them, one who joined did.
     const wonLate = (list: Season[]) => clubSpells.reduce((a, sp) => a + (sp.team_id && sp.start_year ? list.filter((x) => x.winner_team_id === sp.team_id && x.start_year >= sp.start_year! && x.start_year < endOf(sp)).length : 0), 0);
     const mineAwards = awardsOf(id);
+    // Trophies in the player's full honours list beyond the ones counted from our own seasons.
+    const otherTrophiesOf = (pid: number) => {
+      const listed = metricOf("player", pid, "trophies_total");
+      if (listed === null) return 0;
+      const ours = wonAtClubs(topLeagueSeasons) + wonAtClubs(clSeasons) + wonAtClubs(libertadoresSeasons) + wonAtClubs(secondTierSeasons) + wonAtClubs(domesticCupSeasons) + wonLate(worldSeasons) + wonLate(allSuperCupSeasons) + wonWithNation(wcSeasons, "world_cup") + wonWithNation(contSeasons, "continental");
+      return Math.max(0, listed - ours);
+    };
     const wonAtClubs = (list: Season[]) => clubSpells.reduce((a, s) => a + (s.team_id && s.start_year ? wonDuring(list, s.team_id, s.start_year, endOf(s)) : 0), 0);
     // Where the winning squad is on record, a title counts only for the players in it. Editions without squad records fall back to the dates of the international career.
     const squads = tournamentsOf.get(id);
@@ -334,6 +341,7 @@ runJob("grades", "computed", async () => {
     put("player", id, "honours", F.playerHonours({
       clubApps: careerApps, clubGoals: careerGoals, caps, intlGoals: national.reduce((a, s) => a + (s.goals ?? 0), 0),
       leagueTitles: wonAtClubs(topLeagueSeasons), clTitles: wonAtClubs(clSeasons) + wonAtClubs(libertadoresSeasons), elTitles: wonAtClubs(secondTierSeasons), domesticCups: wonAtClubs(domesticCupSeasons), clubWorld: wonLate(worldSeasons), superCups: wonLate(allSuperCupSeasons),
+      otherTrophies: otherTrophiesOf(id),
       ballonsDor: mineAwards?.ballonDor.length ?? 0, goldenBalls: mineAwards?.goldenBall.length ?? 0, century: mineAwards?.century ?? false,
       worldCups: wonWithNation(wcSeasons, "world_cup"), continentalTitles: wonWithNation(contSeasons, "continental"),
     }, params("player", "honours")));

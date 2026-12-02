@@ -29,6 +29,7 @@
     "import:participations": "tsx --env-file=.env.local scripts/import/participations.ts",
     "import:squads": "tsx --env-file=.env.local scripts/import/squads.ts",
     "import:rolls": "tsx --env-file=.env.local scripts/import/rolls.ts",
+    "import:honours": "tsx --env-file=.env.local scripts/import/honours.ts",
     "import:retired": "tsx --env-file=.env.local scripts/import/retired.ts",
     "import:social": "tsx --env-file=.env.local scripts/import/social.ts",
     "import:club-figures": "tsx --env-file=.env.local scripts/import/club-figures.ts",

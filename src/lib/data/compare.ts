@@ -104,6 +104,8 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
     const ids = entities.map((e) => e.id);
     const category = cats.find((c) => c.key === (type === "player" ? "honours" : "trophies"));
     const rows = category ? unwrap(await supabasePublic.from("grades").select("entity_id, inputs").eq("entity_type", type).eq("category_id", category.id).in("entity_id", ids), "compare honours") : [];
+    // The full count of team trophies from each player's own honours list, which includes competitions we hold no matches for.
+    const full = type === "player" ? unwrap(await supabasePublic.from("entity_metrics").select("entity_id, value").eq("entity_type", "player").eq("metric", "trophies_total").in("entity_id", ids), "compare trophies") : [];
     const awards = type === "player" ? unwrap(await supabasePublic.from("person_awards").select("person_id").eq("award", "ballon_dor").in("person_id", ids), "compare awards") : [];
     for (const e of entities) {
       const i = (rows.find((x) => x.entity_id === e.id)?.inputs ?? null) as Record<string, number> | null;
@@ -115,7 +117,10 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
         ...(type === "player" ? { [t.compareRows.superCups]: n("superCups") } : {}),
       };
       const counted = Object.entries(honoursFacts).filter(([k]) => k !== t.compareRows.ballonDor).map(([, v]) => v);
-      e.facts = { ...e.facts, ...honoursFacts, [t.compareRows.totalTrophies]: counted.some((v) => v !== null) ? counted.reduce((a: number, v) => a + (v ?? 0), 0) : null };
+      const ours = counted.some((v) => v !== null) ? counted.reduce((a: number, v) => a + (v ?? 0), 0) : null;
+      const listed = full.find((x) => x.entity_id === e.id)?.value;
+      const total = listed === undefined ? ours : Math.max(Number(listed), ours ?? 0);
+      e.facts = { ...e.facts, ...honoursFacts, ...(type === "player" ? { [t.compareRows.otherTrophies]: listed === undefined || total === null ? null : total - (ours ?? 0) } : {}), [t.compareRows.totalTrophies]: total };
     }
   }
 
@@ -124,7 +129,7 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
 
   const lowerWins = new Set<string>();
   const r = t.compareRows;
-  const honours = new Set([r.leagueTitles, r.domesticCups, r.clTitles, r.elTitles, r.clubWorldCups, r.intercontinental, r.totalTrophies, r.worldCups, r.continentalTitles, r.ballonDor, r.superCups]);
+  const honours = new Set([r.leagueTitles, r.domesticCups, r.clTitles, r.elTitles, r.clubWorldCups, r.intercontinental, r.totalTrophies, r.worldCups, r.continentalTitles, r.ballonDor, r.superCups, r.otherTrophies]);
   const headToHead = new Set([r.winsAgainst, r.drawsAgainst]);
   const output = new Set([r.careerGoals, r.leagueGoals, r.intlGoals, r.recentGoals, r.recentAssists, r.recentContributions, r.recentPerMatch]);
   const neutral = new Set([t.common.founded, t.person.age, t.person.height, t.compareRows.teamsManaged, t.compareRows.drawsAgainst]);
@@ -136,7 +141,7 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
   });
 
   // A goals-and-assists row nobody has a figure for is left out.
-  const shown = facts.filter((f) => f.group !== "output" || f.values.some((v) => v !== null));
+  const shown = facts.filter((f) => (f.group !== "output" && f.label !== r.otherTrophies) || f.values.some((v) => v !== null));
   const all = await Promise.all(entities.map((e) => getEntityGrades(locale, type, e.id)));
   const grades: CompareRow[] = [...cats.filter((c) => c.isOverall), ...cats.filter((c) => !c.isOverall)].map((c) => ({
     label: c.name, isGrade: true, isOverall: c.isOverall, better: "high",
