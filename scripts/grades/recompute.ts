@@ -104,9 +104,12 @@ runJob("grades", "computed", async () => {
   const wc = compBySlug.get("world-cup")!.id;
   const idsOf = (...slugs: string[]) => new Set(slugs.map((x) => compBySlug.get(x)?.id).filter((v): v is number => v !== undefined));
   const continentalIds = idsOf("european-championship", "copa-america", "africa-cup-of-nations", "asian-cup", "gold-cup");
+  // Lesser national-team trophies: worth something, well short of a continental championship.
+  const minorNationalIds = idsOf("nations-league", "confederations-cup");
   const count = (list: Season[], key: "winner_team_id" | "runner_up_team_id", team: number) => list.filter((s) => s[key] === team).length;
   const seasonsOf = (ids: Set<number> | number) => seasons.filter((s) => (typeof ids === "number" ? s.competition_id === ids : ids.has(s.competition_id)));
   const leagueSeasons = seasonsOf(leagueIds);
+  const minorNationalSeasons = seasonsOf(minorNationalIds);
   // Honours: top-division league titles, domestic cups, and the continental and world trophies.
   const topLeagueSeasons = seasonsOf(new Set(competitions.filter((c) => c.kind === "league" && (c.tier ?? 1) === 1).map((c) => c.id)));
   const NATIONAL_SUPER_CUPS = new Set(["supercopa-de-espana", "community-shield", "supercoppa-italiana", "trophee-des-champions"]);
@@ -455,6 +458,7 @@ runJob("grades", "computed", async () => {
       worldCupThirds: wcReached(id, "Third place"), worldCupFourths: wcReached(id, "Fourth place"), worldCupAppearances: wcPlayed(id),
       continentalTitlesWeighted: contWeighted("winner_team_id", id), continentalFinalsWeighted: contWeighted("runner_up_team_id", id),
       continentalTitles: count(contSeasons, "winner_team_id", id), continentalFinals: count(contSeasons, "runner_up_team_id", id),
+      minorTitles: count(minorNationalSeasons, "winner_team_id", id),
     }, params("national_team", "history")));
     const squad = graded(squads.filter((s) => s.team_id === id && s.season_id === wcCurrent?.id).map((s) => s.person_id), "overall").sort((a, b) => b.grade - a.grade);
     put("national_team", id, "squad", F.squadQuality("national_squad", { grades: squad.map((p) => p.grade), best: squad[0] ? { name: squad[0].name, grade: squad[0].grade } : null }, params("national_team", "squad")));

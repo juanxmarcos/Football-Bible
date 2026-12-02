@@ -34,7 +34,7 @@ export const DEFAULTS: Record<string, Params> = {
   club_legends: { players: 25, languagesForTen: 150, minPlayers: 5 },
   club_fanbase: { socialWeight: 0.35, pageviewsWeight: 0.2, attendanceWeight: 0.2, languagesWeight: 0.15, shirtWeight: 0.1, socialForTen: 400000000, pageviewsForTen: 5500000, attendanceForTen: 75000, capacityForTen: 80000, capacityDiscount: 0.9, languagesForTen: 160, shirtSalesForTen: 3000000 },
   national_performance: { worldCupWeight: 0.6, notQualified: 1.5 },
-  national_history: { worldCupTitle: 20, worldCupFinal: 8, worldCupThird: 4, worldCupFourth: 3, worldCupAppearance: 0.5, continentalTitle: 4, continentalFinal: 1.5, pointsForTen: 190, exponent: 0.35 },
+  national_history: { worldCupTitle: 20, worldCupFinal: 8, worldCupThird: 4, worldCupFourth: 3, worldCupAppearance: 0.5, continentalTitle: 4, continentalFinal: 1.5, minorTitle: 1.5, pointsForTen: 190, exponent: 0.35 },
   national_squad: { players: 16 },
   national_fanbase: { languagesForTen: 120 },
   player_form: { currentWeight: 2, previousWeight: 1, minApps: 5, assistWeight: 0.7, benchFW: 0.85, benchMF: 0.5, priorMatches: 6, priorRate: 0.4, regularityShare: 0.8, outputFW: 0.6, outputMF: 0.4, regularityWeight: 0.15, defenceWeight: 0.6, concededForTen: 0.6, concededForZero: 2.2, neutralTeam: 5, noStatsFactor: 0.85 },
@@ -208,13 +208,15 @@ export function nationalPerformance(i: { worldCup: { label: string; result: stri
 /** How much a continental title counts, by the depth of the confederation that awards it. */
 export const CONFEDERATION_WEIGHT: Record<string, number> = { "european-championship": 1, "copa-america": 1, "africa-cup-of-nations": 0.5, "asian-cup": 0.4, "gold-cup": 0.25 };
 
-export function nationalHistory(i: { worldCupTitles: number; worldCupFinals: number; worldCupThirds?: number; worldCupFourths?: number; worldCupAppearances?: number; continentalTitles: number; continentalFinals: number; /** Titles and lost finals after weighting by confederation. */ continentalTitlesWeighted?: number; continentalFinalsWeighted?: number }, params?: Params): GradeResult {
+export function nationalHistory(i: { worldCupTitles: number; worldCupFinals: number; worldCupThirds?: number; worldCupFourths?: number; worldCupAppearances?: number; continentalTitles: number; continentalFinals: number; /** Titles and lost finals after weighting by confederation. */ continentalTitlesWeighted?: number; continentalFinalsWeighted?: number; /** Nations League and Confederations Cup titles. */ minorTitles?: number }, params?: Params): GradeResult {
   const p = P("national_history", params);
   const thirds = i.worldCupThirds ?? 0, fourths = i.worldCupFourths ?? 0, apps = i.worldCupAppearances ?? 0;
-  const points = p.worldCupTitle * i.worldCupTitles + p.worldCupFinal * i.worldCupFinals + p.worldCupThird * thirds + p.worldCupFourth * fourths + p.worldCupAppearance * apps + p.continentalTitle * (i.continentalTitlesWeighted ?? i.continentalTitles) + p.continentalFinal * (i.continentalFinalsWeighted ?? i.continentalFinals);
+  const points = p.worldCupTitle * i.worldCupTitles + p.worldCupFinal * i.worldCupFinals + p.worldCupThird * thirds + p.worldCupFourth * fourths + p.worldCupAppearance * apps + p.continentalTitle * (i.continentalTitlesWeighted ?? i.continentalTitles) + p.continentalFinal * (i.continentalFinalsWeighted ?? i.continentalFinals) + p.minorTitle * (i.minorTitles ?? 0);
   const en = list([i.worldCupTitles ? plural(i.worldCupTitles, "World Cup", "World Cups") : "", i.worldCupFinals ? plural(i.worldCupFinals, "lost World Cup final", "lost World Cup finals") : "", thirds + fourths ? plural(thirds + fourths, "other World Cup semi-final", "other World Cup semi-finals") : "", apps ? plural(apps, "World Cup played", "World Cups played") : "", i.continentalTitles ? plural(i.continentalTitles, "continental title", "continental titles") : "", i.continentalFinals ? plural(i.continentalFinals, "lost continental final", "lost continental finals") : ""]);
   const es = list([i.worldCupTitles ? plural(i.worldCupTitles, "Mundial", "Mundiales") : "", i.worldCupFinals ? plural(i.worldCupFinals, "final de Mundial perdida", "finales de Mundial perdidas") : "", thirds + fourths ? plural(thirds + fourths, "otra semifinal de Mundial", "otras semifinales de Mundial") : "", apps ? plural(apps, "Mundial disputado", "Mundiales disputados") : "", i.continentalTitles ? plural(i.continentalTitles, "título continental", "títulos continentales") : "", i.continentalFinals ? plural(i.continentalFinals, "final continental perdida", "finales continentales perdidas") : ""]);
-  return { value: round1(powerScale(points, p.pointsForTen, p.exponent)), rationale: { en: en || "No major titles or finals.", es: es || "Sin títulos ni finales importantes." }, inputs: { ...i, points } };
+  const minorEn = i.minorTitles ? plural(i.minorTitles, "Nations League or Confederations Cup title", "Nations League or Confederations Cup titles") : "";
+  const minorEs = i.minorTitles ? plural(i.minorTitles, "título de Liga de Naciones o Copa Confederaciones", "títulos de Liga de Naciones o Copa Confederaciones") : "";
+  return { value: round1(powerScale(points, p.pointsForTen, p.exponent)), rationale: { en: list([en, minorEn]) || "No major titles or finals.", es: list([es, minorEs]) || "Sin títulos ni finales importantes." }, inputs: { ...i, points } };
 }
 
 export function nationalFanbase(i: { languages: number | null }, params?: Params): GradeResult {
