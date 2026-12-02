@@ -24,7 +24,7 @@ type ExistingGrade = { entity_type: string; entity_id: number; category_id: numb
  */
 async function existingGrades(): Promise<ExistingGrade[]> {
   const out: ExistingGrade[] = [];
-  const { data: overall } = await db().from("grade_categories").select("id").eq("is_overall", true);
+  const { data: overall } = await db().from("grade_categories").select("id, entity_type").eq("is_overall", true);
   const page = async (build: (from: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>) => {
     for (let from = 0; ; from += 1000) {
       const { data, error } = await build(from);
@@ -35,7 +35,16 @@ async function existingGrades(): Promise<ExistingGrade[]> {
   };
   const columns = "entity_type, entity_id, category_id, override_value, value";
   await page((from) => db().from("grades").select(columns).not("override_value", "is", null).order("entity_id").order("category_id").range(from, from + 999));
-  for (const c of overall ?? []) await page((from) => db().from("grades").select(columns).eq("category_id", c.id).not("value", "is", null).order("value", { ascending: false }).order("entity_id").range(from, from + 999));
+  // Headline grades are read by walking the entity ids, which stays fast however many there are (a deep offset timed out).
+  for (const c of overall ?? []) {
+    for (let after = 0; ; ) {
+      const { data, error } = await db().from("grades").select(columns).eq("entity_type", c.entity_type).eq("category_id", c.id).gt("entity_id", after).not("value", "is", null).order("entity_id").limit(1000);
+      if (error) throw new Error(`select grades: ${error.message}`);
+      out.push(...((data ?? []) as ExistingGrade[]));
+      if (!data || data.length < 1000) break;
+      after = data[data.length - 1].entity_id as number;
+    }
+  }
   // An overridden headline grade was read twice: keep one copy.
   return [...new Map(out.map((g) => [`${g.entity_type}:${g.entity_id}:${g.category_id}`, g])).values()];
 }
