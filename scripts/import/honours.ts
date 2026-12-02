@@ -3,6 +3,7 @@
  * so totals include competitions we hold no matches for (MLS, the Saudi league, the Olympics, the Finalissima…).
  * Only the facts are taken: which competition, how many times. Stored as metrics: `trophies_total` and one
  * `trophy:<competition>` per competition. Runners-up lines and individual awards are left out.
+ * The same article's career statistics table gives club totals in all competitions (`career:*` metrics).
  * One request every two seconds, pages kept in .cache/honours; each player is saved as soon as he is read.
  * Usage: npm run import:honours [-- --limit=600] [-- --slug=lionel-messi]
  */
@@ -28,12 +29,23 @@ export function parseHonours(wikitext: string): Map<string, number> {
   if (start < 0) return out;
   const rest = wikitext.slice(start).replace(/^==[^\n]*\n/, "");
   const end = rest.search(/^==[^=]/m);
-  let individual = false;
+  // Sections that are not the player's own team trophies: individual awards and records, and anything won as a manager or official.
+  const NOT_TEAM = /individual|orders|records|decorations|performances|awards|special|state honours|other/i;
+  const NOT_PLAYER = /manager|coach|executive|president|director|chairman/i;
+  const HEADING = /^(?:'{3}|;)/;
+  let sectionSkip = false, blockSkip = false, roleSkip = false;
   for (const raw of strip(end < 0 ? rest : rest.slice(0, end)).split("\n")) {
     const line = raw.trim();
-    // A bold or sub-heading line names the team the following lines belong to; "Individual" and what follows are not team trophies.
-    if (/^(?:'''|;|=+)/.test(line)) { individual = /individual|orders|records|decorations|performances|awards/i.test(line); continue; }
-    if (individual || !line.startsWith("*") || /runner|third|fourth|finalist|bronze|silver/i.test(line.split(":")[0])) continue;
+    // "===Manager===" starts a section that lasts until the next such heading; a bold line names a team or a block within it.
+    if (/^=+/.test(line)) { sectionSkip = NOT_TEAM.test(line) || NOT_PLAYER.test(line); blockSkip = false; roleSkip = false; continue; }
+    if (HEADING.test(line)) {
+      if (NOT_PLAYER.test(line) && !/\bplayer\b/i.test(line)) { sectionSkip = true; roleSkip = true; }
+      else if (roleSkip && /^(?:'{3}|;)\s*(?:as (?:a )?)?player/i.test(line)) { sectionSkip = false; roleSkip = false; }
+      // Team trophies always come before individual honours, so once those start nothing after them counts until a new section.
+      blockSkip = blockSkip || NOT_TEAM.test(line);
+      continue;
+    }
+    if (sectionSkip || blockSkip || !line.startsWith("*") || /runner|third|fourth|finalist|bronze|silver/i.test(line.split(":")[0])) continue;
     // "[[Competition]]: years" or, without a link, "Competition: years".
     const linked = line.match(/^\*+\s*\[\[(?:[^\]|]*\|)?([^\]]+)\]\]\s*:?\s*(.*)$/);
     const plain = linked ? null : line.match(/^\*+\s*([^:[]+?)\s*:\s*(.*)$/);
@@ -41,9 +53,46 @@ export function parseHonours(wikitext: string): Map<string, number> {
     if (!m) continue;
     const name = m[1].replace(/'{2,3}/g, "").trim();
     // Each win is a season or year; a line with no years at all is one win.
-    const wins = (m[3].replace(/\[\[[^\]|]*\|/g, "").match(/(?:18|19|20)\d\d(?:[–-]\d{2,4})?/g) ?? []).length || 1;
-    if (name && name.length < 80) out.set(name, (out.get(name) ?? 0) + wins);
+    // Years listed after "runner-up" on the same line are not wins.
+    const wins = (m[3].split(/runner|third place|finalist/i)[0].replace(/\[\[[^\]|]*\|/g, "").match(/(?:18|19|20)\d\d(?:[–-]\d{2,4})?/g) ?? []).length || 1;
+    // A line that reads like a record ("Most goals in…") is not a trophy.
+    if (name && name.length < 80 && !/^(?:the )?(?:most|best|longest|first|only|fastest|youngest|oldest|highest|record)\b/i.test(name)) out.set(name, (out.get(name) ?? 0) + wins);
   }
+  return out;
+}
+
+export type CareerTotals = { league: [number, number] | null; cup: [number, number] | null; continental: [number, number] | null; other: [number, number] | null; total: [number, number] };
+
+/**
+ * Club career totals in all competitions, from the "Career total" row of the article's career statistics table:
+ * appearances and goals in the league, the cups, continental competitions and overall.
+ */
+export function parseCareerTotals(wikitext: string): CareerTotals | null {
+  const end = wikitext.search(/!\s*colspan\s*=\s*"?3"?\s*\|\s*Career total/i);
+  if (end < 0) return null;
+  const start = wikitext.lastIndexOf("{|", end);
+  if (start < 0) return null;
+  const table = strip(wikitext.slice(start, end));
+  // Column groups in order: "League" spans three columns (division, apps, goals), the others two.
+  const groups = [...table.slice(0, table.search(/Apps/i)).matchAll(/colspan\s*=\s*"?(\d)"?\s*\|\s*(?:\[\[(?:[^\]|]*\|)?)?([A-Za-z][A-Za-z .'-]*)/g)].map((m) => m[2].trim().toLowerCase());
+  const row = strip(wikitext.slice(end, wikitext.indexOf("\n|}", end) < 0 ? end + 400 : wikitext.indexOf("\n|}", end))).replace(/^[^\n]*Career total/i, "");
+  const numbers = (row.match(/\d[\d,]*|—|–/g) ?? []).map((n) => (/\d/.test(n) ? Number(n.replace(/,/g, "")) : 0));
+  if (groups.length < 2 || numbers.length !== groups.length * 2) return null;
+  const out: CareerTotals = { league: null, cup: null, continental: null, other: null, total: [0, 0] };
+  const add = (key: "league" | "cup" | "continental" | "other", pair: [number, number]) => { const b = out[key]; out[key] = b ? [b[0] + pair[0], b[1] + pair[1]] : pair; };
+  groups.forEach((g, i) => {
+    const pair: [number, number] = [numbers[i * 2], numbers[i * 2 + 1]];
+    if (/^total/.test(g)) out.total = pair;
+    else if (/league cup|cup/.test(g)) add("cup", pair);
+    else if (/league/.test(g)) add("league", pair);
+    else if (/continental|europe|international|conmebol|uefa/.test(g)) add("continental", pair);
+    else add("other", pair);
+  });
+  // The parts must add up to the total, or the table was not read correctly.
+  const parts = [out.league, out.cup, out.continental, out.other].filter((x): x is [number, number] => x !== null);
+  // (Wikipedia's own rows are sometimes one or two out, so a small gap is allowed; the stated total is what we keep.)
+  const near = (sum: number, total: number) => Math.abs(sum - total) <= Math.max(3, total * 0.01);
+  if (out.total[0] === 0 || !near(parts.reduce((a, x) => a + x[0], 0), out.total[0]) || !near(parts.reduce((a, x) => a + x[1], 0), out.total[1])) return null;
   return out;
 }
 
@@ -58,9 +107,9 @@ async function article(title: string): Promise<string | null> {
   return text || null;
 }
 
-runJob("honours", "wikipedia", async () => {
+if (require.main === module) runJob("honours", "wikipedia", async () => {
   mkdirSync(CACHE, { recursive: true });
-  const stats = { players: 0, with_honours: 0, trophies: 0 };
+  const stats = { players: 0, with_honours: 0, with_career: 0, trophies: 0 };
   let people: { id: number; wikipedia_en: string | null }[];
   if (onlySlug) {
     people = (await db().from("people").select("id, wikipedia_en").eq("slug", onlySlug)).data ?? [];
@@ -77,6 +126,12 @@ runJob("honours", "wikipedia", async () => {
     let text: string | null;
     try { text = await article(p.wikipedia_en!); } catch (error) { console.log(`honours: stopped early (${(error as Error).message})`); break; }
     stats.players++;
+    const career = text ? parseCareerTotals(text) : null;
+    if (career) {
+      const rows = (["league", "cup", "continental", "other", "total"] as const).flatMap((key) => { const pair = career[key]; return pair ? [{ metric: `career:${key}_apps`, value: pair[0] }, { metric: `career:${key}_goals`, value: pair[1] }] : []; });
+      await upsert("entity_metrics", rows.map((r) => ({ entity_type: "player", entity_id: p.id, ...r, as_of: today, source: "wikipedia" })), "entity_type,entity_id,metric");
+      stats.with_career++;
+    }
     const honours = text ? parseHonours(text) : new Map<string, number>();
     if (honours.size === 0) continue;
     const total = [...honours.values()].reduce((a, n) => a + n, 0);

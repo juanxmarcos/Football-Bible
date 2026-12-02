@@ -156,6 +156,23 @@ export function PersonPage({ person, role, locale, grades, banner }: { person: P
           <h2 id="club-career" className="mb-2 text-xl font-bold tracking-tight">{t.person.clubCareer}</h2>
           <CareerTable rows={person.clubCareer} locale={locale} appsLabel={t.person.apps} />
           <p className="mt-1.5 max-w-3xl text-xs text-muted">{t.person.statsNote}</p>
+          {person.allCompetitions && (
+            <div className="mt-4">
+              <h3 className="mb-2 text-base font-bold tracking-tight">{t.person.allCompetitions}</h3>
+              <div className="card overflow-x-auto">
+                <table className="w-full border-collapse text-sm">
+                  <thead className="border-b border-border text-xs text-muted"><tr><th scope="col" className="px-3 py-2 text-left font-medium">{t.nav.competitions}</th><th scope="col" className="px-3 py-2 text-right font-medium">{t.person.apps}</th><th scope="col" className="px-3 py-2 text-right font-medium">{t.person.goals}</th></tr></thead>
+                  <tbody>
+                    {(["league", "cup", "continental", "other"] as const).map((key) => { const row = person.allCompetitions![key]; return row && (
+                      <tr key={key} className="border-b border-border"><th scope="row" className="px-3 py-1.5 text-left font-normal">{t.person.competitionKinds[key]}</th><td className="px-3 py-1.5 text-right font-mono tabular-nums">{row.apps}</td><td className="px-3 py-1.5 text-right font-mono tabular-nums">{row.goals}</td></tr>
+                    ); })}
+                    <tr><th scope="row" className="px-3 py-2 text-left font-semibold">{t.person.total}</th><td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">{person.allCompetitions.total.apps}</td><td className="px-3 py-2 text-right font-mono font-semibold tabular-nums text-accent">{person.allCompetitions.total.goals}</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-1.5 max-w-3xl text-xs text-muted">{t.person.allCompetitionsNote}</p>
+            </div>
+          )}
         </section>
       )}
       {person.international.length > 0 && (

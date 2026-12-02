@@ -67,7 +67,9 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
           // Fewer than 20 recorded matches is not a sample worth comparing (his league may simply not be one we cover).
           const enough = (sum("appearances") ?? 0) >= 20;
           const apps = enough ? sum("appearances") : null, goals = enough ? sum("goals") : null, assists = enough ? sum("assists") : null;
+          const all = p.allCompetitions;
           return {
+            ...(all ? { [t.compareRows.clubApps]: all.total.apps, [t.compareRows.clubGoals]: all.total.goals, [t.compareRows.continentalGoals]: all.continental?.goals ?? null, [t.compareRows.allGoals]: all.total.goals + (intlGoals ?? 0) } : { [t.compareRows.clubApps]: null, [t.compareRows.clubGoals]: null, [t.compareRows.continentalGoals]: null, [t.compareRows.allGoals]: null }),
             [t.compareRows.careerGoals]: leagueGoals === null && intlGoals === null ? null : (leagueGoals ?? 0) + (intlGoals ?? 0),
             [t.compareRows.recentGoals]: goals, [t.compareRows.recentAssists]: assists,
             [t.compareRows.recentContributions]: goals === null && assists === null ? null : (goals ?? 0) + (assists ?? 0),
@@ -131,8 +133,8 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
   const r = t.compareRows;
   const honours = new Set([r.leagueTitles, r.domesticCups, r.clTitles, r.elTitles, r.clubWorldCups, r.intercontinental, r.totalTrophies, r.worldCups, r.continentalTitles, r.ballonDor, r.superCups, r.otherTrophies]);
   const headToHead = new Set([r.winsAgainst, r.drawsAgainst]);
-  const output = new Set([r.careerGoals, r.leagueGoals, r.intlGoals, r.recentGoals, r.recentAssists, r.recentContributions, r.recentPerMatch]);
-  const neutral = new Set([t.common.founded, t.person.age, t.person.height, t.compareRows.teamsManaged, t.compareRows.drawsAgainst]);
+  const output = new Set([r.clubApps, r.clubGoals, r.continentalGoals, r.allGoals, r.careerGoals, r.leagueGoals, r.intlGoals, r.recentGoals, r.recentAssists, r.recentContributions, r.recentPerMatch]);
+  const neutral = new Set([t.common.founded, t.compareRows.clubApps, t.person.age, t.person.height, t.compareRows.teamsManaged, t.compareRows.drawsAgainst]);
   const facts: CompareRow[] = Object.keys(entities[0].facts).map((label) => {
     const values = entities.map((e) => e.facts[label] ?? null);
     const numeric = values.some((v) => typeof v === "number");

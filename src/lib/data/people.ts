@@ -94,6 +94,8 @@ export type PersonDetail = {
   /** This season's numbers per competition (only for players our source lists among the scorers). */
   seasonStats: { seasonLabel: string; startYear: number; rows: { competition: string; appearances: number | null; goals: number | null; assists: number | null }[] }[];
   marketValue: { value: number; currency: string; source: string; sourceUrl: string | null; asOf: string } | null;
+  /** Club career totals in all competitions (league, cups, continental, other), where the player's article has them. */
+  allCompetitions: { league: { apps: number; goals: number } | null; cup: { apps: number; goals: number } | null; continental: { apps: number; goals: number } | null; other: { apps: number; goals: number } | null; total: { apps: number; goals: number } } | null;
   /** Every team trophy in the player's honours list, by competition, with the article it was read from. */
   honours: { total: number; items: { name: string; count: number }[]; sourceUrl: string | null } | null;
 };
@@ -114,8 +116,11 @@ export async function getPerson(locale: Locale, slug: string, role: "player" | "
   if (!p) return null;
 
   const TEAM = "teams(id, slug, name, kind)";
-  const trophyRows = role === "player" ? unwrap(await supabasePublic.from("entity_metrics").select("metric, value").eq("entity_type", "player").eq("entity_id", p.id).like("metric", "trophy:%").limit(200), "person honours") : [];
-  const honourItems = trophyRows.map((r) => ({ name: (r.metric as string).slice("trophy:".length), count: Number(r.value) })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  const trophyRows = role === "player" ? unwrap(await supabasePublic.from("entity_metrics").select("metric, value").eq("entity_type", "player").eq("entity_id", p.id).or("metric.like.trophy:%,metric.like.career:%").limit(250), "person honours") : [];
+  const careerMetric = (key: string) => { const row = trophyRows.find((r) => r.metric === `career:${key}`); return row ? Number(row.value) : null; };
+  const pairOf = (key: string) => (careerMetric(`${key}_apps`) === null ? null : { apps: careerMetric(`${key}_apps`)!, goals: careerMetric(`${key}_goals`) ?? 0 });
+  const allCompetitions = pairOf("total") ? { league: pairOf("league"), cup: pairOf("cup"), continental: pairOf("continental"), other: pairOf("other"), total: pairOf("total")! } : null;
+  const honourItems = trophyRows.filter((r) => (r.metric as string).startsWith("trophy:")).map((r) => ({ name: (r.metric as string).slice("trophy:".length), count: Number(r.value) })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   const honours = honourItems.length ? { total: honourItems.reduce((a, h) => a + h.count, 0), items: honourItems, sourceUrl: p.wikipedia_en ? `https://en.wikipedia.org/wiki/${encodeURIComponent(String(p.wikipedia_en).replace(/ /g, "_"))}#Honours` : null } : null;
   const statsRes = await supabasePublic.from("player_season_stats").select("appearances, goals, assists, seasons!inner(label, start_year, competitions!inner(id, name, sort_order))").eq("person_id", p.id).limit(100);
   const [playerRes, managerRes, valueRes] = await Promise.all([
@@ -190,7 +195,7 @@ export async function getPerson(locale: Locale, slug: string, role: "player" | "
     clubCareer, youthCareer, international, managerCareer,
     currentManagedTeam: managerCareer.find((s) => s.isCurrent)?.team ?? null,
     seasonStats: [...seasonStats.values()].map(({ seasonLabel, startYear, rows }) => ({ seasonLabel, startYear, rows })).sort((a, b) => b.startYear - a.startYear || b.seasonLabel.localeCompare(a.seasonLabel)),
-    honours,
+    honours, allCompetitions,
     marketValue: value ? { value: Number(value.value), currency: value.currency, source: value.source, sourceUrl: value.source_url, asOf: value.as_of } : null,
   };
 }
