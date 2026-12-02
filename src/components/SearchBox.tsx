@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import type { SearchHit } from "@/app/api/search/route";
 
@@ -18,6 +19,7 @@ function SearchIcon({ className = "" }: { className?: string }) {
 
 /** Input plus grouped results. Used inline in the desktop header and inside the phone overlay. */
 function SearchField({ lang, labels, autoFocus, onNavigate }: { lang: string; labels: Labels; autoFocus?: boolean; onNavigate?: () => void }) {
+  const router = useRouter();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchHit[] | null>(null);
   const [open, setOpen] = useState(false);
@@ -56,7 +58,11 @@ function SearchField({ lang, labels, autoFocus, onNavigate }: { lang: string; la
           type="search" value={query} autoFocus={autoFocus} placeholder={labels.placeholder} autoComplete="off" enterKeyHint="search"
           role="combobox" aria-expanded={open && ready} aria-controls={listId} aria-autocomplete="list"
           onChange={(e) => { setQuery(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)}
-          onKeyDown={(e) => { if (e.key === "Escape") close(); }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") close();
+            // Enter opens the full results page, where results can be filtered by type.
+            if (e.key === "Enter" && query.trim().length >= 2) { close(); router.push(`/${lang}/search?q=${encodeURIComponent(query.trim())}`); }
+          }}
           className="w-full min-w-0 bg-transparent text-base outline-none placeholder:text-muted sm:text-sm"
         />
       </label>

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ScrollRow } from "@/components/ScrollRow";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { siteConfig } from "../../../site.config";
@@ -36,26 +37,20 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
         )}
         <div className="grid gap-6 lg:grid-cols-2 lg:items-end">
           <h1 className="display text-4xl sm:text-6xl lg:text-7xl">
-            {t.home.heroLead} <span className="accent-text">{t.home.heroAccent}</span> {t.home.heroTail}
+            {t.home.heroLead} <span className="accent-text">{t.home.heroAccent}</span>
           </h1>
           <p className="max-w-md text-base text-on-ink-muted sm:text-lg lg:justify-self-end">{t.home.heroIntro}</p>
         </div>
         <h2 className="mb-3 mt-8 text-xs font-semibold uppercase tracking-widest text-on-ink-muted">{t.home.browse}</h2>
-        <ul className="-mx-5 flex snap-x gap-3 overflow-x-auto px-5 pb-1 sm:-mx-10 sm:px-10">
+        <ScrollRow tone="dark" previousLabel={t.common.previous} nextLabel={t.common.next} className="-mx-5 flex snap-x gap-3 overflow-x-auto px-5 pb-1 md:mx-0 md:px-0">
           {competitions.filter((c) => c.currentSeasonLabel).map((c) => (
             <li key={c.id} className="w-40 shrink-0 snap-start sm:w-44">
-              <Link href={urls.competition(lang, c.slug)} className="flex h-32 flex-col justify-between rounded-2xl border border-ink-border bg-ink-surface/80 p-3 backdrop-blur-sm hover:border-on-ink-muted">
+              <Link href={urls.competition(lang, c.slug)} className="flex h-24 flex-col justify-between rounded-2xl border border-ink-border bg-ink-surface/80 p-3 backdrop-blur-sm hover:border-on-ink-muted">
                 <span className="flex items-start justify-between gap-2"><span className="font-semibold leading-tight">{c.name}</span><CompetitionLogo url={c.logoUrl} size={36} /></span>
-                <span className="font-mono text-xs text-on-ink-muted">{c.currentSeasonLabel}</span>
               </Link>
             </li>
           ))}
-        </ul>
-        {banner && (
-          <p className="mt-3 truncate text-[10px] text-white/55">
-            {banner.caption} · {t.person.photo}: {banner.sourceUrl ? <a href={banner.sourceUrl} rel="noopener nofollow" className="hover:underline">{banner.credit ?? "Wikimedia Commons"}</a> : banner.credit}
-          </p>
-        )}
+        </ScrollRow>
       </section>
 
       <TopGraded type="club" locale={lang} />
@@ -65,6 +60,12 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
       <TopGraded type="manager" locale={lang} />
       <div className="lg:hidden"><AdSlot placement="rectangle" locale={lang} /></div>
       <CompetitionGroups competitions={competitions} locale={lang} />
+      {/* The hero photograph's licence asks for a credit; it sits here rather than over the picture. */}
+      {banner && (
+        <p className="text-center text-[11px] text-muted">
+          {t.home.heroPhoto}: {banner.sourceUrl ? <a href={banner.sourceUrl} rel="noopener nofollow" className="underline-offset-2 hover:underline">{banner.credit ?? "Wikimedia Commons"}</a> : banner.credit}
+        </p>
+      )}
     </div>
   );
 }

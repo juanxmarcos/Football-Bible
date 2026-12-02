@@ -18,7 +18,7 @@ export async function TeamBadge({ team, size = "md" }: { team: { id: number; nam
   if (crest) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={crest} alt="" width={px} height={px} loading="lazy" decoding="async" className={`inline-block shrink-0 object-contain ${size === "sm" ? "align-[-4px]" : ""}`} style={{ width: px, height: px }} />
+      <img src={crest} alt="" width={px} height={px} loading="lazy" decoding="async" className={`crest inline-block shrink-0 object-contain ${size === "sm" ? "align-[-4px]" : ""}`} style={{ width: px, height: px }} />
     );
   }
   const flag = team.kind === "national" ? (await getNationalFlags())[team.id] : null;

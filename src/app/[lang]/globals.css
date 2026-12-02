@@ -89,3 +89,13 @@ body {
   background-clip: text;
   color: transparent;
 }
+
+/* A dark crest (Juventus, for one) vanishes on a dark surface. A thin white halo keeps every crest's outline
+   visible there and cannot be seen on a light one. */
+.crest {
+  filter: drop-shadow(0 0 0.5px rgb(255 255 255 / 0.95)) drop-shadow(0 0 1.5px rgb(255 255 255 / 0.7));
+}
+
+/* A row that scrolls sideways by touch, trackpad or shift-wheel without drawing a scroll bar under it. */
+.no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

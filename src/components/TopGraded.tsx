@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ScrollRow } from "@/components/ScrollRow";
 import { ScoreRing } from "@/components/Grades";
 import { PersonBadge, TeamBadge } from "@/components/TeamLink";
 import { getDictionary, type Locale } from "@/lib/i18n";
@@ -7,7 +8,7 @@ import { getPersonPhotos } from "@/lib/data/shared";
 import { segmentOf, urls } from "@/lib/urls";
 
 /** The best-graded entities of one type as score cards: a scrolling row on phones, a grid on desktop. */
-export async function TopGraded({ type, locale, count = 6 }: { type: EntityType; locale: Locale; count?: number }) {
+export async function TopGraded({ type, locale, count = 15 }: { type: EntityType; locale: Locale; count?: number }) {
   const t = getDictionary(locale);
   const ranking = await getRanking(locale, type, "overall", null, count);
   if (!ranking || ranking.rows.length === 0) return null;
@@ -21,9 +22,9 @@ export async function TopGraded({ type, locale, count = 6 }: { type: EntityType;
           <span className="block text-sm font-normal normal-case tracking-normal text-muted sm:inline">{t.home.rankedBy(ranking.categories.find((c) => c.isOverall)?.name ?? "")}</span></h2>
         <Link href={urls.rankings(locale, segmentOf(type))} className="shrink-0 text-sm font-medium text-accent hover:underline">{t.home.seeAll} →</Link>
       </div>
-      <ol className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 lg:mx-0 lg:grid lg:grid-cols-6 lg:overflow-visible lg:px-0">
+      <ScrollRow as="ol" previousLabel={t.common.previous} nextLabel={t.common.next} className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0">
         {ranking.rows.map((row) => (
-          <li key={row.id} className="w-40 shrink-0 snap-start lg:w-auto">
+          <li key={row.id} className="w-40 shrink-0 snap-start lg:w-[calc((100%-3.75rem)/6)]">
             <Link href={urls.entity(locale, type, row.slug)} className="card flex h-full flex-col overflow-hidden transition-shadow hover:shadow-md">
               {/* Dark tile with the badge and the score ring in the corner, as on a poster card. */}
               <span className="relative flex h-24 items-center justify-center bg-ink">
@@ -38,7 +39,7 @@ export async function TopGraded({ type, locale, count = 6 }: { type: EntityType;
             </Link>
           </li>
         ))}
-      </ol>
+      </ScrollRow>
     </section>
   );
 }

@@ -1,0 +1,49 @@
+{
+  "_note": "Everyday nicknames and abbreviations that Wikidata does not list. Keyed by our slug. Loaded by `npm run import:aliases`.",
+  "team": {
+    "barcelona": ["Barça", "Barca", "Blaugrana"],
+    "real-madrid": ["Madrid", "Los Blancos", "Merengues"],
+    "atletico-madrid": ["Atleti", "Atletico"],
+    "paris-saint-germain": ["PSG"],
+    "manchester-city": ["Man City", "City"],
+    "manchester-united": ["United"],
+    "tottenham-hotspur": ["Spurs"],
+    "wolverhampton-wanderers": ["Wolves"],
+    "juventus": ["Juve"],
+    "inter": ["Inter Milan", "Internazionale"],
+    "ac-milan": ["Milan"],
+    "bayern-munich": ["Bayern", "FC Bayern"],
+    "borussia-dortmund": ["BVB", "Dortmund"],
+    "borussia-monchengladbach": ["Gladbach"],
+    "olympique-de-marseille": ["OM", "Marseille"],
+    "olympique-lyonnais": ["OL", "Lyon"],
+    "sl-benfica": ["Benfica"],
+    "sporting-cp": ["Sporting Lisbon", "Sporting"],
+    "newcastle-united": ["Newcastle", "Toon"],
+    "west-ham-united": ["West Ham"],
+    "nottingham-forest": ["Forest"],
+    "brighton-hove-albion": ["Brighton"]
+  },
+  "person": {
+    "lionel-messi": ["Leo Messi", "La Pulga"],
+    "cristiano-ronaldo": ["CR7"],
+    "pele": ["O Rei", "Edson Arantes do Nascimento"],
+    "diego-maradona": ["El Pelusa", "El Diego"],
+    "ronaldo": ["R9", "Ronaldo Nazario", "O Fenomeno"],
+    "vinicius-junior": ["Vinícius Júnior", "Vini Jr", "Vinicius Jr"],
+    "zinedine-zidane": ["Zizou"],
+    "johan-cruyff": ["Cruijff"],
+    "pep-guardiola": ["Josep Guardiola"],
+    "jose-mourinho": ["The Special One"],
+    "kylian-mbappe": ["Mbappe"]
+  },
+  "competition": {
+    "champions-league": ["UCL", "European Cup"],
+    "europa-league": ["UEL", "UEFA Cup"],
+    "premier-league": ["EPL", "English Premier League"],
+    "world-cup": ["World Cup", "Mundial"],
+    "european-championship": ["Euros", "Euro", "Eurocopa"],
+    "la-liga": ["LaLiga", "Primera División"],
+    "copa-america": ["Copa America"]
+  }
+}
