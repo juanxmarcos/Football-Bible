@@ -2,6 +2,7 @@ import Link from "next/link";
 import { PageHero, type Banner } from "@/components/PageHero";
 import { getDefaultBanner } from "@/lib/data/shared";
 import { ComparePicker } from "@/components/ComparePicker";
+import { CompareActions, SavedComparisons } from "@/components/SavedComparisons";
 import { getDictionary, type Locale } from "@/lib/i18n";
 import { getRanking } from "@/lib/data/grades";
 import { TYPE_SEGMENTS, urls, type TypeSegment } from "@/lib/urls";
@@ -30,7 +31,9 @@ export async function CompareShell({ locale, segment, picked, banners, children 
       </nav>
       <ComparePicker key={`${segment}-${picked.map((p) => p.slug).join()}`} lang={locale} type={type} segment={segment} initial={picked}
         labels={{ pick: t.grades.pick, compareNow: t.grades.compareNow, remove: t.grades.remove, needTwo: t.grades.needTwo, noResults: t.search.noResults }} />
+      {picked.length >= 2 && <CompareActions title={picked.map((p) => p.name).join(` ${t.grades.vs} `)} path={urls.compare(locale, segment, picked.map((p) => p.slug))} labels={{ share: t.grades.share, copied: t.grades.linkCopied, save: t.grades.save, saved: t.grades.savedLabel }} />}
       {children}
+      <SavedComparisons labels={{ title: t.grades.savedTitle, remove: t.grades.remove }} />
       {pairs.length > 0 && (
         <section className="mt-8">
           <h2 className="mb-2 text-xl font-bold tracking-tight">{t.grades.popular}</h2>
