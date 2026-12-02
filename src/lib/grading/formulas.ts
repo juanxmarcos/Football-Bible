@@ -5,7 +5,7 @@
  * A category's `params` column can override any number in DEFAULTS without a code change.
  */
 /** Bumped whenever a formula, weight or eligibility rule changes; stored with every published snapshot. */
-export const MODEL_VERSION = "3.4";
+export const MODEL_VERSION = "3.5";
 
 export type Rationale = { en: string; es: string };
 export type GradeResult = { value: number | null; rationale: Rationale; inputs: Record<string, unknown> };
@@ -38,7 +38,9 @@ export const DEFAULTS: Record<string, Params> = {
   national_squad: { players: 16 },
   national_fanbase: { languagesForTen: 120 },
   player_form: { currentWeight: 2, previousWeight: 1, minApps: 5, assistWeight: 0.7, benchFW: 0.85, benchMF: 0.5, priorMatches: 6, priorRate: 0.4, regularityShare: 0.8, outputFW: 0.6, outputMF: 0.4, regularityWeight: 0.15, defenceWeight: 0.6, concededForTen: 0.6, concededForZero: 2.2, neutralTeam: 5, noStatsFactor: 0.85 },
-  player_peak: { seasons: 3, minApps: 15, careerMinApps: 100, careerFactor: 0.9, oneBallonDor: 9.2, perExtraBallonDor: 0.15, goldenBall: 9, bothBonus: 0.2, century: 9.9, unobservedFactor: 0.85, unobservedCap: 7.5 },
+  player_peak: { seasons: 3, minApps: 15, careerMinApps: 100, careerFactor: 0.9, oneBallonDor: 9.2, perExtraBallonDor: 0.15, goldenBall: 9, bothBonus: 0.2, century: 9.9, observedCap: 9, unobservedFactor: 0.85, unobservedCap: 7.5 },
+  club_prime: { years: 5, leagueTitle: 3, topContinental: 6, secondContinental: 2.5, domesticCup: 1, worldTitle: 1.5, nationalTitle: 0, pointsForTen: 36 },
+  manager_prime: { years: 5, leagueTitle: 3, topContinental: 6, secondContinental: 2.5, domesticCup: 1, worldTitle: 1.5, worldCup: 8, nationalTitle: 5, pointsForTen: 34 },
   player_honours: { appsPerPoint: 60, goalsPerPoint: 30, capsPerPoint: 10, intlGoalsPerPoint: 6, leagueTitle: 3, clTitle: 6, elTitle: 2, domesticCup: 1, clubWorld: 1, superCup: 0.5, otherTrophy: 0.5, worldCup: 12, continental: 4, ballonDor: 8, goldenBall: 6, century: 25, pointsForTen: 165, exponent: 0.25 },
   player_longevity: { appsForFull: 600, yearsForFull: 16, appsWeight: 0.6 },
   player_popularity: { socialWeight: 0.4, pageviewsWeight: 0.3, socialForTen: 700000000, pageviewsForTen: 15000000, languagesForTen: 150 },
@@ -324,7 +326,8 @@ export function playerPeak(i: { position: string | null; seasons: SeasonLine[]; 
   if (best === null && career === null) return none("No season on record with enough matches to observe a peak. Our season-by-season statistics begin in 2023/24.", "Ninguna temporada registrada con suficientes partidos para observar su mejor nivel. Nuestras estadísticas por temporada empiezan en 2023/24.");
   const useCareer = career !== null && (best === null || career > best);
   return {
-    value: round1(clamp(useCareer ? career! : best!)),
+    // Seasons and scoring rates alone go no higher than the cap: the very top of the scale is for players the game itself singled out.
+    value: round1(Math.min(p.observedCap, clamp(useCareer ? career! : best!))),
     rationale: {
       en: useCareer ? `Career league scoring rate: ${i.careerGoals} goals in ${i.careerApps} matches` : `Best ${plural(scored.length, "season", "seasons")} on record: ${scored.map((x) => `${x.s.label} (${x.score.toFixed(1)})`).join(", ")}`,
       es: useCareer ? `Promedio goleador en liga: ${i.careerGoals} goles en ${i.careerApps} partidos` : `${scored.length === 1 ? "Mejor temporada registrada" : `Mejores ${scored.length} temporadas registradas`}: ${scored.map((x) => `${x.s.label} (${x.score.toFixed(1)})`).join(", ")}`,
@@ -342,6 +345,30 @@ export function playerPeakEstimate(honours: number, params?: Params): GradeResul
     rationale: { en: `Not observed directly: no top individual award and no season statistics on record. Estimated from career honours (${honours.toFixed(1)} × ${p.unobservedFactor}, at most ${p.unobservedCap}).`, es: `Sin observación directa: ningún gran premio individual ni estadísticas por temporada registradas. Estimado a partir del palmarés (${honours.toFixed(1)} × ${p.unobservedFactor}, como máximo ${p.unobservedCap}).` },
     inputs: { basis: "estimate", honours },
   };
+}
+
+export type PrimeWin = { year: number; kind: "league" | "top" | "second" | "cup" | "world" | "worldCup" | "national" };
+
+/**
+ * The best stretch of consecutive years in a club's history or a manager's career: the trophies won in the
+ * strongest window, scored on their own. It says how dominant the side was at its height, whatever came before or after.
+ */
+export function primeEra(key: "club_prime" | "manager_prime", wins: PrimeWin[], params?: Params): GradeResult {
+  const p = P(key, params);
+  const worth = (w: PrimeWin) => (w.kind === "league" ? p.leagueTitle : w.kind === "top" ? p.topContinental : w.kind === "second" ? p.secondContinental : w.kind === "cup" ? p.domesticCup : w.kind === "world" ? p.worldTitle : w.kind === "worldCup" ? p.worldCup ?? 0 : p.nationalTitle);
+  if (wins.length === 0) return { value: 1, rationale: { en: "No trophies on record, so no prime era to measure.", es: "Sin títulos registrados, por lo que no hay una mejor etapa que medir." }, inputs: { points: 0 } };
+  let best = { from: 0, points: -1, wins: [] as PrimeWin[] };
+  for (const start of new Set(wins.map((w) => w.year))) {
+    const inside = wins.filter((w) => w.year >= start && w.year < start + p.years);
+    const points = inside.reduce((a, w) => a + worth(w), 0);
+    if (points > best.points || (points === best.points && start > best.from)) best = { from: start, points, wins: inside };
+  }
+  const n = (kind: PrimeWin["kind"]) => best.wins.filter((w) => w.kind === kind).length;
+  const to = Math.max(...best.wins.map((w) => w.year));
+  const span = best.from === to ? String(to) : `${best.from}–${to}`;
+  const en = list([n("worldCup") ? plural(n("worldCup"), "World Cup", "World Cups") : "", n("national") ? plural(n("national"), "continental title with a national team", "continental titles with a national team") : "", n("top") ? plural(n("top"), "top continental title", "top continental titles") : "", n("league") ? plural(n("league"), "league title", "league titles") : "", n("second") ? plural(n("second"), "other continental trophy", "other continental trophies") : "", n("cup") ? plural(n("cup"), "domestic cup", "domestic cups") : "", n("world") ? plural(n("world"), "world club title", "world club titles") : ""]);
+  const es = list([n("worldCup") ? plural(n("worldCup"), "Mundial", "Mundiales") : "", n("national") ? plural(n("national"), "título continental con una selección", "títulos continentales con una selección") : "", n("top") ? plural(n("top"), "máximo título continental", "máximos títulos continentales") : "", n("league") ? plural(n("league"), "liga", "ligas") : "", n("second") ? plural(n("second"), "otro trofeo continental", "otros trofeos continentales") : "", n("cup") ? plural(n("cup"), "copa nacional", "copas nacionales") : "", n("world") ? plural(n("world"), "título mundial de clubes", "títulos mundiales de clubes") : ""]);
+  return { value: round1(rootScale(best.points, p.pointsForTen)), rationale: { en: `Best ${p.years}-year stretch, ${span}: ${en}`, es: `Mejor etapa de ${p.years} años, ${span}: ${es}` }, inputs: { from: best.from, to, points: round1(best.points), league: n("league"), top: n("top"), second: n("second"), cup: n("cup"), world: n("world"), worldCup: n("worldCup"), national: n("national") } };
 }
 
 export function playerHonours(i: { clubApps: number; clubGoals: number; caps: number; intlGoals: number; leagueTitles: number; clTitles: number; elTitles: number; domesticCups: number; clubWorld: number; worldCups: number; continentalTitles: number; superCups?: number; /** Team trophies in competitions we hold no matches for. */ otherTrophies?: number; ballonsDor?: number; goldenBalls?: number; century?: boolean }, params?: Params): GradeResult {

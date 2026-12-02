@@ -219,6 +219,9 @@ runJob("grades", "computed", async () => {
       topSeasons: mine.filter((st) => topSeasonIds.has(st.season_id)).length,
       ...(libertadores ? { topName: { en: "Copa Libertadores", es: "Copa Libertadores" } } : {}),
     }, params("club", "europe")));
+    // Prime era: the trophies of the club's best five consecutive years (a season counts in the year it ended).
+    const wonBy = (list: Season[], kind: F.PrimeWin["kind"]): F.PrimeWin[] => list.filter((x) => x.winner_team_id === club.id).map((x) => ({ year: x.end_year, kind }));
+    put("club", club.id, "prime", F.primeEra("club_prime", [...wonBy(topLeagueSeasons, "league"), ...wonBy(topContinental, "top"), ...wonBy(secondTierSeasons, "second"), ...wonBy(domesticCupSeasons, "cup"), ...wonBy(worldSeasons, "world")], params("club", "prime")));
     put("club", club.id, "fanbase", F.clubFanbase({ social: socialBy.get(`club:${club.id}`) ?? null, pageviews: pageviewsBy.get(`club:${club.id}`) ?? null, attendance: metricOf("club", club.id, "avg_attendance"), capacity: club.stadiums?.capacity ?? null, languages: lang("club", club.id), shirtSales: metricOf("club", club.id, "shirt_sales") }, params("club", "fanbase")));
     put("club", club.id, "legends", F.clubLegends({
       players: (alumniByTeam.get(club.id) ?? []).filter((a) => !(a.person_id && currentSquadIds.has(`${club.id}:${a.person_id}`))).map((a) => ({ name: a.person_name, languages: a.wikipedia_languages })),
@@ -397,6 +400,7 @@ runJob("grades", "computed", async () => {
     let strengthSum = 0, expectedSum = 0, expectedWeight = 0;
     let currentJob: { teamName: string; played: number; won: number; drawn: number; lost: number; expectedPpg: number | null } | null = null;
     const managed = new Set<number>();
+    const primeWins: F.PrimeWin[] = [];
     for (const s of dated) {
       if (!s.team_id || !s.from || !s.to) continue;
       // The same club in the five years either side of the spell: what it averaged without this manager.
@@ -418,11 +422,14 @@ runJob("grades", "computed", async () => {
       if (s.is_current) currentJob = { teamName: teamById.get(s.team_id)?.name ?? s.team_name ?? "", played: spell.played, won: spell.won, drawn: spell.drawn, lost: spell.lost, expectedPpg: before.played >= 30 ? Math.round((100 * before.points) / before.played) / 100 : null };
       if (spell.played > 0 && around.played >= 30) { expectedSum += spell.played * (around.points / around.played); expectedWeight += spell.played; }
       const during = (list: Season[]) => list.filter((x) => x.winner_team_id === s.team_id && seasonEnd(x) >= s.from! && seasonEnd(x) <= s.to!).length;
+      const wonHere = (list: Season[], kind: F.PrimeWin["kind"]) => { for (const x of list) if (x.winner_team_id === s.team_id && seasonEnd(x) >= s.from! && seasonEnd(x) <= s.to!) primeWins.push({ year: x.end_year, kind }); };
+      wonHere(topLeagueSeasons, "league"); wonHere(clSeasons, "top"); wonHere(libertadoresSeasons, "top"); wonHere(secondTierSeasons, "second"); wonHere(domesticCupSeasons, "cup"); wonHere(worldSeasons, "world"); wonHere(wcSeasons, "worldCup"); wonHere(contSeasons, "national");
       titles.leagueTitles += during(topLeagueSeasons); titles.clTitles += during(clSeasons) + during(libertadoresSeasons); titles.elTitles += during(secondTierSeasons);
       titles.domesticCups += during(domesticCupSeasons); titles.clubWorld += during(worldSeasons);
       titles.worldCups += during(wcSeasons); titles.continentalTitles += during(contSeasons);
     }
     put("manager", id, "results", F.managerResults({ ...record, expectedPpg: expectedWeight >= record.played / 2 && expectedWeight > 0 ? Math.round((100 * expectedSum) / expectedWeight) / 100 : null }, params("manager", "results")));
+    put("manager", id, "prime", F.primeEra("manager_prime", primeWins, params("manager", "prime")));
     const listedTrophies = metricOf("manager", id, "trophies_total");
     const countedTrophies = titles.leagueTitles + titles.clTitles + titles.elTitles + titles.domesticCups + titles.clubWorld + titles.worldCups + titles.continentalTitles;
     put("manager", id, "trophies", F.managerTrophies({ ...titles, otherTrophies: listedTrophies === null ? 0 : Math.max(0, listedTrophies - countedTrophies) }, params("manager", "trophies")));
