@@ -9,7 +9,7 @@ import { getPersonBanner, getTeamBanner, getTeamPhotoBanner, unwrap, type TeamBa
 import { supabasePublic } from "@/lib/supabase/public";
 
 /** One row of the comparison: a label and one value per entity. `better` says which direction wins the highlight. */
-export type CompareRow = { label: string; /** Section of the table the row belongs to. */ group?: "profile" | "honours" | "h2h"; values: (string | number | null)[]; better: "high" | "low" | null; isGrade?: boolean; isOverall?: boolean };
+export type CompareRow = { label: string; /** Section of the table the row belongs to. */ group?: "profile" | "honours" | "h2h" | "output"; values: (string | number | null)[]; better: "high" | "low" | null; isGrade?: boolean; isOverall?: boolean };
 const DOMESTIC_CUPS = new Set(["fa-cup", "efl-cup", "copa-del-rey", "coppa-italia", "dfb-pokal", "coupe-de-france", "taca-de-portugal", "knvb-cup", "copa-do-brasil"]);
 
 export type Comparison = { type: EntityType; entities: { id: number; name: string; slug: string; subtitle: string | null; photo: string | null; banner: Banner | null }[]; facts: CompareRow[]; grades: CompareRow[]; labels: GradeLabel[] };
@@ -59,6 +59,21 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
         [t.person.height]: p.heightCm ? `${(p.heightCm / 100).toFixed(2)} m` : null,
         [t.compareRows.leagueApps]: total(p.clubCareer, "appearances"), [t.compareRows.leagueGoals]: total(p.clubCareer, "goals"),
         [t.person.caps]: total(p.international, "appearances"), [t.compareRows.intlGoals]: total(p.international, "goals"),
+        ...(() => {
+          // Career goals are league plus international. Assists and minutes are only in the seasons our statistics cover (2023/24 on), so those rows say so.
+          const leagueGoals = total(p.clubCareer, "goals"), intlGoals = total(p.international, "goals");
+          const recent = p.seasonStats.flatMap((x) => x.rows);
+          const sum = (key: "appearances" | "goals" | "assists") => (recent.some((r) => r[key] !== null) ? recent.reduce((a, r) => a + (r[key] ?? 0), 0) : null);
+          // Fewer than 20 recorded matches is not a sample worth comparing (his league may simply not be one we cover).
+          const enough = (sum("appearances") ?? 0) >= 20;
+          const apps = enough ? sum("appearances") : null, goals = enough ? sum("goals") : null, assists = enough ? sum("assists") : null;
+          return {
+            [t.compareRows.careerGoals]: leagueGoals === null && intlGoals === null ? null : (leagueGoals ?? 0) + (intlGoals ?? 0),
+            [t.compareRows.recentGoals]: goals, [t.compareRows.recentAssists]: assists,
+            [t.compareRows.recentContributions]: goals === null && assists === null ? null : (goals ?? 0) + (assists ?? 0),
+            [t.compareRows.recentPerMatch]: apps && (goals !== null || assists !== null) ? Math.round((100 * ((goals ?? 0) + (assists ?? 0))) / apps) / 100 : null,
+          };
+        })(),
       } };
     }
     const played = p.managerCareer.reduce((a, r) => a + r.played, 0);
@@ -97,6 +112,7 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
         ...(type === "player" ? { [t.compareRows.ballonDor]: awards.filter((a) => a.person_id === e.id).length } : {}),
         [t.compareRows.worldCups]: n("worldCups"), [t.compareRows.continentalTitles]: n("continentalTitles"), [t.compareRows.clTitles]: n("clTitles"),
         [t.compareRows.leagueTitles]: n("leagueTitles"), [t.compareRows.domesticCups]: n("domesticCups"), [t.compareRows.elTitles]: n("elTitles"), [t.compareRows.clubWorldCups]: n("clubWorld"),
+        ...(type === "player" ? { [t.compareRows.superCups]: n("superCups") } : {}),
       };
       const counted = Object.entries(honoursFacts).filter(([k]) => k !== t.compareRows.ballonDor).map(([, v]) => v);
       e.facts = { ...e.facts, ...honoursFacts, [t.compareRows.totalTrophies]: counted.some((v) => v !== null) ? counted.reduce((a: number, v) => a + (v ?? 0), 0) : null };
@@ -108,20 +124,23 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
 
   const lowerWins = new Set<string>();
   const r = t.compareRows;
-  const honours = new Set([r.leagueTitles, r.domesticCups, r.clTitles, r.elTitles, r.clubWorldCups, r.intercontinental, r.totalTrophies, r.worldCups, r.continentalTitles, r.ballonDor]);
+  const honours = new Set([r.leagueTitles, r.domesticCups, r.clTitles, r.elTitles, r.clubWorldCups, r.intercontinental, r.totalTrophies, r.worldCups, r.continentalTitles, r.ballonDor, r.superCups]);
   const headToHead = new Set([r.winsAgainst, r.drawsAgainst]);
+  const output = new Set([r.careerGoals, r.leagueGoals, r.intlGoals, r.recentGoals, r.recentAssists, r.recentContributions, r.recentPerMatch]);
   const neutral = new Set([t.common.founded, t.person.age, t.person.height, t.compareRows.teamsManaged, t.compareRows.drawsAgainst]);
   const facts: CompareRow[] = Object.keys(entities[0].facts).map((label) => {
     const values = entities.map((e) => e.facts[label] ?? null);
     const numeric = values.some((v) => typeof v === "number");
-    const group = honours.has(label) ? "honours" : headToHead.has(label) ? "h2h" : "profile";
+    const group = honours.has(label) ? "honours" : headToHead.has(label) ? "h2h" : output.has(label) ? "output" : "profile";
     return { label, values, group, better: !numeric || neutral.has(label) ? null : lowerWins.has(label) ? "low" : "high" };
   });
 
+  // A goals-and-assists row nobody has a figure for is left out.
+  const shown = facts.filter((f) => f.group !== "output" || f.values.some((v) => v !== null));
   const all = await Promise.all(entities.map((e) => getEntityGrades(locale, type, e.id)));
   const grades: CompareRow[] = [...cats.filter((c) => c.isOverall), ...cats.filter((c) => !c.isOverall)].map((c) => ({
     label: c.name, isGrade: true, isOverall: c.isOverall, better: "high",
     values: all.map((g) => (c.isOverall ? g?.overall?.value : g?.categories.find((x) => x.key === c.key)?.value) ?? null),
   }));
-  return { type, entities: entities.map(({ id, name, slug, subtitle, photo }, i) => ({ id, name, slug, subtitle, photo: photo ?? null, banner: banners[i] })), facts, grades, labels };
+  return { type, entities: entities.map(({ id, name, slug, subtitle, photo }, i) => ({ id, name, slug, subtitle, photo: photo ?? null, banner: banners[i] })), facts: shown, grades, labels };
 }

@@ -5,18 +5,22 @@
  * A category's `params` column can override any number in DEFAULTS without a code change.
  */
 /** Bumped whenever a formula, weight or eligibility rule changes; stored with every published snapshot. */
-export const MODEL_VERSION = "3.3";
+export const MODEL_VERSION = "3.4";
 
 export type Rationale = { en: string; es: string };
 export type GradeResult = { value: number | null; rationale: Rationale; inputs: Record<string, unknown> };
 type Params = Record<string, number>;
 
-const clamp = (v: number) => Math.max(0, Math.min(10, v));
+/** The top of the scale. No one is perfect, so nothing scores a full 10. */
+export const MAX_GRADE = 9.9;
+const clamp = (v: number) => Math.max(0, Math.min(MAX_GRADE, v));
 const round1 = (v: number) => Math.round(v * 10) / 10;
 /** 0 at zero, 10 at `max`, rising quickly at first and slowly near the top. */
 const logScale = (x: number, max: number) => clamp((10 * Math.log(1 + Math.max(0, x))) / Math.log(1 + max));
 /** 0 at zero, 10 at `max`, on a square-root curve: early points count more, but far less steeply than logScale. */
 const rootScale = (x: number, max: number) => clamp(10 * Math.sqrt(Math.max(0, x) / max));
+/** A flatter curve than the square root: the first honours count for most, and piling up more adds less and less. */
+const powerScale = (x: number, max: number, exponent: number) => clamp(10 * Math.pow(Math.max(0, x) / max, exponent));
 const none = (en: string, es: string): GradeResult => ({ value: null, rationale: { en, es }, inputs: {} });
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const ordinalEn = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
@@ -30,12 +34,12 @@ export const DEFAULTS: Record<string, Params> = {
   club_legends: { players: 25, languagesForTen: 150, minPlayers: 5 },
   club_fanbase: { socialWeight: 0.35, pageviewsWeight: 0.2, attendanceWeight: 0.2, languagesWeight: 0.15, shirtWeight: 0.1, socialForTen: 400000000, pageviewsForTen: 5500000, attendanceForTen: 75000, capacityForTen: 80000, capacityDiscount: 0.9, languagesForTen: 160, shirtSalesForTen: 3000000 },
   national_performance: { worldCupWeight: 0.6, notQualified: 1.5 },
-  national_history: { worldCupTitle: 20, worldCupFinal: 8, worldCupThird: 4, worldCupFourth: 3, worldCupAppearance: 0.5, continentalTitle: 4, continentalFinal: 1.5, pointsForTen: 190 },
+  national_history: { worldCupTitle: 20, worldCupFinal: 8, worldCupThird: 4, worldCupFourth: 3, worldCupAppearance: 0.5, continentalTitle: 4, continentalFinal: 1.5, pointsForTen: 190, exponent: 0.35 },
   national_squad: { players: 16 },
   national_fanbase: { languagesForTen: 120 },
   player_form: { currentWeight: 2, previousWeight: 1, minApps: 5, assistWeight: 0.7, benchFW: 0.85, benchMF: 0.5, priorMatches: 6, priorRate: 0.4, regularityShare: 0.8, outputFW: 0.6, outputMF: 0.4, regularityWeight: 0.15, defenceWeight: 0.6, concededForTen: 0.6, concededForZero: 2.2, neutralTeam: 5, noStatsFactor: 0.85 },
-  player_peak: { seasons: 3, minApps: 15, careerMinApps: 100, careerFactor: 0.9, oneBallonDor: 9.5, twoBallonsDor: 10, goldenBall: 9, century: 10, unobservedFactor: 0.85, unobservedCap: 7.5 },
-  player_honours: { appsPerPoint: 60, goalsPerPoint: 30, capsPerPoint: 10, intlGoalsPerPoint: 6, leagueTitle: 3, clTitle: 6, elTitle: 2, domesticCup: 1, clubWorld: 1, worldCup: 12, continental: 4, pointsForTen: 130 },
+  player_peak: { seasons: 3, minApps: 15, careerMinApps: 100, careerFactor: 0.9, oneBallonDor: 9.2, perExtraBallonDor: 0.15, goldenBall: 9, bothBonus: 0.2, century: 9.9, unobservedFactor: 0.85, unobservedCap: 7.5 },
+  player_honours: { appsPerPoint: 60, goalsPerPoint: 30, capsPerPoint: 10, intlGoalsPerPoint: 6, leagueTitle: 3, clTitle: 6, elTitle: 2, domesticCup: 1, clubWorld: 1, superCup: 0.5, worldCup: 12, continental: 4, ballonDor: 8, goldenBall: 6, century: 25, pointsForTen: 165, exponent: 0.25 },
   player_longevity: { appsForFull: 600, yearsForFull: 16, appsWeight: 0.6 },
   player_popularity: { socialWeight: 0.4, pageviewsWeight: 0.3, socialForTen: 700000000, pageviewsForTen: 15000000, languagesForTen: 150 },
   player_potential: { maxAge: 23 },
@@ -202,7 +206,7 @@ export function nationalPerformance(i: { worldCup: { label: string; result: stri
  * list of continental titles cannot by itself match several World Cups.
  */
 /** How much a continental title counts, by the depth of the confederation that awards it. */
-export const CONFEDERATION_WEIGHT: Record<string, number> = { "european-championship": 1, "copa-america": 1, "africa-cup-of-nations": 0.6, "asian-cup": 0.5, "gold-cup": 0.5 };
+export const CONFEDERATION_WEIGHT: Record<string, number> = { "european-championship": 1, "copa-america": 1, "africa-cup-of-nations": 0.5, "asian-cup": 0.4, "gold-cup": 0.25 };
 
 export function nationalHistory(i: { worldCupTitles: number; worldCupFinals: number; worldCupThirds?: number; worldCupFourths?: number; worldCupAppearances?: number; continentalTitles: number; continentalFinals: number; /** Titles and lost finals after weighting by confederation. */ continentalTitlesWeighted?: number; continentalFinalsWeighted?: number }, params?: Params): GradeResult {
   const p = P("national_history", params);
@@ -210,7 +214,7 @@ export function nationalHistory(i: { worldCupTitles: number; worldCupFinals: num
   const points = p.worldCupTitle * i.worldCupTitles + p.worldCupFinal * i.worldCupFinals + p.worldCupThird * thirds + p.worldCupFourth * fourths + p.worldCupAppearance * apps + p.continentalTitle * (i.continentalTitlesWeighted ?? i.continentalTitles) + p.continentalFinal * (i.continentalFinalsWeighted ?? i.continentalFinals);
   const en = list([i.worldCupTitles ? plural(i.worldCupTitles, "World Cup", "World Cups") : "", i.worldCupFinals ? plural(i.worldCupFinals, "lost World Cup final", "lost World Cup finals") : "", thirds + fourths ? plural(thirds + fourths, "other World Cup semi-final", "other World Cup semi-finals") : "", apps ? plural(apps, "World Cup played", "World Cups played") : "", i.continentalTitles ? plural(i.continentalTitles, "continental title", "continental titles") : "", i.continentalFinals ? plural(i.continentalFinals, "lost continental final", "lost continental finals") : ""]);
   const es = list([i.worldCupTitles ? plural(i.worldCupTitles, "Mundial", "Mundiales") : "", i.worldCupFinals ? plural(i.worldCupFinals, "final de Mundial perdida", "finales de Mundial perdidas") : "", thirds + fourths ? plural(thirds + fourths, "otra semifinal de Mundial", "otras semifinales de Mundial") : "", apps ? plural(apps, "Mundial disputado", "Mundiales disputados") : "", i.continentalTitles ? plural(i.continentalTitles, "título continental", "títulos continentales") : "", i.continentalFinals ? plural(i.continentalFinals, "final continental perdida", "finales continentales perdidas") : ""]);
-  return { value: round1(rootScale(points, p.pointsForTen)), rationale: { en: en || "No major titles or finals.", es: es || "Sin títulos ni finales importantes." }, inputs: { ...i, points } };
+  return { value: round1(powerScale(points, p.pointsForTen, p.exponent)), rationale: { en: en || "No major titles or finals.", es: es || "Sin títulos ni finales importantes." }, inputs: { ...i, points } };
 }
 
 export function nationalFanbase(i: { languages: number | null }, params?: Params): GradeResult {
@@ -303,7 +307,9 @@ export function playerPeak(i: { position: string | null; seasons: SeasonLine[]; 
   const f = P("player_form", params);
   // The game's highest individual awards are direct evidence of a peak, for any position and any era.
   const a = i.awards;
-  const recognised = a ? Math.max(a.century ? p.century : 0, a.ballonDor.length >= 2 ? p.twoBallonsDor : a.ballonDor.length === 1 ? p.oneBallonDor : 0, a.goldenBall.length ? p.goldenBall : 0) : 0;
+  // Each further Ballon d'Or adds a little; winning both it and a World Cup Golden Ball adds a little more.
+  const fromBallons = a && a.ballonDor.length ? p.oneBallonDor + p.perExtraBallonDor * (a.ballonDor.length - 1) + (a.goldenBall.length ? p.bothBonus : 0) : 0;
+  const recognised = a ? Math.min(MAX_GRADE, Math.max(a.century ? p.century : 0, fromBallons, a.goldenBall.length ? p.goldenBall : 0)) : 0;
   if (a && recognised > 0) {
     const en = list([a.ballonDor.length ? `Ballon d'Or ${a.ballonDor.join(", ")}` : "", a.goldenBall.length ? `World Cup Golden Ball ${a.goldenBall.join(", ")}` : "", a.century ? "FIFA Player of the Century" : ""]);
     const es = list([a.ballonDor.length ? `Balón de Oro ${a.ballonDor.join(", ")}` : "", a.goldenBall.length ? `Balón de Oro del Mundial ${a.goldenBall.join(", ")}` : "", a.century ? "Jugador del Siglo de la FIFA" : ""]);
@@ -336,19 +342,20 @@ export function playerPeakEstimate(honours: number, params?: Params): GradeResul
   };
 }
 
-export function playerHonours(i: { clubApps: number; clubGoals: number; caps: number; intlGoals: number; leagueTitles: number; clTitles: number; elTitles: number; domesticCups: number; clubWorld: number; worldCups: number; continentalTitles: number }, params?: Params): GradeResult {
+export function playerHonours(i: { clubApps: number; clubGoals: number; caps: number; intlGoals: number; leagueTitles: number; clTitles: number; elTitles: number; domesticCups: number; clubWorld: number; worldCups: number; continentalTitles: number; superCups?: number; ballonsDor?: number; goldenBalls?: number; century?: boolean }, params?: Params): GradeResult {
   const p = P("player_honours", params);
   const trophies = p.leagueTitle * i.leagueTitles + p.clTitle * i.clTitles + p.elTitle * i.elTitles + p.domesticCup * i.domesticCups + p.clubWorld * i.clubWorld + p.worldCup * i.worldCups + p.continental * i.continentalTitles;
-  const points = trophies + i.clubApps / p.appsPerPoint + i.clubGoals / p.goalsPerPoint + i.caps / p.capsPerPoint + i.intlGoals / p.intlGoalsPerPoint;
+  const awards = p.ballonDor * (i.ballonsDor ?? 0) + p.goldenBall * (i.goldenBalls ?? 0) + (i.century ? p.century : 0);
+  const points = trophies + p.superCup * (i.superCups ?? 0) + awards + i.clubApps / p.appsPerPoint + i.clubGoals / p.goalsPerPoint + i.caps / p.capsPerPoint + i.intlGoals / p.intlGoalsPerPoint;
   // A player with nothing on record scores low rather than being left out, so a blank career cannot lift an overall grade.
   if (points === 0) return { value: 1, rationale: { en: "No honours or career totals on record.", es: "Sin títulos ni cifras de trayectoria registrados." }, inputs: { ...i, points: 0 } };
   const en = list([i.worldCups ? plural(i.worldCups, "World Cup", "World Cups") : "", i.continentalTitles ? plural(i.continentalTitles, "continental title with the national team", "continental titles with the national team") : "", i.clTitles ? plural(i.clTitles, "top continental club title (Champions League or Libertadores)", "top continental club titles (Champions League or Libertadores)") : "",
-    i.leagueTitles ? plural(i.leagueTitles, "league title", "league titles") : "", i.elTitles ? plural(i.elTitles, "Europa League", "Europa Leagues") : "", i.domesticCups ? plural(i.domesticCups, "domestic cup", "domestic cups") : "", i.clubWorld ? plural(i.clubWorld, "world club title", "world club titles") : "",
+    i.leagueTitles ? plural(i.leagueTitles, "league title", "league titles") : "", i.elTitles ? plural(i.elTitles, "Europa League", "Europa Leagues") : "", i.domesticCups ? plural(i.domesticCups, "domestic cup", "domestic cups") : "", i.clubWorld ? plural(i.clubWorld, "world club title", "world club titles") : "", i.superCups ? plural(i.superCups, "super cup", "super cups") : "", i.ballonsDor ? plural(i.ballonsDor, "Ballon d'Or", "Ballons d'Or") : "", i.goldenBalls ? plural(i.goldenBalls, "World Cup Golden Ball", "World Cup Golden Balls") : "", i.century ? "FIFA Player of the Century" : "",
     i.caps ? `${i.caps} caps, ${i.intlGoals} international goals` : "", `${i.clubApps} league appearances, ${i.clubGoals} goals`]);
   const es = list([i.worldCups ? plural(i.worldCups, "Mundial", "Mundiales") : "", i.continentalTitles ? plural(i.continentalTitles, "título continental con la selección", "títulos continentales con la selección") : "", i.clTitles ? plural(i.clTitles, "máximo título continental de clubes (Liga de Campeones o Libertadores)", "máximos títulos continentales de clubes (Liga de Campeones o Libertadores)") : "",
-    i.leagueTitles ? plural(i.leagueTitles, "liga", "ligas") : "", i.elTitles ? plural(i.elTitles, "Liga Europa", "Ligas Europa") : "", i.domesticCups ? plural(i.domesticCups, "copa nacional", "copas nacionales") : "", i.clubWorld ? plural(i.clubWorld, "título mundial de clubes", "títulos mundiales de clubes") : "",
+    i.leagueTitles ? plural(i.leagueTitles, "liga", "ligas") : "", i.elTitles ? plural(i.elTitles, "Liga Europa", "Ligas Europa") : "", i.domesticCups ? plural(i.domesticCups, "copa nacional", "copas nacionales") : "", i.clubWorld ? plural(i.clubWorld, "título mundial de clubes", "títulos mundiales de clubes") : "", i.superCups ? plural(i.superCups, "supercopa", "supercopas") : "", i.ballonsDor ? plural(i.ballonsDor, "Balón de Oro", "Balones de Oro") : "", i.goldenBalls ? plural(i.goldenBalls, "Balón de Oro del Mundial", "Balones de Oro del Mundial") : "", i.century ? "Jugador del Siglo de la FIFA" : "",
     i.caps ? `${i.caps} internacionalidades, ${i.intlGoals} goles con la selección` : "", `${i.clubApps} partidos de liga, ${i.clubGoals} goles`]);
-  return { value: round1(rootScale(points, p.pointsForTen)), rationale: { en, es }, inputs: { ...i, trophies: round1(trophies), points: round1(points) } };
+  return { value: round1(powerScale(points, p.pointsForTen, p.exponent)), rationale: { en, es }, inputs: { ...i, trophies: round1(trophies), points: round1(points) } };
 }
 
 export function playerLongevity(i: { apps: number; years: number | null }, params?: Params): GradeResult {

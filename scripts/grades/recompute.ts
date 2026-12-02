@@ -115,6 +115,7 @@ runJob("grades", "computed", async () => {
   const libertadoresSeasons = seasonsOf(idsOf("copa-libertadores"));
   const secondTierSeasons = seasonsOf(idsOf("europa-league", "cup-winners-cup"));
   const superCupSeasons = seasonsOf(idsOf("uefa-super-cup"));
+  const allSuperCupSeasons = seasonsOf(new Set([...idsOf("uefa-super-cup"), ...competitions.filter((c) => NATIONAL_SUPER_CUPS.has(c.slug)).map((c) => c.id)]));
   const worldSeasons = seasonsOf(idsOf("club-world-cup", "intercontinental-cup"));
   const conferenceSeasons = seasonsOf(idsOf("conference-league"));
   const clSeasons = seasonsOf(cl);
@@ -173,8 +174,8 @@ runJob("grades", "computed", async () => {
   for (const club of clubs) {
     const rows = leagueByTeam.get(club.id) ?? [];
     const byYear = new Map(rows.map((r) => [seasonById.get(r.season_id)!.start_year, r]));
-    const current = byYear.get(currentYear);
-    const years = [...(current && current.played >= 10 ? [currentYear] : []), ...Array.from({ length: 4 }, (_, i) => currentYear - 1 - i)].slice(0, 3);
+    // Completed seasons only: a table after a few months is not a finish (the same rule as for continental runs).
+    const years = Array.from({ length: 3 }, (_, i) => currentYear - 1 - i);
     const latest = rows.map((r) => seasonById.get(r.season_id)!).sort((a, b) => b.start_year - a.start_year)[0];
     const league = latest ? compById.get(latest.competition_id)!.name : "";
     const labelOf = (y: number) => { const row = byYear.get(y); return row ? seasonById.get(row.season_id)!.label : String(y); };
@@ -313,6 +314,10 @@ runJob("grades", "computed", async () => {
     const lines = [...own, ...clubLines.filter((c) => !own.some((o) => o.label === c.label))].sort((a, b) => b.label.localeCompare(a.label));
     // A spell with no end date that is not the current one is taken as a single season, not as lasting until today.
     const endOf = (s: Spell) => s.end_year ?? (s.is_current ? THIS_YEAR + 1 : s.start_year! + 1);
+    // Trophies decided at the turn of a season (super cups in August, world club titles in December) belong to
+    // whoever was at the club that autumn: a player who left that summer did not win them, one who joined did.
+    const wonLate = (list: Season[]) => clubSpells.reduce((a, sp) => a + (sp.team_id && sp.start_year ? list.filter((x) => x.winner_team_id === sp.team_id && x.start_year >= sp.start_year! && x.start_year < endOf(sp)).length : 0), 0);
+    const mineAwards = awardsOf(id);
     const wonAtClubs = (list: Season[]) => clubSpells.reduce((a, s) => a + (s.team_id && s.start_year ? wonDuring(list, s.team_id, s.start_year, endOf(s)) : 0), 0);
     // Where the winning squad is on record, a title counts only for the players in it. Editions without squad records fall back to the dates of the international career.
     const squads = tournamentsOf.get(id);
@@ -328,7 +333,8 @@ runJob("grades", "computed", async () => {
     put("player", id, "form", F.playerForm({ clubName: club?.name ?? null, position: person.position, seasons: lines.slice(0, 2) }, params("player", "form")));
     put("player", id, "honours", F.playerHonours({
       clubApps: careerApps, clubGoals: careerGoals, caps, intlGoals: national.reduce((a, s) => a + (s.goals ?? 0), 0),
-      leagueTitles: wonAtClubs(topLeagueSeasons), clTitles: wonAtClubs(clSeasons) + wonAtClubs(libertadoresSeasons), elTitles: wonAtClubs(secondTierSeasons), domesticCups: wonAtClubs(domesticCupSeasons), clubWorld: wonAtClubs(worldSeasons),
+      leagueTitles: wonAtClubs(topLeagueSeasons), clTitles: wonAtClubs(clSeasons) + wonAtClubs(libertadoresSeasons), elTitles: wonAtClubs(secondTierSeasons), domesticCups: wonAtClubs(domesticCupSeasons), clubWorld: wonLate(worldSeasons), superCups: wonLate(allSuperCupSeasons),
+      ballonsDor: mineAwards?.ballonDor.length ?? 0, goldenBalls: mineAwards?.goldenBall.length ?? 0, century: mineAwards?.century ?? false,
       worldCups: wonWithNation(wcSeasons, "world_cup"), continentalTitles: wonWithNation(contSeasons, "continental"),
     }, params("player", "honours")));
     put("player", id, "peak", F.playerPeak({ position: person.position, seasons: lines, careerApps, careerGoals, awards: awardsOf(id) }, params("player", "peak")));
@@ -349,7 +355,9 @@ runJob("grades", "computed", async () => {
   // The headline grade is the career (all-time) measure; current and popularity are published beside it, not blended in.
   const clubCats = categories.filter((c) => c.entity_type === "club" && !c.is_overall && c.measure === "career");
   for (const club of gradedClubs) {
-    const squad = graded(squadByTeam.get(club.id) ?? [], "overall").sort((a, b) => b.grade - a.grade);
+    // A squad is judged on what its players are doing now: current performance where we can observe it, the career grade otherwise.
+    const squad = (squadByTeam.get(club.id) ?? []).map((id) => ({ id, name: personById.get(id)?.name ?? "", grade: effective("player", id, "form") ?? effective("player", id, "overall") }))
+      .filter((p): p is { id: number; name: string; grade: number } => p.grade !== null).sort((a, b) => b.grade - a.grade);
     put("club", club.id, "squad", F.squadQuality("club_squad", { grades: squad.map((p) => p.grade), best: squad[0] ? { name: squad[0].name, grade: squad[0].grade } : null }, params("club", "squad")));
     putCurrent("club", club.id);
     put("club", club.id, "overall", F.overall(clubCats.map((c) => ({ name: { en: c.name, es: esName("grade_category", c.id, c.name) }, weight: Number(c.weight), value: effective("club", club.id, c.key) }))));

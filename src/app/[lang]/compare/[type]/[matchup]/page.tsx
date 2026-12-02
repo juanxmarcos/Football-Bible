@@ -152,7 +152,8 @@ export default async function MatchupPage({ params }: Props) {
             </tr>
           </thead>
           {section(t.grades.overall, comparison.grades)}
-          {section(t.compareRows.sectionHonours, facts("honours"))}
+          {section(t.compareRows.sectionHonours, facts("honours"), comparison.type === "player" ? t.compareRows.honoursNote : undefined)}
+          {section(t.compareRows.sectionOutput, facts("output"), t.compareRows.outputNote)}
           {section(t.compareRows.sectionH2h, facts("h2h"), t.compareRows.h2hNote)}
           {section(t.compareRows.sectionProfile, facts("profile"))}
         </table>

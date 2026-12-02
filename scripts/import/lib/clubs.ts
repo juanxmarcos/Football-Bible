@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { db, upsert } from "./db";
+import { db, selectAll, upsert } from "./db";
 import { slugify } from "./slug";
 import { qid, sparql } from "./wikidata";
 
@@ -181,8 +181,8 @@ export async function upsertClubs(
   const { data: stadiumRows } = await db().from("stadiums").select("id, wikidata_id");
   const stadiumByQid = new Map((stadiumRows ?? []).map((s) => [s.wikidata_id as string, s.id as number]));
 
-  const { data: existingRows, error } = await db().from("teams").select("*").eq("kind", "club");
-  if (error) throw new Error(error.message);
+  // Read in pages: the API returns at most 1,000 rows, and there are more clubs than that.
+  const existingRows = (await selectAll<Record<string, unknown>>("teams", "*")).filter((t) => t.kind === "club");
   const existing = new Map((existingRows ?? []).map((t) => [t.wikidata_id as string, t]));
   const usedSlugs = new Set((existingRows ?? []).map((t) => t.slug as string));
 
@@ -212,7 +212,7 @@ export async function upsertClubs(
   });
   await upsert("teams", rows, "wikidata_id");
 
-  const { data: after } = await db().from("teams").select("id, wikidata_id, name").eq("kind", "club");
+  const after = (await selectAll<{ id: number; wikidata_id: string | null; name: string; kind: string }>("teams", "id, wikidata_id, name, kind")).filter((t) => t.kind === "club");
   const idByQid = new Map((after ?? []).map((t) => [t.wikidata_id as string, t.id as number]));
 
   // Spanish name only where it differs from the English one and is not the long legal name
