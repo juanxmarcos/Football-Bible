@@ -96,7 +96,7 @@ export default async function ClubPage({ params }: Props) {
       ]} title={club.name}
         badge={<TeamBadge team={{ id: club.id, name: club.name, kind: "club" }} size="lg" />}
         subtitle={<><Flag code={club.flag} /> {[club.city, club.country].filter(Boolean).join(", ")}</>}
-        aside={<HeaderRing grades={grades} />} />
+        aside={<span className="flex shrink-0 flex-col items-center gap-2"><HeaderRing grades={grades} /><Link href={urls.compare(lang, "clubs", [club.slug])} className="rounded-full border border-white/40 bg-black/40 px-3 py-1 text-xs font-semibold text-white backdrop-blur-sm hover:bg-black/70">{t.grades.compareWith}</Link></span>} />
 
       <div className="my-5"><AdSlot placement="leaderboard" locale={lang} /></div>
 

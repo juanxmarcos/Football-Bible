@@ -187,7 +187,7 @@ export function PersonPage({ person, role, locale, grades, banner }: { person: P
             </span>
           )}
         </span>}
-        aside={<HeaderRing grades={grades} />} />
+        aside={<span className="flex shrink-0 flex-col items-center gap-2"><HeaderRing grades={grades} /><Link href={urls.compare(locale, role === "player" ? "players" : "managers", [person.slug])} className="rounded-full border border-white/40 bg-black/40 px-3 py-1 text-xs font-semibold text-white backdrop-blur-sm hover:bg-black/70">{t.grades.compareWith}</Link></span>} />
 
       <div className="my-5"><AdSlot placement="leaderboard" locale={locale} /></div>
 

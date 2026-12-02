@@ -83,7 +83,7 @@ export default async function NationalTeamPage({ params }: Props) {
       ]} title={team.name}
         badge={<TeamBadge team={{ id: team.id, name: team.code ?? team.name, kind: "national" }} size="lg" />}
         subtitle={[t.national.all, team.confederation].filter(Boolean).join(" · ")}
-        aside={<HeaderRing grades={grades} />} />
+        aside={<span className="flex shrink-0 flex-col items-center gap-2"><HeaderRing grades={grades} /><Link href={urls.compare(lang, "national-teams", [team.slugs[lang] ?? team.slug])} className="rounded-full border border-white/40 bg-black/40 px-3 py-1 text-xs font-semibold text-white backdrop-blur-sm hover:bg-black/70">{t.grades.compareWith}</Link></span>} />
 
       <div className="my-5"><AdSlot placement="leaderboard" locale={lang} /></div>
 

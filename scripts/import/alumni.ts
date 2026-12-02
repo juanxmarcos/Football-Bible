@@ -2,7 +2,7 @@
  * For every graded club, finds the best-known footballers who have played for it (Wikidata, CC0),
  * ranked by how many Wikipedia language editions have an article about them. Feeds the "Past players"
  * grade and the list of notable former players on club pages.
- * Usage: npm run import:alumni [-- --club=arsenal]
+ * Usage: npm run import:alumni [-- --club=arsenal | --offset=0 --limit=120]
  */
 import { db, runJob, selectAll, upsert } from "./lib/db";
 import { qid, sparql } from "./lib/wikidata";
@@ -20,7 +20,10 @@ runJob("alumni", "wikidata", async () => {
   const personByQid = new Map(people.filter((p) => p.wikidata_id).map((p) => [p.wikidata_id!, p.id]));
 
   let rows = 0, failed = 0;
-  for (const team of teams) {
+  // A full run takes hours; --offset and --limit let it be split into parts that run side by side.
+  const offset = Number(process.argv.find((x) => x.startsWith("--offset="))?.split("=")[1] ?? 0);
+  const limit = Number(process.argv.find((x) => x.startsWith("--limit="))?.split("=")[1] ?? teams.length);
+  for (const team of [...teams].sort((x, y) => x.id - y.id).slice(offset, offset + limit)) {
     try {
       // Men's footballers with a membership statement for this club, best-known first.
       // Two quick queries (one combined query times out): rank everyone who played for the club by fame,

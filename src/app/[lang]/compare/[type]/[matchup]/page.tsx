@@ -25,7 +25,8 @@ async function load(params: Props["params"]) {
   const { lang, type, matchup } = await params;
   if (!isLocale(lang) || !(type in TYPE_SEGMENTS)) return null;
   const slugs = [...new Set(matchup.split("-vs-").filter(Boolean))];
-  if (slugs.length < 2 || slugs.length > 4) return null;
+  // One name on its own is a comparison waiting for its second side (the Compare button on a profile leads here).
+  if (slugs.length < 1 || slugs.length > 4) return null;
   const comparison = await getComparison(lang, TYPE_SEGMENTS[type as TypeSegment], slugs);
   return comparison ? { lang, segment: type as TypeSegment, comparison } : null;
 }
@@ -37,6 +38,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const t = getDictionary(lang);
   const names = comparison.entities.map((e) => e.name).join(` ${t.grades.vs} `);
   const slugs = comparison.entities.map((e) => e.slug);
+  if (comparison.entities.length < 2) return { title: `${t.grades.compare} · ${names}`, robots: { index: false, follow: true } };
   return pageMetadata(lang, names, t.grades.compareDescription(names), { en: urls.compare("en", segment, slugs), es: urls.compare("es", segment, slugs) });
 }
 
@@ -90,6 +92,28 @@ export default async function MatchupPage({ params }: Props) {
     </tbody>
   );
   const facts = (group: string) => comparison.facts.filter((f) => (f.group ?? "profile") === group);
+
+  if (n === 1) {
+    const only = comparison.entities[0];
+    // Suggest opponents: the best-graded of the same kind.
+    const top = ((await getRanking(lang, comparison.type, "overall", null, 9))?.rows ?? []).filter((r) => r.slug !== only.slug).slice(0, 8);
+    return (
+      <CompareShell locale={lang} segment={segment} picked={[{ name: only.name, slug: only.slug }]} banners={[only.banner]}>
+        <p className="card mt-4 p-4 text-sm">{t.grades.compareAddOne(only.name)}</p>
+        {top.length > 0 && (
+          <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {top.map((r) => (
+              <li key={r.slug}>
+                <Link href={urls.compare(lang, segment, [only.slug, r.slug])} className="card block px-4 py-3 text-sm font-medium hover:shadow-md">
+                  {only.name} <span className="font-normal text-muted">{t.grades.vs}</span> {r.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </CompareShell>
+    );
+  }
 
   return (
     <CompareShell locale={lang} segment={segment} picked={comparison.entities.map(({ name, slug }) => ({ name, slug }))} banners={comparison.entities.map((e) => e.banner)}>

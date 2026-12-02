@@ -41,9 +41,10 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
     { href: urls.competitions(lang), label: t.nav.competitions },
     { href: urls.clubs(lang), label: t.nav.clubs },
     { href: urls.nationalTeams(lang), label: t.nav.nationalTeams },
-    { href: urls.rankings(lang), label: t.nav.rankings },
+    // Players and managers are browsed through their rankings, which can be narrowed to active or retired.
+    { href: urls.rankings(lang, "players"), label: t.nav.players },
+    { href: urls.rankings(lang, "managers"), label: t.nav.managers },
     { href: urls.compare(lang), label: t.nav.compare },
-    { href: urls.howWeGrade(lang), label: t.nav.howWeGrade },
   ];
 
   return (
