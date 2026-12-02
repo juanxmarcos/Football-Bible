@@ -482,11 +482,27 @@ runJob("grades", "computed", async () => {
     const category = cat(type, catKey);
     return category ? { entity_type: type, entity_id: Number(id), category_id: category.id, computed_value: result.value, computed_rationale: result.rationale, inputs: result.inputs, computed_at: now } : null;
   }).filter((r): r is NonNullable<typeof r> => r !== null);
-  await upsert("grades", rows, "entity_type,entity_id,category_id");
-  // Grades left over from an earlier run for anything not graded this time (a person who no longer qualifies,
-  // a category that was withdrawn) are removed, so nothing stale stays published. Manual overrides are kept.
-  const { error: staleError } = await db().from("grades").delete().lt("computed_at", now).is("override_value", null);
-  if (staleError) console.log(`grades: could not remove stale grades: ${staleError.message}`);
+  // Only grades that changed are written, and only grades that no longer apply are deleted. Rewriting all of
+  // them on every run (160,000 rows) was what overloaded the database.
+  const before = new Map<string, { id: number; value: number | null; text: string | null; overridden: boolean }>();
+  for (let after = 0; ; ) {
+    const { data, error } = await db().from("grades").select("id, entity_type, entity_id, category_id, computed_value, override_value, text:computed_rationale->>en").gt("id", after).order("id").limit(1000);
+    if (error) throw new Error(`select grades for comparison: ${error.message}`);
+    for (const g of data ?? []) before.set(`${g.entity_type}:${g.entity_id}:${g.category_id}`, { id: g.id as number, value: g.computed_value === null ? null : Number(g.computed_value), text: (g as unknown as { text: string | null }).text, overridden: g.override_value !== null });
+    if (!data || data.length < 1000) break;
+    after = data[data.length - 1].id as number;
+  }
+  const changed = rows.filter((r) => { const b = before.get(`${r.entity_type}:${r.entity_id}:${r.category_id}`); return !b || b.value !== r.computed_value || b.text !== r.computed_rationale.en || process.argv.includes("--rewrite"); });
+  await upsert("grades", changed, "entity_type,entity_id,category_id");
+  // Grades left over for anything not graded this time (a person who no longer qualifies, a category that was
+  // withdrawn) are removed, so nothing stale stays published. Manual overrides are kept.
+  const fresh = new Set(rows.map((r) => `${r.entity_type}:${r.entity_id}:${r.category_id}`));
+  const stale = [...before].filter(([key, b]) => !fresh.has(key) && !b.overridden).map(([, b]) => b.id);
+  for (let i = 0; i < stale.length; i += 300) {
+    const { error: staleError } = await db().from("grades").delete().in("id", stale.slice(i, i + 300));
+    if (staleError) { console.log(`grades: could not remove stale grades: ${staleError.message}`); break; }
+  }
+  console.log(`grades: ${changed.length} of ${rows.length} written, ${stale.length} stale removed`);
 
   // Record the snapshot: which model produced it and the last match it saw.
   const cutoff = matches.reduce((max, m) => (m.status === "finished" && m.match_date && m.match_date > max && m.match_date <= TODAY ? m.match_date : max), "");

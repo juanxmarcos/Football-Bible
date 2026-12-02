@@ -10,12 +10,16 @@ export async function getCoverage(locale: Locale): Promise<{ rows: CoverageRow[]
   "use cache";
   cacheLife("days");
   cacheTag("competitions");
-  const [summary, competitions, clubs, people] = await Promise.all([
+  // The summary scans every match. If the database is too busy to answer, the page is built from the season
+  // records alone (no match counts) rather than failing the whole build; the next refresh fills it in.
+  const [summaryResult, competitions, clubs, people] = await Promise.all([
     supabasePublic.rpc("coverage_summary"),
     supabasePublic.from("competitions").select("id, slug, name, kind, sort_order").order("sort_order"),
     supabasePublic.from("teams").select("id", { count: "exact", head: true }).eq("kind", "club"),
     supabasePublic.from("people").select("id", { count: "exact", head: true }),
   ]);
+  const summary = summaryResult.error ? { data: [] as unknown[], error: null } : summaryResult;
+  if (summaryResult.error) cacheLife("minutes");
   const stats = new Map((unwrap(summary, "coverage") as { competition_id: number; seasons: number; full_seasons: number; first_full: number | null; last_full: number | null; matches: number; verified: number }[]).map((r) => [r.competition_id, r]));
   const comps = unwrap(competitions, "coverage competitions");
   const tr = await getTranslations("competition", comps.map((c) => c.id), locale);

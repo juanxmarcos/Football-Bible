@@ -5,7 +5,8 @@ import { getCompetition, listCompetitions } from "@/lib/data/competitions";
 import { listPeopleSlugs } from "@/lib/data/people";
 import { getTranslations, unwrap } from "@/lib/data/shared";
 import { supabasePublic } from "@/lib/supabase/public";
-import { urls } from "@/lib/urls";
+import { FEATURED_COMPARISONS } from "@/lib/featured";
+import { segmentOf, urls } from "@/lib/urls";
 
 /** Every indexable page in every language, with its alternates. */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
@@ -41,7 +42,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     add(both((l) => urls.rankings(l, segment)), 0.8);
     add(both((l) => urls.compare(l, segment)), 0.5);
   }
-  const teams = unwrap(await supabasePublic.from("teams").select("id, slug, kind").order("id").limit(1000), "sitemap teams");
+  // The hand-picked comparisons are real landing pages; the rest of the compare space is built on demand and left out.
+  for (const pair of FEATURED_COMPARISONS) add(both((l) => urls.compare(l, segmentOf(pair.type), pair.slugs)), 0.7);
+  add(both(urls.coverage), 0.4);
+
+  // In pages: the API returns at most 1,000 rows and there are more teams than that.
+  const teams: { id: number; slug: string; kind: string }[] = [];
+  for (let from = 0; ; from += 1000) {
+    const rows = unwrap(await supabasePublic.from("teams").select("id, slug, kind").order("id").range(from, from + 999), "sitemap teams");
+    teams.push(...rows);
+    if (rows.length < 1000) break;
+  }
   const teamTr = await getTranslations("team", teams.map((c) => c.id), "es");
   for (const team of teams) {
     const es = { kind: team.kind, slug: teamTr.get(team.id)?.slug ?? team.slug };
