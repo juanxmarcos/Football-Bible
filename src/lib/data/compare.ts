@@ -54,8 +54,8 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
     if (!p) return null;
     if (type === "player") {
       const total = (rows: { appearances: number | null; goals: number | null }[], key: "appearances" | "goals") => (rows.some((r) => r[key] !== null) ? rows.reduce((a, r) => a + (r[key] ?? 0), 0) : null);
-      return { id: p.id, name: p.name, slug: p.slug, subtitle: p.currentTeam?.name ?? null, photo: p.photo?.url, photoRef: p.photo, facts: {
-        [t.person.age]: p.age, [t.person.nationality]: p.country, [t.person.position]: p.position ? t.person.positions[p.position] : null, [t.person.currentClub]: p.currentTeam?.name ?? null,
+      return { id: p.id, name: p.name, slug: p.slug, subtitle: p.currentTeam?.name ?? p.currentTeamName ?? null, photo: p.photo?.url, photoRef: p.photo, facts: {
+        [t.person.age]: p.age, [t.person.nationality]: p.country, [t.person.position]: p.position ? t.person.positions[p.position] : null, [t.person.currentClub]: p.currentTeam?.name ?? p.currentTeamName ?? null,
         [t.person.height]: p.heightCm ? `${(p.heightCm / 100).toFixed(2)} m` : null,
         [t.compareRows.leagueApps]: total(p.clubCareer, "appearances"), [t.compareRows.leagueGoals]: total(p.clubCareer, "goals"),
         [t.person.caps]: total(p.international, "appearances"), [t.compareRows.intlGoals]: total(p.international, "goals"),
@@ -84,14 +84,33 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
     for (const e of entities) { e.facts[t.compareRows.winsAgainst] = games ? wins.get(e.id)! : null; e.facts[t.compareRows.drawsAgainst] = games ? draws : null; }
   }
 
+  // Honours of players and managers: the same counts the grades use, plus Ballons d'Or from the verified list.
+  if (type === "player" || type === "manager") {
+    const ids = entities.map((e) => e.id);
+    const category = cats.find((c) => c.key === (type === "player" ? "honours" : "trophies"));
+    const rows = category ? unwrap(await supabasePublic.from("grades").select("entity_id, inputs").eq("entity_type", type).eq("category_id", category.id).in("entity_id", ids), "compare honours") : [];
+    const awards = type === "player" ? unwrap(await supabasePublic.from("person_awards").select("person_id").eq("award", "ballon_dor").in("person_id", ids), "compare awards") : [];
+    for (const e of entities) {
+      const i = (rows.find((x) => x.entity_id === e.id)?.inputs ?? null) as Record<string, number> | null;
+      const n = (key: string) => (i && typeof i[key] === "number" ? i[key] : null);
+      const honoursFacts: Record<string, number | null> = {
+        ...(type === "player" ? { [t.compareRows.ballonDor]: awards.filter((a) => a.person_id === e.id).length } : {}),
+        [t.compareRows.worldCups]: n("worldCups"), [t.compareRows.continentalTitles]: n("continentalTitles"), [t.compareRows.clTitles]: n("clTitles"),
+        [t.compareRows.leagueTitles]: n("leagueTitles"), [t.compareRows.domesticCups]: n("domesticCups"), [t.compareRows.elTitles]: n("elTitles"), [t.compareRows.clubWorldCups]: n("clubWorld"),
+      };
+      const counted = Object.entries(honoursFacts).filter(([k]) => k !== t.compareRows.ballonDor).map(([, v]) => v);
+      e.facts = { ...e.facts, ...honoursFacts, [t.compareRows.totalTrophies]: counted.some((v) => v !== null) ? counted.reduce((a: number, v) => a + (v ?? 0), 0) : null };
+    }
+  }
+
   const banners = await Promise.all(entities.map(async (e): Promise<Banner | null> =>
     type === "club" ? (await getTeamBanner(e.id)) ?? (await getTeamPhotoBanner(e.id)) : type === "national_team" ? getTeamPhotoBanner(e.id) : getPersonBanner(e.id, e.slug, e.photoRef ?? null)));
 
   const lowerWins = new Set<string>();
   const r = t.compareRows;
-  const honours = new Set([r.leagueTitles, r.domesticCups, r.clTitles, r.elTitles, r.clubWorldCups, r.intercontinental, r.totalTrophies, r.worldCups, r.continentalTitles]);
+  const honours = new Set([r.leagueTitles, r.domesticCups, r.clTitles, r.elTitles, r.clubWorldCups, r.intercontinental, r.totalTrophies, r.worldCups, r.continentalTitles, r.ballonDor]);
   const headToHead = new Set([r.winsAgainst, r.drawsAgainst]);
-  const neutral = new Set([t.common.founded, t.person.age, t.compareRows.teamsManaged, t.compareRows.drawsAgainst]);
+  const neutral = new Set([t.common.founded, t.person.age, t.person.height, t.compareRows.teamsManaged, t.compareRows.drawsAgainst]);
   const facts: CompareRow[] = Object.keys(entities[0].facts).map((label) => {
     const values = entities.map((e) => e.facts[label] ?? null);
     const numeric = values.some((v) => typeof v === "number");

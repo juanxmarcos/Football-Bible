@@ -115,8 +115,22 @@ export default async function MatchupPage({ params }: Props) {
     );
   }
 
+  // How many contested rows each side leads (a tie counts for both).
+  const contested = [...comparison.grades.filter((g) => g.isOverall), ...comparison.facts].filter((r) => winners(r).size > 0);
+  const tally = comparison.entities.map((_, i) => contested.filter((r) => winners(r).has(i)).length);
+
   return (
     <CompareShell locale={lang} segment={segment} picked={comparison.entities.map(({ name, slug }) => ({ name, slug }))} banners={comparison.entities.map((e) => e.banner)}>
+      {/* The count of rows each side leads, before the table and before the first ad. */}
+      <div className="card mt-4 flex flex-wrap items-stretch gap-px overflow-hidden bg-border p-0 text-center">
+        {comparison.entities.map((e, i) => (
+          <div key={e.slug} className="min-w-[6rem] flex-1 bg-surface px-3 py-3">
+            <p className="display text-3xl text-accent">{tally[i]}</p>
+            <p className="truncate text-xs text-muted">{e.name}</p>
+          </div>
+        ))}
+        <p className="w-full bg-surface px-3 py-2 text-xs text-muted">{t.grades.tallyNote(contested.length)}</p>
+      </div>
       <div className="my-5"><AdSlot placement="leaderboard" locale={lang} /></div>
       {/* On a phone the label column stays pinned and the entity columns scroll sideways; on desktop all fit. */}
       <div className="card overflow-x-auto">
@@ -144,6 +158,13 @@ export default async function MatchupPage({ params }: Props) {
         </table>
       </div>
       <p className="mt-2 text-xs text-muted"><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-accent/30 align-middle" /> {t.grades.best}. <Link href={urls.howWeGrade(lang)} className="text-accent hover:underline">{t.nav.howWeGrade} →</Link></p>
+      <section className="card mt-5 p-4 text-sm" aria-labelledby="rests-on">
+        <h2 id="rests-on" className="mb-2 text-base font-bold tracking-tight">{t.grades.restsOnTitle}</h2>
+        <ul className="list-disc space-y-1 pl-5 leading-relaxed text-muted">
+          {t.grades.restsOn[comparison.type].map((line) => <li key={line}>{line}</li>)}
+        </ul>
+        <p className="mt-3"><Link href={urls.coverage(lang)} className="font-medium text-accent hover:underline">{t.grades.restsOnCoverage} →</Link></p>
+      </section>
     </CompareShell>
   );
 }
