@@ -107,7 +107,7 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
     const category = cats.find((c) => c.key === (type === "player" ? "honours" : "trophies"));
     const rows = category ? unwrap(await supabasePublic.from("grades").select("entity_id, inputs").eq("entity_type", type).eq("category_id", category.id).in("entity_id", ids), "compare honours") : [];
     // The full count of team trophies from each player's own honours list, which includes competitions we hold no matches for.
-    const full = type === "player" ? unwrap(await supabasePublic.from("entity_metrics").select("entity_id, value").eq("entity_type", "player").eq("metric", "trophies_total").in("entity_id", ids), "compare trophies") : [];
+    const full = unwrap(await supabasePublic.from("entity_metrics").select("entity_id, value").eq("entity_type", type).eq("metric", "trophies_total").in("entity_id", ids), "compare trophies");
     const awards = type === "player" ? unwrap(await supabasePublic.from("person_awards").select("person_id").eq("award", "ballon_dor").in("person_id", ids), "compare awards") : [];
     for (const e of entities) {
       const i = (rows.find((x) => x.entity_id === e.id)?.inputs ?? null) as Record<string, number> | null;
@@ -122,7 +122,7 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
       const ours = counted.some((v) => v !== null) ? counted.reduce((a: number, v) => a + (v ?? 0), 0) : null;
       const listed = full.find((x) => x.entity_id === e.id)?.value;
       const total = listed === undefined ? ours : Math.max(Number(listed), ours ?? 0);
-      e.facts = { ...e.facts, ...honoursFacts, ...(type === "player" ? { [t.compareRows.otherTrophies]: listed === undefined || total === null ? null : total - (ours ?? 0) } : {}), [t.compareRows.totalTrophies]: total };
+      e.facts = { ...e.facts, ...honoursFacts, [t.compareRows.otherTrophies]: listed === undefined || total === null ? null : total - (ours ?? 0), [t.compareRows.totalTrophies]: total };
     }
   }
 

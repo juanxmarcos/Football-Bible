@@ -116,7 +116,7 @@ export async function getPerson(locale: Locale, slug: string, role: "player" | "
   if (!p) return null;
 
   const TEAM = "teams(id, slug, name, kind)";
-  const trophyRows = role === "player" ? unwrap(await supabasePublic.from("entity_metrics").select("metric, value").eq("entity_type", "player").eq("entity_id", p.id).or("metric.like.trophy:%,metric.like.career:%").limit(250), "person honours") : [];
+  const trophyRows = unwrap(await supabasePublic.from("entity_metrics").select("metric, value").eq("entity_type", role).eq("entity_id", p.id).or("metric.like.trophy:%,metric.like.career:%").limit(250), "person honours");
   const careerMetric = (key: string) => { const row = trophyRows.find((r) => r.metric === `career:${key}`); return row ? Number(row.value) : null; };
   const pairOf = (key: string) => (careerMetric(`${key}_apps`) === null ? null : { apps: careerMetric(`${key}_apps`)!, goals: careerMetric(`${key}_goals`) ?? 0 });
   const allCompetitions = pairOf("total") ? { league: pairOf("league"), cup: pairOf("cup"), continental: pairOf("continental"), other: pairOf("other"), total: pairOf("total")! } : null;

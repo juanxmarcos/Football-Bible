@@ -44,7 +44,7 @@ export const DEFAULTS: Record<string, Params> = {
   player_popularity: { socialWeight: 0.4, pageviewsWeight: 0.3, socialForTen: 700000000, pageviewsForTen: 15000000, languagesForTen: 150 },
   player_potential: { maxAge: 23 },
   manager_results: { ppgForZero: 0.8, ppgForTen: 2.4, relativeWeight: 0.4, relativeSlope: 8, priorMatches: 30, minMatches: 10 },
-  manager_trophies: { leagueTitle: 3, clTitle: 6, elTitle: 2.5, domesticCup: 1, clubWorld: 1.5, worldCup: 8, continental: 5, pointsForTen: 90 },
+  manager_trophies: { leagueTitle: 3, clTitle: 6, elTitle: 2.5, domesticCup: 1, clubWorld: 1.5, otherTrophy: 0.5, worldCup: 8, continental: 5, pointsForTen: 90 },
   manager_record: { winPctForZero: 0.25, winPctForTen: 0.65, matchesForFull: 400, volumeShare: 0.3, minMatches: 20 },
   manager_current: { minMatches: 8 },
   manager_popularity: { socialWeight: 0.3, pageviewsWeight: 0.35, socialForTen: 60000000, pageviewsForTen: 4000000, languagesForTen: 90 },
@@ -426,12 +426,13 @@ export function managerResults(i: { played: number; won: number; drawn: number; 
   };
 }
 
-export function managerTrophies(i: { leagueTitles: number; clTitles: number; elTitles: number; domesticCups: number; clubWorld: number; worldCups: number; continentalTitles: number }, params?: Params): GradeResult {
+export function managerTrophies(i: { leagueTitles: number; clTitles: number; elTitles: number; domesticCups: number; clubWorld: number; worldCups: number; continentalTitles: number; /** Trophies in his honours list beyond the ones counted above (super cups, competitions we do not hold). */ otherTrophies?: number }, params?: Params): GradeResult {
   const p = P("manager_trophies", params);
-  const points = p.leagueTitle * i.leagueTitles + p.clTitle * i.clTitles + p.elTitle * i.elTitles + p.domesticCup * i.domesticCups + p.clubWorld * i.clubWorld + p.worldCup * i.worldCups + p.continental * i.continentalTitles;
+  const points = p.leagueTitle * i.leagueTitles + p.clTitle * i.clTitles + p.elTitle * i.elTitles + p.domesticCup * i.domesticCups + p.clubWorld * i.clubWorld + p.worldCup * i.worldCups + p.continental * i.continentalTitles + p.otherTrophy * (i.otherTrophies ?? 0);
   const en = list([i.worldCups ? plural(i.worldCups, "World Cup", "World Cups") : "", i.continentalTitles ? plural(i.continentalTitles, "continental title with a national team", "continental titles with a national team") : "", i.clTitles ? plural(i.clTitles, "Champions League", "Champions Leagues") : "", i.leagueTitles ? plural(i.leagueTitles, "league title", "league titles") : "", i.elTitles ? plural(i.elTitles, "Europa League", "Europa Leagues") : "", i.domesticCups ? plural(i.domesticCups, "domestic cup", "domestic cups") : "", i.clubWorld ? plural(i.clubWorld, "world club title", "world club titles") : ""]);
   const es = list([i.worldCups ? plural(i.worldCups, "Mundial", "Mundiales") : "", i.continentalTitles ? plural(i.continentalTitles, "título continental con una selección", "títulos continentales con una selección") : "", i.clTitles ? plural(i.clTitles, "Liga de Campeones", "Ligas de Campeones") : "", i.leagueTitles ? plural(i.leagueTitles, "liga", "ligas") : "", i.elTitles ? plural(i.elTitles, "Liga Europa", "Ligas Europa") : "", i.domesticCups ? plural(i.domesticCups, "copa nacional", "copas nacionales") : "", i.clubWorld ? plural(i.clubWorld, "título mundial de clubes", "títulos mundiales de clubes") : ""]);
-  return { value: round1(rootScale(points, p.pointsForTen)), rationale: { en: en || "No major trophies in the competitions we cover.", es: es || "Sin títulos en las competiciones que cubrimos." }, inputs: { ...i, points } };
+  const moreEn = i.otherTrophies ? plural(i.otherTrophies, "other trophy", "other trophies") : "", moreEs = i.otherTrophies ? plural(i.otherTrophies, "trofeo más", "trofeos más") : "";
+  return { value: round1(rootScale(points, p.pointsForTen)), rationale: { en: list([en, moreEn]) || "No major trophies in the competitions we cover.", es: list([es, moreEs]) || "Sin títulos en las competiciones que cubrimos." }, inputs: { ...i, points } };
 }
 
 /** The manager's current job: points per match there, against what the club averaged in the five years before. */

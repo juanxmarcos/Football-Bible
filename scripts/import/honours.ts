@@ -12,6 +12,7 @@ import { db, runJob, upsert } from "./lib/db";
 
 const LIMIT = Number(process.argv.find((a) => a.startsWith("--limit="))?.split("=")[1] ?? 600);
 const onlySlug = process.argv.find((a) => a.startsWith("--slug="))?.split("=")[1];
+const ROLE = process.argv.includes("--managers") ? "manager" : "player";
 const CACHE = ".cache/honours";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -22,8 +23,24 @@ function strip(text: string): string {
   return out;
 }
 
+/** Adds one list line ("* [[Competition]]: years") to the tally, if it is a trophy. */
+function count(line: string, out: Map<string, number>): void {
+  if (!line.startsWith("*") || /runner|third|fourth|finalist|bronze|silver/i.test(line.split(":")[0])) return;
+  // "[[Competition]]: years" or, without a link, "Competition: years".
+  const linked = line.match(/^\*+\s*\[\[(?:[^\]|]*\|)?([^\]]+)\]\]\s*:?\s*(.*)$/);
+  const plain = linked ? null : line.match(/^\*+\s*([^:[]+?)\s*:\s*(.*)$/);
+  const m = linked ? [linked[0], linked[1], "", linked[2]] : plain ? [plain[0], plain[1], "", plain[2]] : null;
+  if (!m) return;
+  const name = m[1].replace(/'{2,3}/g, "").trim();
+  // Each win is a season or year; a line with no years at all is one win.
+  // Years listed after "runner-up" on the same line are not wins.
+  const wins = (m[3].split(/runner|third place|finalist/i)[0].replace(/\[\[[^\]|]*\|/g, "").match(/(?:18|19|20)\d\d(?:[–-]\d{2,4})?/g) ?? []).length || 1;
+  // A line that reads like a record ("Most goals in…") is not a trophy.
+  if (name && name.length < 80 && !/^(?:the )?(?:most|best|longest|first|only|fastest|youngest|oldest|highest|record)\b/i.test(name)) out.set(name, (out.get(name) ?? 0) + wins);
+}
+
 /** Team trophies listed in an article: competition name and number of wins, summed over all teams. */
-export function parseHonours(wikitext: string): Map<string, number> {
+export function parseHonours(wikitext: string, role: "player" | "manager" = "player"): Map<string, number> {
   const out = new Map<string, number>();
   const start = wikitext.search(/^==\s*Honours\s*==\s*$/m);
   if (start < 0) return out;
@@ -33,8 +50,31 @@ export function parseHonours(wikitext: string): Map<string, number> {
   const NOT_TEAM = /individual|orders|records|decorations|performances|awards|special|state honours|other/i;
   const NOT_PLAYER = /manager|coach|executive|president|director|chairman/i;
   const HEADING = /^(?:'{3}|;)/;
+  const body = strip(end < 0 ? rest : rest.slice(0, end));
+  if (role === "manager") {
+    // The part of the list headed "Manager" (or "Coach"). An article with no such heading and no "Player" heading is a
+    // manager who never played at this level, so the whole list is his.
+    const hasManager = /^(?:=+|'{3}|;)[^\n]*(?:manager|coach)/im.test(body), hasPlayer = /^(?:=+|'{3}|;)\s*(?:as (?:a )?)?player/im.test(body);
+    let inManager = !hasManager && !hasPlayer, individual = false;
+    for (const raw of body.split("\n")) {
+      const line = raw.trim();
+      const heading = /^=+/.test(line) || HEADING.test(line);
+      if (heading) {
+        // Trophies won as somebody's assistant are not his.
+        if (/assistant/i.test(line)) inManager = false;
+        else if (/manager|coach/i.test(line) && !NOT_TEAM.test(line)) { inManager = true; if (/^=+/.test(line)) individual = false; }
+        else if (/^(?:=+|'{3}|;)\s*(?:as (?:a )?)?player/i.test(line) || (/^=+/.test(line) && hasManager)) inManager = false;
+        // Once individual honours start, nothing counts until a new "=" section.
+        if (NOT_TEAM.test(line)) individual = true; else if (/^=+/.test(line) && !/manager|coach/i.test(line)) individual = false;
+        continue;
+      }
+      if (!inManager || individual) continue;
+      count(line, out);
+    }
+    return out;
+  }
   let sectionSkip = false, blockSkip = false, roleSkip = false;
-  for (const raw of strip(end < 0 ? rest : rest.slice(0, end)).split("\n")) {
+  for (const raw of body.split("\n")) {
     const line = raw.trim();
     // "===Manager===" starts a section that lasts until the next such heading; a bold line names a team or a block within it.
     if (/^=+/.test(line)) { sectionSkip = NOT_TEAM.test(line) || NOT_PLAYER.test(line); blockSkip = false; roleSkip = false; continue; }
@@ -45,18 +85,8 @@ export function parseHonours(wikitext: string): Map<string, number> {
       blockSkip = blockSkip || NOT_TEAM.test(line);
       continue;
     }
-    if (sectionSkip || blockSkip || !line.startsWith("*") || /runner|third|fourth|finalist|bronze|silver/i.test(line.split(":")[0])) continue;
-    // "[[Competition]]: years" or, without a link, "Competition: years".
-    const linked = line.match(/^\*+\s*\[\[(?:[^\]|]*\|)?([^\]]+)\]\]\s*:?\s*(.*)$/);
-    const plain = linked ? null : line.match(/^\*+\s*([^:[]+?)\s*:\s*(.*)$/);
-    const m = linked ? [linked[0], linked[1], "", linked[2]] : plain ? [plain[0], plain[1], "", plain[2]] : null;
-    if (!m) continue;
-    const name = m[1].replace(/'{2,3}/g, "").trim();
-    // Each win is a season or year; a line with no years at all is one win.
-    // Years listed after "runner-up" on the same line are not wins.
-    const wins = (m[3].split(/runner|third place|finalist/i)[0].replace(/\[\[[^\]|]*\|/g, "").match(/(?:18|19|20)\d\d(?:[–-]\d{2,4})?/g) ?? []).length || 1;
-    // A line that reads like a record ("Most goals in…") is not a trophy.
-    if (name && name.length < 80 && !/^(?:the )?(?:most|best|longest|first|only|fastest|youngest|oldest|highest|record)\b/i.test(name)) out.set(name, (out.get(name) ?? 0) + wins);
+    if (sectionSkip || blockSkip) continue;
+    count(line, out);
   }
   return out;
 }
@@ -114,8 +144,8 @@ if (require.main === module) runJob("honours", "wikipedia", async () => {
   if (onlySlug) {
     people = (await db().from("people").select("id, wikipedia_en").eq("slug", onlySlug)).data ?? [];
   } else {
-    const { data: headline } = await db().from("grade_categories").select("id").eq("entity_type", "player").eq("is_overall", true).single();
-    const { data: top } = await db().from("grades").select("entity_id").eq("entity_type", "player").eq("category_id", headline!.id).not("value", "is", null).order("value", { ascending: false }).order("entity_id").limit(Math.min(LIMIT, 1000));
+    const { data: headline } = await db().from("grade_categories").select("id").eq("entity_type", ROLE).eq("is_overall", true).single();
+    const { data: top } = await db().from("grades").select("entity_id").eq("entity_type", ROLE).eq("category_id", headline!.id).not("value", "is", null).order("value", { ascending: false }).order("entity_id").limit(Math.min(LIMIT, 1000));
     const ids = (top ?? []).map((g) => g.entity_id as number);
     people = [];
     for (let i = 0; i < ids.length; i += 200) people.push(...((await db().from("people").select("id, wikipedia_en").in("id", ids.slice(i, i + 200))).data ?? []));
@@ -126,19 +156,20 @@ if (require.main === module) runJob("honours", "wikipedia", async () => {
     let text: string | null;
     try { text = await article(p.wikipedia_en!); } catch (error) { console.log(`honours: stopped early (${(error as Error).message})`); break; }
     stats.players++;
-    const career = text ? parseCareerTotals(text) : null;
+    const career = text && ROLE === "player" ? parseCareerTotals(text) : null;
     if (career) {
       const rows = (["league", "cup", "continental", "other", "total"] as const).flatMap((key) => { const pair = career[key]; return pair ? [{ metric: `career:${key}_apps`, value: pair[0] }, { metric: `career:${key}_goals`, value: pair[1] }] : []; });
       await upsert("entity_metrics", rows.map((r) => ({ entity_type: "player", entity_id: p.id, ...r, as_of: today, source: "wikipedia" })), "entity_type,entity_id,metric");
       stats.with_career++;
     }
-    const honours = text ? parseHonours(text) : new Map<string, number>();
+    const honours = text ? parseHonours(text, ROLE) : new Map<string, number>();
+    // What an earlier reading stored is cleared first, so a corrected reading never leaves old rows behind.
+    await db().from("entity_metrics").delete().eq("entity_type", ROLE).eq("entity_id", p.id).or("metric.like.trophy:%,metric.eq.trophies_total");
     if (honours.size === 0) continue;
     const total = [...honours.values()].reduce((a, n) => a + n, 0);
-    await db().from("entity_metrics").delete().eq("entity_type", "player").eq("entity_id", p.id).like("metric", "trophy:%");
     await upsert("entity_metrics", [
-      { entity_type: "player", entity_id: p.id, metric: "trophies_total", value: total, as_of: today, source: "wikipedia" },
-      ...[...honours].map(([name, n]) => ({ entity_type: "player", entity_id: p.id, metric: `trophy:${name}`, value: n, as_of: today, source: "wikipedia" })),
+      { entity_type: ROLE, entity_id: p.id, metric: "trophies_total", value: total, as_of: today, source: "wikipedia" },
+      ...[...honours].map(([name, n]) => ({ entity_type: ROLE, entity_id: p.id, metric: `trophy:${name}`, value: n, as_of: today, source: "wikipedia" })),
     ], "entity_type,entity_id,metric");
     stats.with_honours++; stats.trophies += total;
   }

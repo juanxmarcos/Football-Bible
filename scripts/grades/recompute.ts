@@ -423,7 +423,9 @@ runJob("grades", "computed", async () => {
       titles.worldCups += during(wcSeasons); titles.continentalTitles += during(contSeasons);
     }
     put("manager", id, "results", F.managerResults({ ...record, expectedPpg: expectedWeight >= record.played / 2 && expectedWeight > 0 ? Math.round((100 * expectedSum) / expectedWeight) / 100 : null }, params("manager", "results")));
-    put("manager", id, "trophies", F.managerTrophies(titles, params("manager", "trophies")));
+    const listedTrophies = metricOf("manager", id, "trophies_total");
+    const countedTrophies = titles.leagueTitles + titles.clTitles + titles.elTitles + titles.domesticCups + titles.clubWorld + titles.worldCups + titles.continentalTitles;
+    put("manager", id, "trophies", F.managerTrophies({ ...titles, otherTrophies: listedTrophies === null ? 0 : Math.max(0, listedTrophies - countedTrophies) }, params("manager", "trophies")));
     put("manager", id, "record", F.managerRecord({ played: record.played, won: record.won, strength: record.played ? Math.max(0.5, Math.min(1, strengthSum / record.played)) : 1, teams: managed.size }, params("manager", "record")));
     put("manager", id, "popularity", F.popularity("manager_popularity", { social: socialBy.get(`manager:${id}`) ?? null, pageviews: pageviewsBy.get(`manager:${id}`) ?? null, languages: lang("manager", id) }, params("manager", "popularity")));
     const job = currentJob as { teamName: string; played: number; won: number; drawn: number; lost: number; expectedPpg: number | null } | null;
