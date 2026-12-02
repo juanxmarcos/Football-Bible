@@ -26,6 +26,8 @@
     "import:pageviews": "tsx --env-file=.env.local scripts/import/pageviews.ts",
     "import:open-archive": "tsx --env-file=.env.local scripts/import/open-archive.ts",
     "import:relink-people": "tsx --env-file=.env.local scripts/import/relink-people.ts",
+    "import:participations": "tsx --env-file=.env.local scripts/import/participations.ts",
+    "import:squads": "tsx --env-file=.env.local scripts/import/squads.ts",
     "import:retired": "tsx --env-file=.env.local scripts/import/retired.ts",
     "import:social": "tsx --env-file=.env.local scripts/import/social.ts",
     "import:club-figures": "tsx --env-file=.env.local scripts/import/club-figures.ts",

@@ -5,7 +5,7 @@
  * A category's `params` column can override any number in DEFAULTS without a code change.
  */
 /** Bumped whenever a formula, weight or eligibility rule changes; stored with every published snapshot. */
-export const MODEL_VERSION = "3.2";
+export const MODEL_VERSION = "3.3";
 
 export type Rationale = { en: string; es: string };
 export type GradeResult = { value: number | null; rationale: Rationale; inputs: Record<string, unknown> };
@@ -34,7 +34,7 @@ export const DEFAULTS: Record<string, Params> = {
   national_squad: { players: 16 },
   national_fanbase: { languagesForTen: 120 },
   player_form: { currentWeight: 2, previousWeight: 1, minApps: 5, assistWeight: 0.7, benchFW: 0.85, benchMF: 0.5, priorMatches: 6, priorRate: 0.4, regularityShare: 0.8, outputFW: 0.6, outputMF: 0.4, regularityWeight: 0.15, defenceWeight: 0.6, concededForTen: 0.6, concededForZero: 2.2, neutralTeam: 5, noStatsFactor: 0.85 },
-  player_peak: { seasons: 3, minApps: 15, careerMinApps: 100, careerFactor: 0.9, oneBallonDor: 9.5, twoBallonsDor: 10, goldenBall: 9, century: 10 },
+  player_peak: { seasons: 3, minApps: 15, careerMinApps: 100, careerFactor: 0.9, oneBallonDor: 9.5, twoBallonsDor: 10, goldenBall: 9, century: 10, unobservedFactor: 0.9, unobservedCap: 8 },
   player_honours: { appsPerPoint: 60, goalsPerPoint: 30, capsPerPoint: 10, intlGoalsPerPoint: 6, leagueTitle: 3, clTitle: 6, elTitle: 2, domesticCup: 1, clubWorld: 1, worldCup: 9, continental: 4, pointsForTen: 150 },
   player_longevity: { appsForFull: 600, yearsForFull: 16, appsWeight: 0.6 },
   player_popularity: { socialWeight: 0.4, pageviewsWeight: 0.3, socialForTen: 700000000, pageviewsForTen: 15000000, languagesForTen: 150 },
@@ -322,6 +322,17 @@ export function playerPeak(i: { position: string | null; seasons: SeasonLine[]; 
       es: useCareer ? `Promedio goleador en liga: ${i.careerGoals} goles en ${i.careerApps} partidos` : `${scored.length === 1 ? "Mejor temporada registrada" : `Mejores ${scored.length} temporadas registradas`}: ${scored.map((x) => `${x.s.label} (${x.score.toFixed(1)})`).join(", ")}`,
     },
     inputs: { basis: useCareer ? "career rate" : "seasons", best: best === null ? null : round1(best), career: career === null ? null : round1(career), seasons: scored.map((x) => ({ label: x.s.label, score: round1(x.score) })) },
+  };
+}
+
+/** Stand-in for a peak we hold no direct evidence of: a little under the player's honours grade and capped, so team trophies alone never outrank the game's highest individual awards. */
+export function playerPeakEstimate(honours: number, params?: Params): GradeResult {
+  const p = P("player_peak", params);
+  const value = round1(Math.min(p.unobservedCap, honours * p.unobservedFactor));
+  return {
+    value,
+    rationale: { en: `Not observed directly: no top individual award and no season statistics on record. Estimated from career honours (${honours.toFixed(1)} × ${p.unobservedFactor}, at most ${p.unobservedCap}).`, es: `Sin observación directa: ningún gran premio individual ni estadísticas por temporada registradas. Estimado a partir del palmarés (${honours.toFixed(1)} × ${p.unobservedFactor}, como máximo ${p.unobservedCap}).` },
+    inputs: { basis: "estimate", honours },
   };
 }
 

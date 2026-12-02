@@ -260,6 +260,17 @@ runJob("grades", "computed", async () => {
   const withCareer = new Set(spells.filter((s) => !s.is_youth && !s.is_national).map((s) => s.person_id));
   // Every player with a recorded senior career is graded: in a covered squad, playing elsewhere, or retired.
   const playerIds = new Set([...spells.filter((s) => s.is_current && !s.is_national).map((s) => s.person_id), ...squads.map((s) => s.person_id), ...people.filter((p) => p.is_player && withCareer.has(p.id)).map((p) => p.id)]);
+  // Squad membership at final tournaments, where Wikidata records it.
+  const tournamentRows = await selectAll<{ person_id: number; kind: string; year: number }>("person_tournaments", "person_id, kind, year", "person_id,kind,year");
+  const tournamentsOf = new Map<number, Set<string>>();
+  for (const r of tournamentRows) tournamentsOf.set(r.person_id, (tournamentsOf.get(r.person_id) ?? new Set()).add(`${r.kind}:${r.year}`));
+  // How many of the winning nation's players we hold a squad record for, per edition: enough of them means the squad is on record.
+  const nationsOf = new Map<number, Set<number>>();
+  for (const sp of spells) if (sp.is_national && sp.team_id) nationsOf.set(sp.person_id, (nationsOf.get(sp.person_id) ?? new Set()).add(sp.team_id));
+  const recorded = new Map<string, number>();
+  for (const [personId, keys] of tournamentsOf) for (const team of nationsOf.get(personId) ?? []) for (const key of keys) recorded.set(`${team}:${key}`, (recorded.get(`${team}:${key}`) ?? 0) + 1);
+  const SQUAD_ON_RECORD = 8;
+  const squadOnRecord = (season: Season, kind: string) => (recorded.get(`${season.winner_team_id}:${kind}:${season.start_year}`) ?? 0) >= SQUAD_ON_RECORD;
   const { data: awardRows } = await db().from("person_awards").select("person_id, award, year").limit(5000);
   const awardsOf = (id: number) => { const mine = (awardRows ?? []).filter((a) => a.person_id === id); return mine.length ? { ballonDor: mine.filter((a) => a.award === "ballon_dor").map((a) => a.year as number).sort(), goldenBall: mine.filter((a) => a.award === "world_cup_golden_ball").map((a) => a.year as number).sort(), century: mine.some((a) => a.award === "player_of_the_century") } : undefined; };
   // The headline grade is the career (all-time) measure; current and popularity are published beside it, not blended in.
@@ -292,16 +303,27 @@ runJob("grades", "computed", async () => {
     // A spell with no end date that is not the current one is taken as a single season, not as lasting until today.
     const endOf = (s: Spell) => s.end_year ?? (s.is_current ? THIS_YEAR + 1 : s.start_year! + 1);
     const wonAtClubs = (list: Season[]) => clubSpells.reduce((a, s) => a + (s.team_id && s.start_year ? wonDuring(list, s.team_id, s.start_year, endOf(s)) : 0), 0);
-    const wonWithNation = (list: Season[]) => national.reduce((a, s) => a + (s.team_id && s.start_year ? wonTournament(list, s.team_id, s.start_year, s.end_year ?? THIS_YEAR) : 0), 0);
+    // Where the winning squad is on record, a title counts only for the players in it. Editions without squad records fall back to the dates of the international career.
+    const squads = tournamentsOf.get(id);
+    const wonWithNation = (list: Season[], kind: "world_cup" | "continental") => list.filter((season) => {
+      if (season.winner_team_id === null) return false;
+      const spellsThere = national.filter((s) => s.team_id === season.winner_team_id && s.start_year);
+      if (spellsThere.length === 0) return false;
+      if (squadOnRecord(season, kind)) return squads?.has(`${kind}:${season.start_year}`) ?? false;
+      return spellsThere.some((s) => season.start_year >= s.start_year! && season.start_year <= (s.end_year ?? THIS_YEAR));
+    }).length;
     const starts = senior.map((s) => s.start_year).filter((y): y is number => y !== null);
 
     put("player", id, "form", F.playerForm({ clubName: club?.name ?? null, position: person.position, seasons: lines.slice(0, 2) }, params("player", "form")));
     put("player", id, "honours", F.playerHonours({
       clubApps: careerApps, clubGoals: careerGoals, caps, intlGoals: national.reduce((a, s) => a + (s.goals ?? 0), 0),
       leagueTitles: wonAtClubs(topLeagueSeasons), clTitles: wonAtClubs(clSeasons) + wonAtClubs(libertadoresSeasons), elTitles: wonAtClubs(secondTierSeasons), domesticCups: wonAtClubs(domesticCupSeasons), clubWorld: wonAtClubs(worldSeasons),
-      worldCups: wonWithNation(wcSeasons), continentalTitles: wonWithNation(contSeasons),
+      worldCups: wonWithNation(wcSeasons, "world_cup"), continentalTitles: wonWithNation(contSeasons, "continental"),
     }, params("player", "honours")));
     put("player", id, "peak", F.playerPeak({ position: person.position, seasons: lines, careerApps, careerGoals, awards: awardsOf(id) }, params("player", "peak")));
+    // No direct evidence of the peak: estimate it from honours, capped, rather than let honours and longevity carry the whole grade.
+    const honoursNow = got("player", id, "honours");
+    if (got("player", id, "peak") === null && honoursNow !== null) put("player", id, "peak", F.playerPeakEstimate(honoursNow, params("player", "peak")));
     const lastYear = person.retired ? Math.max(...senior.map((s) => s.end_year ?? s.start_year ?? 0)) : THIS_YEAR;
     put("player", id, "longevity", F.playerLongevity({ apps: careerApps + caps, years: starts.length ? Math.max(0, (lastYear || THIS_YEAR) - Math.min(...starts)) : null }, params("player", "longevity")));
     put("player", id, "popularity", F.popularity("player_popularity", { social: socialBy.get(`player:${id}`) ?? null, pageviews: pageviewsBy.get(`player:${id}`) ?? null, languages: lang("player", id) }, params("player", "popularity")));
