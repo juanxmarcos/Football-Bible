@@ -14,6 +14,8 @@ import { qid, sparql } from "./lib/wikidata";
 
 const photosOnly = process.argv.includes("--photos-only");
 const crestsOnly = process.argv.includes("--crests-only");
+/** Only the top-up of crests and logos from Wikipedia lead images, for clubs added since the last full run. */
+const wikipediaOnly = process.argv.includes("--wikipedia-only");
 const COMPETITIONS: [slug: string, code: string, season: number][] = [
   ["premier-league", "PL", CURRENT_SEASON_START], ["la-liga", "PD", CURRENT_SEASON_START], ["serie-a", "SA", CURRENT_SEASON_START],
   ["bundesliga", "BL1", CURRENT_SEASON_START], ["ligue-1", "FL1", CURRENT_SEASON_START], ["champions-league", "CL", CURRENT_SEASON_START],
@@ -138,8 +140,8 @@ async function importPhotos(): Promise<Record<string, number>> {
 }
 
 runJob("images", "football-data+commons", async () => ({
-  ...(photosOnly ? {} : await importCrests()),
-  ...(photosOnly ? {} : await importCompetitionLogos()),
+  ...(photosOnly || wikipediaOnly ? {} : await importCrests()),
+  ...(photosOnly || wikipediaOnly ? {} : await importCompetitionLogos()),
   ...(photosOnly || process.argv.includes("--no-wikipedia") ? {} : await importWikipediaEmblems()),
-  ...(crestsOnly ? {} : await importPhotos()),
+  ...(crestsOnly || wikipediaOnly ? {} : await importPhotos()),
 }));
