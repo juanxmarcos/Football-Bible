@@ -5,14 +5,75 @@ import { getClub } from "./clubs";
 import { getEntityGrades, getGradeConfig, type EntityType, type GradeLabel } from "./grades";
 import { getNationalTeam } from "./national";
 import { getPerson } from "./people";
-import { getPersonBanner, getTeamBanner, getTeamPhotoBanner, unwrap, type TeamBanner as Banner } from "./shared";
+import { getPersonBanner, getTeamBanner, getTeamPhotoBanner, getTranslations, unwrap, type TeamBanner as Banner } from "./shared";
 import { supabasePublic } from "@/lib/supabase/public";
 
 /** One row of the comparison: a label and one value per entity. `better` says which direction wins the highlight. */
 export type CompareRow = { label: string; /** Section of the table the row belongs to. */ group?: "profile" | "honours" | "h2h" | "output"; values: (string | number | null)[]; better: "high" | "low" | null; isGrade?: boolean; isOverall?: boolean };
 const DOMESTIC_CUPS = new Set(["fa-cup", "efl-cup", "copa-del-rey", "coppa-italia", "dfb-pokal", "coupe-de-france", "taca-de-portugal", "knvb-cup", "copa-do-brasil"]);
 
-export type Comparison = { type: EntityType; entities: { id: number; name: string; slug: string; subtitle: string | null; photo: string | null; banner: Banner | null }[]; facts: CompareRow[]; grades: CompareRow[]; labels: GradeLabel[] };
+export type Comparison = { type: EntityType; entities: { id: number; name: string; slug: string; subtitle: string | null; photo: string | null; banner: Banner | null }[]; facts: CompareRow[]; grades: CompareRow[]; labels: GradeLabel[]; /** Only when exactly two are compared. */ headToHead: HeadToHead | null };
+
+export type H2HMatch = { id: number; date: string; competition: string; season: string; home: string; away: string; homeScore: number; awayScore: number; /** Which of the two compared sides was at home. */ homeSide: 0 | 1; /** The side that won, or null for a draw. */ winner: 0 | 1 | null };
+export type HeadToHead = { played: number; wins: [number, number]; draws: number; goals: [number, number]; matches: H2HMatch[]; /** For people: the matches are between their teams while both were there. */ viaTeams: boolean };
+
+type Window = { a: number; b: number; from?: string; to?: string };
+
+/**
+ * Teams: every finished match between the two. Players and managers: every finished match between the teams
+ * they were at, in the period both were there (spell dates, or whole years where only the year is known).
+ */
+async function getHeadToHead(locale: Locale, type: EntityType, first: { id: number }, second: { id: number }): Promise<HeadToHead | null> {
+  const windows: Window[] = [];
+  if (type === "club" || type === "national_team") windows.push({ a: first.id, b: second.id });
+  else {
+    const table = type === "player" ? "player_spells" : "manager_spells";
+    const today = new Date().toISOString().slice(0, 10);
+    const spells = unwrap(await supabasePublic.from(table).select(`person_id, team_id, start_date, end_date, start_year, end_year, is_current${type === "player" ? ", is_youth" : ""}`).in("person_id", [first.id, second.id]).not("team_id", "is", null).limit(400), "head to head spells") as unknown as { person_id: number; team_id: number; start_date: string | null; end_date: string | null; start_year: number | null; end_year: number | null; is_current: boolean; is_youth?: boolean }[];
+    const span = (x: (typeof spells)[number]) => {
+      const from = x.start_date ?? (x.start_year ? `${x.start_year}-01-01` : null);
+      const to = x.end_date ?? (x.end_year ? `${x.end_year}-12-31` : x.is_current ? today : x.start_year ? `${x.start_year + 1}-12-31` : null);
+      return from && to ? { from, to } : null;
+    };
+    for (const x of spells.filter((sp) => sp.person_id === first.id && !sp.is_youth)) for (const y of spells.filter((sp) => sp.person_id === second.id && !sp.is_youth)) {
+      const sx = span(x), sy = span(y);
+      if (!sx || !sy || x.team_id === y.team_id) continue;
+      const from = sx.from > sy.from ? sx.from : sy.from, to = sx.to < sy.to ? sx.to : sy.to;
+      if (from <= to) windows.push({ a: x.team_id, b: y.team_id, from, to });
+    }
+  }
+  if (windows.length === 0) return null;
+  type Row = { id: number; match_date: string; home_team_id: number; away_team_id: number; home_score: number; away_score: number; home_score_et: number | null; away_score_et: number | null; home_pens: number | null; away_pens: number | null; seasons: { label: string; competitions: { id: number; name: string } } };
+  const found = new Map<number, Row & { side0: number }>();
+  for (const w of windows.slice(0, 40)) {
+    let query = supabasePublic.from("matches").select("id, match_date, home_team_id, away_team_id, home_score, away_score, home_score_et, away_score_et, home_pens, away_pens, seasons!inner(label, competitions!inner(id, name))")
+      .eq("status", "finished").not("home_score", "is", null).not("away_score", "is", null)
+      .or(`and(home_team_id.eq.${w.a},away_team_id.eq.${w.b}),and(home_team_id.eq.${w.b},away_team_id.eq.${w.a})`);
+    if (w.from) query = query.gte("match_date", w.from);
+    if (w.to) query = query.lte("match_date", w.to);
+    for (const row of unwrap(await query.order("match_date", { ascending: false }).limit(1000), "head to head matches") as unknown as Row[]) if (!found.has(row.id)) found.set(row.id, { ...row, side0: w.a });
+  }
+  if (found.size === 0) return type === "club" || type === "national_team" ? null : { played: 0, wins: [0, 0], draws: 0, goals: [0, 0], matches: [], viaTeams: true };
+  const rows = [...found.values()].sort((x, y) => (x.match_date < y.match_date ? 1 : -1));
+  const teamIds = [...new Set(rows.flatMap((r) => [r.home_team_id, r.away_team_id]))];
+  const teams = unwrap(await supabasePublic.from("teams").select("id, name").in("id", teamIds), "head to head teams");
+  const teamTr = await getTranslations("team", teamIds, locale);
+  const compTr = await getTranslations("competition", [...new Set(rows.map((r) => r.seasons.competitions.id))], locale);
+  const nameOf = (id: number) => teamTr.get(id)?.name ?? teams.find((x) => x.id === id)?.name ?? "";
+  const out: HeadToHead = { played: rows.length, wins: [0, 0], draws: 0, goals: [0, 0], matches: [], viaTeams: type === "player" || type === "manager" };
+  for (const r of rows) {
+    const homeSide: 0 | 1 = r.home_team_id === r.side0 ? 0 : 1;
+    // Extra time counts in the score; a shoot-out decides the winner but adds no goals.
+    const home = r.home_score_et ?? r.home_score, away = r.away_score_et ?? r.away_score;
+    const homeWon = home > away || (home === away && r.home_pens !== null && r.away_pens !== null && r.home_pens > r.away_pens);
+    const awayWon = away > home || (home === away && r.home_pens !== null && r.away_pens !== null && r.away_pens > r.home_pens);
+    const winner: 0 | 1 | null = homeWon ? homeSide : awayWon ? ((1 - homeSide) as 0 | 1) : null;
+    if (winner === null) out.draws++; else out.wins[winner]++;
+    out.goals[homeSide] += home; out.goals[(1 - homeSide) as 0 | 1] += away;
+    out.matches.push({ id: r.id, date: r.match_date, competition: compTr.get(r.seasons.competitions.id)?.name ?? r.seasons.competitions.name, season: r.seasons.label, home: nameOf(r.home_team_id), away: nameOf(r.away_team_id), homeScore: home, awayScore: away, homeSide, winner });
+  }
+  return out;
+}
 
 export async function getComparison(locale: Locale, type: EntityType, slugs: string[]): Promise<Comparison | null> {
   "use cache";
@@ -88,18 +149,8 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
   if (loaded.some((e) => e === null)) return null;
   const entities = loaded as Loaded[];
 
-  // Head to head: how often each side has beaten the other(s) in the matches we hold.
-  if (type === "club" || type === "national_team") {
-    const ids = entities.map((e) => e.id);
-    const wins = new Map(ids.map((id) => [id, 0]));
-    let draws = 0, games = 0;
-    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
-      const r = unwrap(await supabasePublic.rpc("head_to_head", { p_a: ids[i], p_b: ids[j] }), "head to head")[0] as { a_wins: number; b_wins: number; draws: number } | undefined;
-      if (!r) continue;
-      wins.set(ids[i], wins.get(ids[i])! + r.a_wins); wins.set(ids[j], wins.get(ids[j])! + r.b_wins); draws += r.draws; games += r.a_wins + r.b_wins + r.draws;
-    }
-    for (const e of entities) { e.facts[t.compareRows.winsAgainst] = games ? wins.get(e.id)! : null; e.facts[t.compareRows.drawsAgainst] = games ? draws : null; }
-  }
+  // Head to head: every match between the two sides that we hold, and the record they add up to.
+  const h2h = entities.length === 2 ? await getHeadToHead(locale, type, entities[0], entities[1]) : null;
 
   // Honours of players and managers: the same counts the grades use, plus Ballons d'Or from the verified list.
   if (type === "player" || type === "manager") {
@@ -149,5 +200,5 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
     label: c.name, isGrade: true, isOverall: c.isOverall, better: "high",
     values: all.map((g) => (c.isOverall ? g?.overall?.value : g?.categories.find((x) => x.key === c.key)?.value) ?? null),
   }));
-  return { type, entities: entities.map(({ id, name, slug, subtitle, photo }, i) => ({ id, name, slug, subtitle, photo: photo ?? null, banner: banners[i] })), facts: shown, grades, labels };
+  return { type, entities: entities.map(({ id, name, slug, subtitle, photo }, i) => ({ id, name, slug, subtitle, photo: photo ?? null, banner: banners[i] })), facts: shown, grades, labels, headToHead: h2h };
 }

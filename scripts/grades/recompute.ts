@@ -228,6 +228,10 @@ runJob("grades", "computed", async () => {
     }, params("club", "legends")));
   }
 
+  // Managers whose trophy list has been read, and the years of the national-team titles it names.
+  const listedManagers = new Set(metrics.filter((m) => m.entity_type === "manager" && m.metric === "trophies_total").map((m) => m.entity_id));
+  const nationalYears = new Set(metrics.filter((m) => m.entity_type === "manager" && m.metric.startsWith("trophy_year:")).map((m) => `${m.entity_id}:${m.metric.slice("trophy_year:".length)}`));
+
   // ---------- players ----------
   const personById = new Map(people.map((p) => [p.id, p]));
   const spellsByPerson = new Map<number, Spell[]>();
@@ -401,6 +405,10 @@ runJob("grades", "computed", async () => {
     let currentJob: { teamName: string; played: number; won: number; drawn: number; lost: number; expectedPpg: number | null } | null = null;
     const managed = new Set<number>();
     const primeWins: F.PrimeWin[] = [];
+    // A trophy counts once however many overlapping spells cover it.
+    const credited = new Set<number>();
+    const creditedPrime = new Set<number>();
+    const once = (set: Set<number>) => (x: Season) => (set.has(x.id) ? false : (set.add(x.id), true));
     for (const s of dated) {
       if (!s.team_id || !s.from || !s.to) continue;
       // The same club in the five years either side of the spell: what it averaged without this manager.
@@ -421,12 +429,16 @@ runJob("grades", "computed", async () => {
       if (spell.played > 0) managed.add(s.team_id);
       if (s.is_current) currentJob = { teamName: teamById.get(s.team_id)?.name ?? s.team_name ?? "", played: spell.played, won: spell.won, drawn: spell.drawn, lost: spell.lost, expectedPpg: before.played >= 30 ? Math.round((100 * before.points) / before.played) / 100 : null };
       if (spell.played > 0 && around.played >= 30) { expectedSum += spell.played * (around.points / around.played); expectedWeight += spell.played; }
-      const during = (list: Season[]) => list.filter((x) => x.winner_team_id === s.team_id && seasonEnd(x) >= s.from! && seasonEnd(x) <= s.to!).length;
-      const wonHere = (list: Season[], kind: F.PrimeWin["kind"]) => { for (const x of list) if (x.winner_team_id === s.team_id && seasonEnd(x) >= s.from! && seasonEnd(x) <= s.to!) primeWins.push({ year: x.end_year, kind }); };
-      wonHere(topLeagueSeasons, "league"); wonHere(clSeasons, "top"); wonHere(libertadoresSeasons, "top"); wonHere(secondTierSeasons, "second"); wonHere(domesticCupSeasons, "cup"); wonHere(worldSeasons, "world"); wonHere(wcSeasons, "worldCup"); wonHere(contSeasons, "national");
+      const named = (kind: "world_cup" | "continental") => (x: Season) => !listedManagers.has(id) || nationalYears.has(`${id}:${kind}:${x.start_year}`) || nationalYears.has(`${id}:${kind}:${x.end_year}`);
+      const during = (list: Season[]) => list.filter((x) => x.winner_team_id === s.team_id && seasonEnd(x) >= s.from! && seasonEnd(x) <= s.to!).filter(once(credited)).length;
+      const wonHere = (list: Season[], kind: F.PrimeWin["kind"]) => { for (const x of list) if (x.winner_team_id === s.team_id && seasonEnd(x) >= s.from! && seasonEnd(x) <= s.to! && once(creditedPrime)(x)) primeWins.push({ year: x.end_year, kind }); };
+      wonHere(topLeagueSeasons, "league"); wonHere(clSeasons, "top"); wonHere(libertadoresSeasons, "top"); wonHere(secondTierSeasons, "second"); wonHere(domesticCupSeasons, "cup"); wonHere(worldSeasons, "world"); wonHere(wcSeasons.filter(named("world_cup")), "worldCup"); wonHere(contSeasons.filter(named("continental")), "national");
       titles.leagueTitles += during(topLeagueSeasons); titles.clTitles += during(clSeasons) + during(libertadoresSeasons); titles.elTitles += during(secondTierSeasons);
       titles.domesticCups += during(domesticCupSeasons); titles.clubWorld += during(worldSeasons);
-      titles.worldCups += during(wcSeasons); titles.continentalTitles += during(contSeasons);
+      // National-team titles: where the manager's own trophy list has been read, only the tournaments it names count.
+      // (Spell dates alone credited Parreira with four World Cups.)
+      const duringNamed = (list: Season[], kind: "world_cup" | "continental") => list.filter((x) => x.winner_team_id === s.team_id && seasonEnd(x) >= s.from! && seasonEnd(x) <= s.to! && named(kind)(x)).filter(once(credited)).length;
+      titles.worldCups += duringNamed(wcSeasons, "world_cup"); titles.continentalTitles += duringNamed(contSeasons, "continental");
     }
     put("manager", id, "results", F.managerResults({ ...record, expectedPpg: expectedWeight >= record.played / 2 && expectedWeight > 0 ? Math.round((100 * expectedSum) / expectedWeight) / 100 : null }, params("manager", "results")));
     put("manager", id, "prime", F.primeEra("manager_prime", primeWins, params("manager", "prime")));

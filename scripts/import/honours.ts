@@ -25,6 +25,10 @@ function strip(text: string): string {
 }
 
 /** Adds one list line ("* [[Competition]]: years") to the tally, if it is a trophy. */
+/** Years of World Cup and continental championship wins seen while reading a list, by competition name. */
+export const tournamentYears = new Map<string, number[]>();
+const NATIONAL_TOURNAMENT = /FIFA World Cup$|Copa Am[ée]rica|European Championship|Asian Cup|Africa(?:n)? Cup of Nations|Gold Cup/i;
+
 function count(line: string, out: Map<string, number>): void {
   if (!line.startsWith("*") || /runner|third|fourth|finalist|bronze|silver/i.test(line.split(":")[0])) return;
   // "[[Competition]]: years" or, without a link, "Competition: years".
@@ -37,7 +41,10 @@ function count(line: string, out: Map<string, number>): void {
   // Years listed after "runner-up" on the same line are not wins.
   const wins = (m[3].split(/runner|third place|finalist/i)[0].replace(/\[\[[^\]|]*\|/g, "").match(/(?:18|19|20)\d\d(?:[–-]\d{2,4})?/g) ?? []).length || 1;
   // A line that reads like a record ("Most goals in…") is not a trophy.
-  if (name && name.length < 80 && !/^(?:the )?(?:most|best|longest|first|only|fastest|youngest|oldest|highest|record)\b/i.test(name)) out.set(name, (out.get(name) ?? 0) + wins);
+  if (name && name.length < 80 && !/^(?:the )?(?:most|best|longest|first|only|fastest|youngest|oldest|highest|record)\b/i.test(name)) {
+    out.set(name, (out.get(name) ?? 0) + wins);
+    if (NATIONAL_TOURNAMENT.test(name)) tournamentYears.set(name, [...(tournamentYears.get(name) ?? []), ...(m[3].split(/runner|third place|finalist/i)[0].replace(/\[\[[^\]|]*\|/g, "").match(/(?:18|19|20)\d\d/g) ?? []).map(Number)]);
+  }
 }
 
 /** Team trophies listed in an article: competition name and number of wins, summed over all teams. */
@@ -56,15 +63,16 @@ export function parseHonours(wikitext: string, role: "player" | "manager" = "pla
     // The part of the list headed "Manager" (or "Coach"). An article with no such heading and no "Player" heading is a
     // manager who never played at this level, so the whole list is his.
     const hasManager = /^(?:=+|'{3}|;)[^\n]*(?:manager|coach)/im.test(body), hasPlayer = /^(?:=+|'{3}|;)\s*(?:as (?:a )?)?player/im.test(body);
-    let inManager = !hasManager && !hasPlayer, individual = false;
+    let inManager = !hasManager && !hasPlayer, individual = false, managerLevel = 99;
     for (const raw of body.split("\n")) {
       const line = raw.trim();
       const heading = /^=+/.test(line) || HEADING.test(line);
       if (heading) {
         // Trophies won as somebody's assistant are not his.
         if (/assistant/i.test(line)) inManager = false;
-        else if (/manager|coach/i.test(line) && !NOT_TEAM.test(line)) { inManager = true; if (/^=+/.test(line)) individual = false; }
-        else if (/^(?:=+|'{3}|;)\s*(?:as (?:a )?)?player/i.test(line) || (/^=+/.test(line) && hasManager)) inManager = false;
+        else if (/manager|coach/i.test(line) && !NOT_TEAM.test(line)) { inManager = true; if (/^=+/.test(line)) { individual = false; managerLevel = line.match(/^=+/)![0].length; } }
+        // A heading at the same level as "Manager" (or above it) ends that part; deeper ones ("Club", "International") are inside it.
+        else if (/^(?:=+|'{3}|;)\s*(?:as (?:a )?)?player/i.test(line) || (/^=+/.test(line) && hasManager && line.match(/^=+/)![0].length <= managerLevel)) inManager = false;
         // Once individual honours start, nothing counts until a new "=" section.
         if (NOT_TEAM.test(line)) individual = true; else if (/^=+/.test(line) && !/manager|coach/i.test(line)) individual = false;
         continue;
@@ -146,7 +154,8 @@ if (require.main === module) runJob("honours", "wikipedia", async () => {
     people = (await db().from("people").select("id, wikipedia_en").eq("slug", onlySlug)).data ?? [];
   } else {
     const { data: headline } = await db().from("grade_categories").select("id").eq("entity_type", ROLE).eq("is_overall", true).single();
-    const { data: top } = await db().from("grades").select("entity_id").eq("entity_type", ROLE).eq("category_id", headline!.id).not("value", "is", null).order("value", { ascending: false }).order("entity_id").range(OFFSET, OFFSET + Math.min(LIMIT, 1000) - 1);
+    const { data: top, error: topError } = await db().from("grades").select("entity_id").eq("entity_type", ROLE).eq("category_id", headline!.id).not("value", "is", null).order("value", { ascending: false }).order("entity_id").range(OFFSET, OFFSET + Math.min(LIMIT, 1000) - 1);
+    if (topError) throw new Error(`could not list who to read: ${topError.message}`);
     const ids = (top ?? []).map((g) => g.entity_id as number);
     people = [];
     for (let i = 0; i < ids.length; i += 200) people.push(...((await db().from("people").select("id, wikipedia_en").in("id", ids.slice(i, i + 200))).data ?? []));
@@ -163,14 +172,17 @@ if (require.main === module) runJob("honours", "wikipedia", async () => {
       await upsert("entity_metrics", rows.map((r) => ({ entity_type: "player", entity_id: p.id, ...r, as_of: today, source: "wikipedia" })), "entity_type,entity_id,metric");
       stats.with_career++;
     }
+    tournamentYears.clear();
     const honours = text ? parseHonours(text, ROLE) : new Map<string, number>();
     // What an earlier reading stored is cleared first, so a corrected reading never leaves old rows behind.
-    await db().from("entity_metrics").delete().eq("entity_type", ROLE).eq("entity_id", p.id).or("metric.like.trophy:%,metric.eq.trophies_total");
+    await db().from("entity_metrics").delete().eq("entity_type", ROLE).eq("entity_id", p.id).or("metric.like.trophy:%,metric.like.trophy_year:%,metric.eq.trophies_total");
     if (honours.size === 0) continue;
     const total = [...honours.values()].reduce((a, n) => a + n, 0);
     await upsert("entity_metrics", [
       { entity_type: ROLE, entity_id: p.id, metric: "trophies_total", value: total, as_of: today, source: "wikipedia" },
       ...[...honours].map(([name, n]) => ({ entity_type: ROLE, entity_id: p.id, metric: `trophy:${name}`, value: n, as_of: today, source: "wikipedia" })),
+      // For managers, the year of each national-team title, so the grades credit exactly those tournaments.
+      ...(ROLE === "manager" ? [...tournamentYears].flatMap(([name, years]) => [...new Set(years)].map((year) => ({ entity_type: ROLE, entity_id: p.id, metric: `trophy_year:${/World Cup/i.test(name) ? "world_cup" : "continental"}:${year}`, value: 1, as_of: today, source: "wikipedia" }))) : []),
     ], "entity_type,entity_id,metric");
     stats.with_honours++; stats.trophies += total;
   }

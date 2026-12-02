@@ -8,7 +8,7 @@ import { PersonBadge, TeamBadge } from "@/components/TeamLink";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
 import { getComparison, type CompareRow } from "@/lib/data/compare";
 import { getRanking } from "@/lib/data/grades";
-import { formatNumber } from "@/lib/format";
+import { formatDate, formatNumber } from "@/lib/format";
 import { pageMetadata } from "@/lib/seo";
 import { TYPE_SEGMENTS, urls, type TypeSegment } from "@/lib/urls";
 
@@ -115,6 +115,7 @@ export default async function MatchupPage({ params }: Props) {
     );
   }
 
+  const h2h = comparison.headToHead;
   // How many contested rows each side leads (a tie counts for both).
   const contested = [...comparison.grades.filter((g) => g.isOverall), ...comparison.facts].filter((r) => winners(r).size > 0);
   const tally = comparison.entities.map((_, i) => contested.filter((r) => winners(r).has(i)).length);
@@ -154,11 +155,66 @@ export default async function MatchupPage({ params }: Props) {
           {section(t.grades.overall, comparison.grades)}
           {section(t.compareRows.sectionHonours, facts("honours"), comparison.type === "player" || comparison.type === "manager" ? t.compareRows.honoursNote : undefined)}
           {section(t.compareRows.sectionOutput, facts("output"), t.compareRows.outputNote)}
-          {section(t.compareRows.sectionH2h, facts("h2h"), t.compareRows.h2hNote)}
           {section(t.compareRows.sectionProfile, facts("profile"))}
         </table>
       </div>
       <p className="mt-2 text-xs text-muted"><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-accent/30 align-middle" /> {t.grades.best}. <Link href={urls.howWeGrade(lang)} className="text-accent hover:underline">{t.nav.howWeGrade} →</Link></p>
+      {h2h && (
+        <section className="mt-8" aria-labelledby="head-to-head">
+          <h2 id="head-to-head" className="display mb-1 text-2xl">{t.compareRows.sectionH2h}</h2>
+          <p className="mb-3 max-w-3xl text-xs leading-relaxed text-muted">{h2h.viaTeams ? t.compareRows.h2hPeopleNote : t.compareRows.h2hNote}</p>
+          {h2h.played === 0 ? (
+            <p className="card p-4 text-sm text-muted">{t.compareRows.h2hNone}</p>
+          ) : (
+            <>
+              <div className="card overflow-hidden">
+                <div className="grid grid-cols-3 text-center">
+                  {[{ label: comparison.entities[0].name, value: h2h.wins[0], lead: h2h.wins[0] > h2h.wins[1] }, { label: t.compareRows.h2hDraws, value: h2h.draws, lead: false }, { label: comparison.entities[1].name, value: h2h.wins[1], lead: h2h.wins[1] > h2h.wins[0] }].map((cell, i) => (
+                    <div key={i} className="px-2 py-4">
+                      <p className={`display text-4xl ${cell.lead ? "text-accent" : ""}`}>{cell.value}</p>
+                      <p className="mt-1 truncate text-xs text-muted">{i === 1 ? cell.label : t.compareRows.h2hWins(cell.label)}</p>
+                    </div>
+                  ))}
+                </div>
+                {/* One bar split by share of results. */}
+                <div className="flex h-2 w-full" aria-hidden="true">
+                  <span className="bg-accent" style={{ width: `${(100 * h2h.wins[0]) / h2h.played}%` }} />
+                  <span className="bg-muted/40" style={{ width: `${(100 * h2h.draws) / h2h.played}%` }} />
+                  <span className="bg-foreground/70" style={{ width: `${(100 * h2h.wins[1]) / h2h.played}%` }} />
+                </div>
+                <dl className="grid grid-cols-3 border-t border-border text-center text-sm">
+                  <div className="px-2 py-2.5"><dt className="text-xs text-muted">{t.compareRows.h2hGoals}</dt><dd className="font-mono font-semibold tabular-nums">{h2h.goals[0]}</dd></div>
+                  <div className="px-2 py-2.5"><dt className="text-xs text-muted">{t.compareRows.h2hPlayed}</dt><dd className="font-mono font-semibold tabular-nums">{h2h.played}</dd></div>
+                  <div className="px-2 py-2.5"><dt className="text-xs text-muted">{t.compareRows.h2hGoals}</dt><dd className="font-mono font-semibold tabular-nums">{h2h.goals[1]}</dd></div>
+                </dl>
+              </div>
+              <h3 className="mb-2 mt-5 text-base font-bold tracking-tight">{t.compareRows.h2hAll(h2h.played)}</h3>
+              {/* Every meeting, newest first. The list scrolls inside its own box so a long rivalry does not push the page down. */}
+              <div className="card max-h-[32rem] overflow-auto">
+                <table className="w-full border-collapse text-sm">
+                  <thead className="sticky top-0 z-10 border-b border-border bg-surface text-xs text-muted">
+                    <tr><th scope="col" className="px-3 py-2 text-left font-medium">{t.compareRows.h2hDate}</th><th scope="col" className="px-2 py-2 text-right font-medium">{t.compareRows.h2hHome}</th><th scope="col" className="px-1 py-2 text-center font-medium">{t.compareRows.h2hScore}</th><th scope="col" className="px-2 py-2 text-left font-medium">{t.compareRows.h2hAway}</th></tr>
+                  </thead>
+                  <tbody>
+                    {h2h.matches.map((m) => {
+                      const homeWon = m.winner === m.homeSide, awayWon = m.winner !== null && m.winner !== m.homeSide;
+                      return (
+                        <tr key={m.id} className="border-b border-border last:border-0">
+                          <td className="px-3 py-2 align-top"><span className="block whitespace-nowrap font-mono text-xs tabular-nums">{formatDate(m.date, lang)}</span><span className="block max-w-[9rem] truncate text-[11px] text-muted sm:max-w-none">{m.competition} {m.season}</span></td>
+                          <td className={`px-2 py-2 text-right ${homeWon ? "font-semibold" : "text-muted"}`}>{m.home}</td>
+                          <td className="whitespace-nowrap px-1 py-2 text-center font-mono font-semibold tabular-nums">{m.homeScore}–{m.awayScore}</td>
+                          <td className={`px-2 py-2 text-left ${awayWon ? "font-semibold" : "text-muted"}`}>{m.away}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </section>
+      )}
+
       <section className="card mt-5 p-4 text-sm" aria-labelledby="rests-on">
         <h2 id="rests-on" className="mb-2 text-base font-bold tracking-tight">{t.grades.restsOnTitle}</h2>
         <ul className="list-disc space-y-1 pl-5 leading-relaxed text-muted">
