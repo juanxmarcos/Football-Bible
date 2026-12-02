@@ -5,12 +5,13 @@
  * `trophy:<competition>` per competition. Runners-up lines and individual awards are left out.
  * The same article's career statistics table gives club totals in all competitions (`career:*` metrics).
  * One request every two seconds, pages kept in .cache/honours; each player is saved as soon as he is read.
- * Usage: npm run import:honours [-- --limit=600] [-- --slug=lionel-messi]
+ * Usage: npm run import:honours [-- --limit=600 --offset=1000] [-- --slug=lionel-messi] [-- --managers]
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { db, runJob, upsert } from "./lib/db";
 
 const LIMIT = Number(process.argv.find((a) => a.startsWith("--limit="))?.split("=")[1] ?? 600);
+const OFFSET = Number(process.argv.find((a) => a.startsWith("--offset="))?.split("=")[1] ?? 0);
 const onlySlug = process.argv.find((a) => a.startsWith("--slug="))?.split("=")[1];
 const ROLE = process.argv.includes("--managers") ? "manager" : "player";
 const CACHE = ".cache/honours";
@@ -145,7 +146,7 @@ if (require.main === module) runJob("honours", "wikipedia", async () => {
     people = (await db().from("people").select("id, wikipedia_en").eq("slug", onlySlug)).data ?? [];
   } else {
     const { data: headline } = await db().from("grade_categories").select("id").eq("entity_type", ROLE).eq("is_overall", true).single();
-    const { data: top } = await db().from("grades").select("entity_id").eq("entity_type", ROLE).eq("category_id", headline!.id).not("value", "is", null).order("value", { ascending: false }).order("entity_id").limit(Math.min(LIMIT, 1000));
+    const { data: top } = await db().from("grades").select("entity_id").eq("entity_type", ROLE).eq("category_id", headline!.id).not("value", "is", null).order("value", { ascending: false }).order("entity_id").range(OFFSET, OFFSET + Math.min(LIMIT, 1000) - 1);
     const ids = (top ?? []).map((g) => g.entity_id as number);
     people = [];
     for (let i = 0; i < ids.length; i += 200) people.push(...((await db().from("people").select("id, wikipedia_en").in("id", ids.slice(i, i + 200))).data ?? []));
