@@ -43,7 +43,7 @@ runJob("retired", "wikidata", async () => {
       const born = year(f.born);
       const lastYear = Math.max(0, ...mine.map((s) => year(s.end) ?? year(s.start) ?? 0));
       const openSpell = mine.some((s) => !s.end && (year(s.start) ?? 0) >= THIS_YEAR - 6);
-      const retired = Boolean(f.died) || (born !== null && born <= THIS_YEAR - 41) || (!openSpell && lastYear < THIS_YEAR - 2);
+      const retired = Boolean(f.died) || (born !== null && born <= THIS_YEAR - 41) || (!openSpell && lastYear <= THIS_YEAR - 2);
       let slug = slugify(f.name) || `person-${q.toLowerCase()}`;
       if (usedSlugs.has(slug) && born) slug = `${slug}-${born}`;
       if (usedSlugs.has(slug)) slug = `${slug}-${q.toLowerCase()}`;
