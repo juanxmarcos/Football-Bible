@@ -384,6 +384,44 @@ runJob("open-archive", "github-datasets", async () => {
     }
   }
 
+  // ---------- Every other international: friendlies, qualifiers and smaller tournaments ----------
+  // Stored as three background competitions with one season per calendar year, results only (no tables or
+  // "stage reached"), so head-to-head records between national teams are complete. Run on request:
+  //   npm run import:open-archive -- --only=all-internationals
+  if (only === "all-internationals") {
+    const HELD = new Set(["FIFA World Cup", "Copa América", "UEFA Euro", "Confederations Cup", "African Cup of Nations", "Gold Cup", "AFC Asian Cup"]);
+    const BUCKETS = [
+      { slug: "international-friendlies", name: "International friendlies", es: "Amistosos internacionales", sort: 900, test: (t: string) => t === "Friendly" },
+      { slug: "international-qualifiers", name: "International qualifiers", es: "Fases de clasificación", sort: 901, test: (t: string) => /qualification/i.test(t) },
+      { slug: "other-internationals", name: "Other international tournaments", es: "Otros torneos internacionales", sort: 902, test: (t: string) => t !== "Friendly" && !/qualification/i.test(t) && !HELD.has(t) },
+    ];
+    const results = (await csv("martj42/international_results/master/results.csv")).filter((r) => r.home_score !== "NA" && r.home_score !== "" && Number(r.date.slice(0, 4)) >= FROM);
+    const shootouts = await csv("martj42/international_results/master/shootouts.csv");
+    const shootoutWinner = new Map(shootouts.map((x) => [`${x.date}|${x.home_team}|${x.away_team}`, x.winner]));
+    // Only teams we already hold: the dataset also has island, regional and unrecognised sides, which would each need a page.
+    const known = (name: string) => nationByName.get(NATION_ALIASES[name.toLowerCase()] ?? name.toLowerCase());
+    for (const bucket of BUCKETS) {
+      await upsert("competitions", [{ slug: bucket.slug, name: bucket.name, kind: "international", team_kind: "national", sort_order: bucket.sort, format_summary: "Results only." }], "slug");
+      const { data: competition } = await db().from("competitions").select("id").eq("slug", bucket.slug).single();
+      await upsert("translations", [{ entity_type: "competition", entity_id: competition!.id, locale: "es", name: bucket.es, slug: bucket.slug }], "entity_type,entity_id,locale");
+      const mine = results.filter((r) => bucket.test(r.tournament) && known(r.home_team) && known(r.away_team));
+      const years = [...new Set(mine.map((r) => Number(r.date.slice(0, 4))))].sort();
+      await upsert("seasons", years.map((year) => ({ competition_id: competition!.id, slug: String(year), label: String(year), start_year: year, end_year: year, start_date: `${year}-01-01`, end_date: `${year}-12-31`, is_current: false, format: "knockout", detail_level: "full", source: SOURCE })), "competition_id,slug");
+      const seasonId = new Map((((await db().from("seasons").select("id, start_year").eq("competition_id", competition!.id).limit(1000)).data ?? []) as { id: number; start_year: number }[]).map((x) => [x.start_year, x.id]));
+      const rows = mine.map((r) => {
+        const winner = shootoutWinner.get(`${r.date}|${r.home_team}|${r.away_team}`);
+        return {
+          season_id: seasonId.get(Number(r.date.slice(0, 4)))!, stage_id: null, round: r.tournament === "Friendly" ? null : r.tournament, match_date: r.date, home_team_id: known(r.home_team)!, away_team_id: known(r.away_team)!, status: "finished",
+          home_score: Number(r.home_score), away_score: Number(r.away_score), home_pens: winner ? (winner === r.home_team ? 1 : 0) : null, away_pens: winner ? (winner === r.home_team ? 0 : 1) : null,
+          venue: r.city ? `${r.city}, ${r.country}` : null, source: SOURCE, source_key: `oa/${bucket.slug}/${r.date}/${slugify(r.home_team)}-${slugify(r.away_team)}`,
+        };
+      });
+      stats.matches += await upsert("matches", [...new Map(rows.map((r) => [r.source_key, r])).values()], "source,source_key");
+      stats.seasons += years.length;
+      console.log(`open-archive: ${bucket.slug} ${rows.length} matches in ${years.length} years`);
+    }
+  }
+
   // ---------- Champions League ----------
   if (!only || only === "champions") {
     const rows = (await csv("jalapic/engsoccerdata/master/data-raw/champs.csv")).filter((r) => Number(r.Season) >= FROM && !/^Q-/.test(r.round));

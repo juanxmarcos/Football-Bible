@@ -17,6 +17,7 @@ export type CompetitionListItem = {
 };
 
 /** All competitions with their current season, with names in the requested locale. */
+/** Competitions for browsing. The results-only background ones (friendlies, qualifiers; sort order 900 and up) are left out. */
 export async function listCompetitions(locale: Locale): Promise<CompetitionListItem[]> {
   "use cache";
   cacheLife("hours");
@@ -25,7 +26,7 @@ export async function listCompetitions(locale: Locale): Promise<CompetitionListI
   const data = unwrap(
     await supabasePublic.from("competitions")
       .select("id, slug, name, kind, team_kind, country_id, founded_year, sort_order, logo_url, seasons(label, slug, is_current)")
-      .eq("seasons.is_current", true).order("sort_order"),
+      .eq("seasons.is_current", true).lt("sort_order", 900).order("sort_order"),
     "listCompetitions",
   );
   const tr = await getTranslations("competition", data.map((c) => c.id), locale);
