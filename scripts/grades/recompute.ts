@@ -270,7 +270,9 @@ runJob("grades", "computed", async () => {
   const recorded = new Map<string, number>();
   for (const [personId, keys] of tournamentsOf) for (const team of nationsOf.get(personId) ?? []) for (const key of keys) recorded.set(`${team}:${key}`, (recorded.get(`${team}:${key}`) ?? 0) + 1);
   const SQUAD_ON_RECORD = 8;
-  const squadOnRecord = (season: Season, kind: string) => (recorded.get(`${season.winner_team_id}:${kind}:${season.start_year}`) ?? 0) >= SQUAD_ON_RECORD;
+  // Editions whose full squad lists were read are on record whatever the count.
+  const fullSquads = new Set((await selectAll<{ season_id: number }>("season_squads_recorded", "season_id", "season_id")).map((r) => r.season_id));
+  const squadOnRecord = (season: Season, kind: string) => fullSquads.has(season.id) || (recorded.get(`${season.winner_team_id}:${kind}:${season.start_year}`) ?? 0) >= SQUAD_ON_RECORD;
   const { data: awardRows } = await db().from("person_awards").select("person_id, award, year").limit(5000);
   const awardsOf = (id: number) => { const mine = (awardRows ?? []).filter((a) => a.person_id === id); return mine.length ? { ballonDor: mine.filter((a) => a.award === "ballon_dor").map((a) => a.year as number).sort(), goldenBall: mine.filter((a) => a.award === "world_cup_golden_ball").map((a) => a.year as number).sort(), century: mine.some((a) => a.award === "player_of_the_century") } : undefined; };
   // The headline grade is the career (all-time) measure; current and popularity are published beside it, not blended in.
