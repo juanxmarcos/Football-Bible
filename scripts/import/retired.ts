@@ -7,6 +7,7 @@
  */
 import { db, runJob, selectAll, upsert } from "./lib/db";
 import { slugify } from "./lib/slug";
+import extraPlayers from "../../data/mappings/extra-players.json";
 import { chunk, day, NOT_SENIOR, personFacts, playerCareers, position, year } from "./lib/wikidata-people";
 
 const LIMIT = Number(process.argv.find((a) => a.startsWith("--limit="))?.split("=")[1] ?? 100000);
@@ -23,7 +24,14 @@ runJob("retired", "wikidata", async () => {
   const languages = new Map<string, number>();
   for (const a of alumni) languages.set(a.wikidata_id, Math.max(languages.get(a.wikidata_id) ?? 0, a.wikipedia_languages));
   // Best known first, so a limited run still brings in the names readers look for.
-  const wanted = [...languages].filter(([q]) => !known.has(q)).sort((a, b) => b[1] - a[1]).slice(0, LIMIT).map(([q]) => q);
+  // Players named by hand (award winners no covered club lists) go first.
+  const extra: string[] = [];
+  for (const group of chunk(extraPlayers.titles, 40)) {
+    const res = await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&sites=enwiki&props=info&format=json&titles=${encodeURIComponent(group.join("|"))}`, { headers: { "User-Agent": "FootballBible/1.0 (https://football-bible.vercel.app)" } });
+    const body = (await res.json()) as { entities?: Record<string, unknown> };
+    extra.push(...Object.keys(body.entities ?? {}).filter((q) => /^Q\d+$/.test(q)));
+  }
+  const wanted = [...new Set([...extra.filter((q) => !known.has(q)), ...[...languages].filter(([q]) => !known.has(q)).sort((a, b) => b[1] - a[1]).slice(0, LIMIT).map(([q]) => q)])];
   const countryByQid = new Map(countries.filter((c) => c.wikidata_id).map((c) => [c.wikidata_id!, c.id]));
   const teamByQid = new Map(teams.filter((t) => t.wikidata_id).map((t) => [t.wikidata_id!, t.id]));
   const usedSlugs = new Set(existing.map((p) => p.slug));

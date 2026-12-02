@@ -6,6 +6,7 @@ import { siteConfig } from "../../../site.config";
 import { AdSlot } from "@/components/AdSlot";
 import { CompetitionGroups, CompetitionLogo } from "@/components/CompetitionGroups";
 import { TopGraded } from "@/components/TopGraded";
+import { FeaturedComparisons } from "@/components/FeaturedComparisons";
 import { getDictionary, isLocale } from "@/lib/i18n";
 import { listCompetitions } from "@/lib/data/competitions";
 import { getDefaultBanner } from "@/lib/data/shared";
@@ -54,6 +55,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
       </section>
 
       <TopGraded type="club" locale={lang} />
+      <FeaturedComparisons locale={lang} />
       <AdSlot placement="leaderboard" locale={lang} />
       <TopGraded type="player" locale={lang} />
       <TopGraded type="national_team" locale={lang} />

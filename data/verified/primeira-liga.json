@@ -1,0 +1,377 @@
+{
+ "competition": "primeira-liga",
+ "team_kind": "club",
+ "partial": true,
+ "source": "Wikipedia (list of Portuguese football champions)",
+ "url": "https://en.wikipedia.org/wiki/List_of_Portuguese_football_champions",
+ "verified_at": "2026-12-02",
+ "note": "League champions from 1934/35 to 1993/94, the seasons we hold no match results for, plus 2016/17. Winners are club slugs. Later seasons take their champion from the results.",
+ "editions": [
+  {
+   "slug": "1934-35",
+   "year": 1934,
+   "label": "1934/35",
+   "winner": "porto"
+  },
+  {
+   "slug": "1935-36",
+   "year": 1935,
+   "label": "1935/36",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1936-37",
+   "year": 1936,
+   "label": "1936/37",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1937-38",
+   "year": 1937,
+   "label": "1937/38",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1938-39",
+   "year": 1938,
+   "label": "1938/39",
+   "winner": "porto"
+  },
+  {
+   "slug": "1939-40",
+   "year": 1939,
+   "label": "1939/40",
+   "winner": "porto"
+  },
+  {
+   "slug": "1940-41",
+   "year": 1940,
+   "label": "1940/41",
+   "winner": "sporting-cp"
+  },
+  {
+   "slug": "1941-42",
+   "year": 1941,
+   "label": "1941/42",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1942-43",
+   "year": 1942,
+   "label": "1942/43",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1943-44",
+   "year": 1943,
+   "label": "1943/44",
+   "winner": "sporting-cp"
+  },
+  {
+   "slug": "1944-45",
+   "year": 1944,
+   "label": "1944/45",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1945-46",
+   "year": 1945,
+   "label": "1945/46",
+   "winner": "cf-os-belenenses"
+  },
+  {
+   "slug": "1946-47",
+   "year": 1946,
+   "label": "1946/47",
+   "winner": "sporting-cp"
+  },
+  {
+   "slug": "1947-48",
+   "year": 1947,
+   "label": "1947/48",
+   "winner": "sporting-cp"
+  },
+  {
+   "slug": "1948-49",
+   "year": 1948,
+   "label": "1948/49",
+   "winner": "sporting-cp"
+  },
+  {
+   "slug": "1949-50",
+   "year": 1949,
+   "label": "1949/50",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1950-51",
+   "year": 1950,
+   "label": "1950/51",
+   "winner": "sporting-cp"
+  },
+  {
+   "slug": "1951-52",
+   "year": 1951,
+   "label": "1951/52",
+   "winner": "sporting-cp"
+  },
+  {
+   "slug": "1952-53",
+   "year": 1952,
+   "label": "1952/53",
+   "winner": "sporting-cp"
+  },
+  {
+   "slug": "1953-54",
+   "year": 1953,
+   "label": "1953/54",
+   "winner": "sporting-cp"
+  },
+  {
+   "slug": "1954-55",
+   "year": 1954,
+   "label": "1954/55",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1955-56",
+   "year": 1955,
+   "label": "1955/56",
+   "winner": "porto"
+  },
+  {
+   "slug": "1956-57",
+   "year": 1956,
+   "label": "1956/57",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1957-58",
+   "year": 1957,
+   "label": "1957/58",
+   "winner": "sporting-cp"
+  },
+  {
+   "slug": "1958-59",
+   "year": 1958,
+   "label": "1958/59",
+   "winner": "porto"
+  },
+  {
+   "slug": "1959-60",
+   "year": 1959,
+   "label": "1959/60",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1960-61",
+   "year": 1960,
+   "label": "1960/61",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1961-62",
+   "year": 1961,
+   "label": "1961/62",
+   "winner": "sporting-cp"
+  },
+  {
+   "slug": "1962-63",
+   "year": 1962,
+   "label": "1962/63",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1963-64",
+   "year": 1963,
+   "label": "1963/64",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1964-65",
+   "year": 1964,
+   "label": "1964/65",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1965-66",
+   "year": 1965,
+   "label": "1965/66",
+   "winner": "sporting-cp"
+  },
+  {
+   "slug": "1966-67",
+   "year": 1966,
+   "label": "1966/67",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1967-68",
+   "year": 1967,
+   "label": "1967/68",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1968-69",
+   "year": 1968,
+   "label": "1968/69",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1969-70",
+   "year": 1969,
+   "label": "1969/70",
+   "winner": "sporting-cp"
+  },
+  {
+   "slug": "1970-71",
+   "year": 1970,
+   "label": "1970/71",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1971-72",
+   "year": 1971,
+   "label": "1971/72",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1972-73",
+   "year": 1972,
+   "label": "1972/73",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1973-74",
+   "year": 1973,
+   "label": "1973/74",
+   "winner": "sporting-cp"
+  },
+  {
+   "slug": "1974-75",
+   "year": 1974,
+   "label": "1974/75",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1975-76",
+   "year": 1975,
+   "label": "1975/76",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1976-77",
+   "year": 1976,
+   "label": "1976/77",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1977-78",
+   "year": 1977,
+   "label": "1977/78",
+   "winner": "porto"
+  },
+  {
+   "slug": "1978-79",
+   "year": 1978,
+   "label": "1978/79",
+   "winner": "porto"
+  },
+  {
+   "slug": "1979-80",
+   "year": 1979,
+   "label": "1979/80",
+   "winner": "sporting-cp"
+  },
+  {
+   "slug": "1980-81",
+   "year": 1980,
+   "label": "1980/81",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1981-82",
+   "year": 1981,
+   "label": "1981/82",
+   "winner": "sporting-cp"
+  },
+  {
+   "slug": "1982-83",
+   "year": 1982,
+   "label": "1982/83",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1983-84",
+   "year": 1983,
+   "label": "1983/84",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1984-85",
+   "year": 1984,
+   "label": "1984/85",
+   "winner": "porto"
+  },
+  {
+   "slug": "1985-86",
+   "year": 1985,
+   "label": "1985/86",
+   "winner": "porto"
+  },
+  {
+   "slug": "1986-87",
+   "year": 1986,
+   "label": "1986/87",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1987-88",
+   "year": 1987,
+   "label": "1987/88",
+   "winner": "porto"
+  },
+  {
+   "slug": "1988-89",
+   "year": 1988,
+   "label": "1988/89",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1989-90",
+   "year": 1989,
+   "label": "1989/90",
+   "winner": "porto"
+  },
+  {
+   "slug": "1990-91",
+   "year": 1990,
+   "label": "1990/91",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1991-92",
+   "year": 1991,
+   "label": "1991/92",
+   "winner": "porto"
+  },
+  {
+   "slug": "1992-93",
+   "year": 1992,
+   "label": "1992/93",
+   "winner": "porto"
+  },
+  {
+   "slug": "1993-94",
+   "year": 1993,
+   "label": "1993/94",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "2016-17",
+   "year": 2016,
+   "label": "2016/17",
+   "winner": "sl-benfica"
+  }
+ ]
+}
