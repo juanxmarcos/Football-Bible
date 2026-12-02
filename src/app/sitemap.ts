@@ -8,8 +8,18 @@ import { supabasePublic } from "@/lib/supabase/public";
 import { FEATURED_COMPARISONS } from "@/lib/featured";
 import { segmentOf, urls } from "@/lib/urls";
 
+/** People per sitemap file: up to four addresses each (two languages, and a few people are both player and manager), kept under the 50,000 a file may hold. */
+const PEOPLE_PER_FILE = 10000;
+
+/** One file for everything except people, then as many people files as needed. Served at /sitemap/<id>.xml. */
+export async function generateSitemaps() {
+  const people = (await listPeopleSlugs()).length;
+  return [{ id: "main" }, ...Array.from({ length: Math.max(1, Math.ceil(people / PEOPLE_PER_FILE)) }, (_, i) => ({ id: `people-${i}` }))];
+}
+
 /** Every indexable page in every language, with its alternates. */
-export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+export default async function sitemap(props: { id: Promise<string> }): Promise<MetadataRoute.Sitemap> {
+  const id = await props.id;
   const entries: MetadataRoute.Sitemap = [];
   const add = (paths: Record<Locale, string>, priority: number) => {
     for (const locale of locales) {
@@ -21,6 +31,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   };
   const both = (fn: (l: Locale) => string) => ({ en: fn("en"), es: fn("es") });
+
+  if (id.startsWith("people-")) {
+    const page = Number(id.slice("people-".length));
+    for (const person of (await listPeopleSlugs()).slice(page * PEOPLE_PER_FILE, (page + 1) * PEOPLE_PER_FILE)) {
+      if (person.isPlayer) add(both((l) => urls.player(l, person.slug)), 0.6);
+      if (person.isManager) add(both((l) => urls.manager(l, person.slug)), 0.6);
+    }
+    return entries;
+  }
 
   add(both(urls.home), 1);
   add(both(urls.competitions), 0.8);
@@ -57,11 +76,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   for (const team of teams) {
     const es = { kind: team.kind, slug: teamTr.get(team.id)?.slug ?? team.slug };
     add({ en: urls.team("en", team), es: urls.team("es", es) }, 0.7);
-  }
-
-  for (const person of await listPeopleSlugs()) {
-    if (person.isPlayer) add(both((l) => urls.player(l, person.slug)), 0.6);
-    if (person.isManager) add(both((l) => urls.manager(l, person.slug)), 0.6);
   }
 
   return entries;

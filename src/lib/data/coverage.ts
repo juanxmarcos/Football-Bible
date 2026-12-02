@@ -10,17 +10,35 @@ export async function getCoverage(locale: Locale): Promise<{ rows: CoverageRow[]
   "use cache";
   cacheLife("days");
   cacheTag("competitions");
-  // The summary scans every match. If the database is too busy to answer, the page is built from the season
-  // records alone (no match counts) rather than failing the whole build; the next refresh fills it in.
+  // The summary scans every match, so it gets eight seconds and no more. If the database is too busy, the page
+  // is built from the season records alone (cheap to read) and shown without match counts until the next refresh.
   const [summaryResult, competitions, clubs, people] = await Promise.all([
-    supabasePublic.rpc("coverage_summary"),
+    supabasePublic.rpc("coverage_summary").abortSignal(AbortSignal.timeout(8000)),
     supabasePublic.from("competitions").select("id, slug, name, kind, sort_order").order("sort_order"),
     supabasePublic.from("teams").select("id", { count: "exact", head: true }).eq("kind", "club"),
     supabasePublic.from("people").select("id", { count: "exact", head: true }),
   ]);
-  const summary = summaryResult.error ? { data: [] as unknown[], error: null } : summaryResult;
-  if (summaryResult.error) cacheLife("minutes");
-  const stats = new Map((unwrap(summary, "coverage") as { competition_id: number; seasons: number; full_seasons: number; first_full: number | null; last_full: number | null; matches: number; verified: number }[]).map((r) => [r.competition_id, r]));
+  type Summary = { competition_id: number; seasons: number; full_seasons: number; first_full: number | null; last_full: number | null; matches: number; verified: number };
+  let summaryRows = summaryResult.error ? null : (summaryResult.data as Summary[]);
+  if (!summaryRows) {
+    cacheLife("minutes");
+    const seasons: { competition_id: number; start_year: number; detail_level: string; verified_at: string | null }[] = [];
+    for (let from = 0; ; from += 1000) {
+      const page = unwrap(await supabasePublic.from("seasons").select("competition_id, start_year, detail_level, verified_at").order("id").range(from, from + 999), "coverage seasons");
+      seasons.push(...page);
+      if (page.length < 1000) break;
+    }
+    const by = new Map<number, Summary>();
+    for (const x of seasons) {
+      const row = by.get(x.competition_id) ?? { competition_id: x.competition_id, seasons: 0, full_seasons: 0, first_full: null, last_full: null, matches: 0, verified: 0 };
+      row.seasons++;
+      if (x.verified_at) row.verified++;
+      if (x.detail_level === "full") { row.full_seasons++; row.first_full = Math.min(row.first_full ?? x.start_year, x.start_year); row.last_full = Math.max(row.last_full ?? x.start_year, x.start_year); }
+      by.set(x.competition_id, row);
+    }
+    summaryRows = [...by.values()];
+  }
+  const stats = new Map(summaryRows.map((r) => [r.competition_id, r]));
   const comps = unwrap(competitions, "coverage competitions");
   const tr = await getTranslations("competition", comps.map((c) => c.id), locale);
   const rows = comps.filter((c) => stats.has(c.id)).map((c) => {
