@@ -6,7 +6,7 @@
  */
 import { db } from "../import/lib/db";
 
-type Check = { name: string; source: string; run: () => Promise<string | null> };
+type Check = { name: string; source: string; /** Too slow to run after every import; still runs before grades are published. */ slow?: boolean; run: () => Promise<string | null> };
 const seasonId = async (competition: string, slug: string) => {
   const { data: c } = await db().from("competitions").select("id").eq("slug", competition).single();
   const { data: s } = await db().from("seasons").select("id").eq("competition_id", c!.id).eq("slug", slug).maybeSingle();
@@ -54,7 +54,7 @@ const CHECKS: Check[] = [
     const { data: current } = await db().from("player_spells").select("team_name, is_loan").eq("person_id", p.id).eq("is_current", true).eq("is_national", false);
     return first(expect("position", p.position, "FW"), expect("current clubs", (current ?? []).length, 1), expect("current club", current?.[0]?.team_name, "Inter Miami CF"), expect("loan flag", current?.[0]?.is_loan, false));
   } },
-  { name: "Tournament goals add up to the score", source: "internal", run: async () => {
+  { name: "Tournament goals add up to the score", source: "internal", slow: true, run: async () => {
     // Every World Cup and Euros match that lists scorers must list exactly as many goals as were scored.
     const problems: string[] = [];
     for (const competition of ["world-cup", "european-championship"]) {
@@ -73,14 +73,22 @@ const CHECKS: Check[] = [
   } },
 ];
 
-(async () => {
-  let failed = 0;
-  for (const check of CHECKS) {
+/** Runs the checks and returns the ones that failed. */
+export async function runChecks(options: { quick?: boolean; log?: boolean } = {}): Promise<{ name: string; problem: string }[]> {
+  const failures: { name: string; problem: string }[] = [];
+  for (const check of CHECKS.filter((c) => !options.quick || !c.slow)) {
     let problem: string | null;
     try { problem = await check.run(); } catch (error) { problem = `could not run: ${(error as Error).message}`; }
-    console.log(`${problem ? "FAIL" : "ok  "}  ${check.name} [${check.source}]${problem ? ` - ${problem}` : ""}`);
-    if (problem) failed++;
+    if (options.log) console.log(`${problem ? "FAIL" : "ok  "}  ${check.name} [${check.source}]${problem ? ` - ${problem}` : ""}`);
+    if (problem) failures.push({ name: check.name, problem });
   }
-  console.log(failed ? `\n${failed} of ${CHECKS.length} checks failed. Grades were not recomputed; the published grades are unchanged.` : `\nAll ${CHECKS.length} checks passed.`);
-  process.exit(failed ? 1 : 0);
-})();
+  return failures;
+}
+
+if (require.main === module) {
+  (async () => {
+    const failures = await runChecks({ log: true });
+    console.log(failures.length ? `\n${failures.length} of ${CHECKS.length} checks failed. Grades were not recomputed; the published grades are unchanged.` : `\nAll ${CHECKS.length} checks passed.`);
+    process.exit(failures.length ? 1 : 0);
+  })();
+}

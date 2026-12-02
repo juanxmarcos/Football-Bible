@@ -61,7 +61,20 @@ export async function runJob(job: string, source: string, fn: () => Promise<Reco
     if (runId !== null) {
       await db().from("import_runs").update({ status: "ok", stats, finished_at: new Date().toISOString() }).eq("id", runId);
     }
-    await refreshSite();
+    // Publish gate: the live site is refreshed only if the known records still hold after this import.
+    // On a failure the site keeps serving what it had cached, and the run is marked for attention.
+    let failures: { name: string; problem: string }[] = [];
+    if (runId !== null && !process.argv.includes("--no-checks")) {
+      try { failures = await (await import("../../checks/data-checks")).runChecks({ quick: true }); } catch (error) { failures = [{ name: "checks", problem: `could not run: ${(error as Error).message}` }]; }
+    }
+    if (failures.length) {
+      if (runId !== null) await db().from("import_runs").update({ status: "failed", error: `checks failed after import: ${failures.map((f) => `${f.name} (${f.problem})`).join("; ")}`.slice(0, 2000) }).eq("id", runId);
+      console.error(`${job}: imported, but ${failures.length} data check(s) now fail, so the live site was NOT refreshed:`);
+      for (const f of failures) console.error(`  - ${f.name}: ${f.problem}`);
+      process.exitCode = 2;
+    } else {
+      await refreshSite();
+    }
     console.log(`${job}: done in ${((Date.now() - started) / 1000).toFixed(1)}s`, stats);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
