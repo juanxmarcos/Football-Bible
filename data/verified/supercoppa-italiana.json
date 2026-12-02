@@ -1,0 +1,144 @@
+{
+ "competition": "supercoppa-italiana",
+ "team_kind": "club",
+ "calendar_year": true,
+ "partial": true,
+ "source": "Lega Serie A",
+ "url": "https://www.legaseriea.it/",
+ "verified_at": "2026-12-02",
+ "note": "Editions up to 2014, each played in the year of its name, that the imports left without a winner.",
+ "editions": [
+  {
+   "slug": "1988",
+   "year": 1988,
+   "label": "1988",
+   "winner": "ac-milan"
+  },
+  {
+   "slug": "1990",
+   "year": 1990,
+   "label": "1990",
+   "winner": "ssc-napoli"
+  },
+  {
+   "slug": "1991",
+   "year": 1991,
+   "label": "1991",
+   "winner": "uc-sampdoria"
+  },
+  {
+   "slug": "1992",
+   "year": 1992,
+   "label": "1992",
+   "winner": "ac-milan"
+  },
+  {
+   "slug": "1993",
+   "year": 1993,
+   "label": "1993",
+   "winner": "ac-milan"
+  },
+  {
+   "slug": "1994",
+   "year": 1994,
+   "label": "1994",
+   "winner": "ac-milan"
+  },
+  {
+   "slug": "1995",
+   "year": 1995,
+   "label": "1995",
+   "winner": "juventus"
+  },
+  {
+   "slug": "1996",
+   "year": 1996,
+   "label": "1996",
+   "winner": "acf-fiorentina"
+  },
+  {
+   "slug": "1997",
+   "year": 1997,
+   "label": "1997",
+   "winner": "juventus"
+  },
+  {
+   "slug": "1998",
+   "year": 1998,
+   "label": "1998",
+   "winner": "ss-lazio"
+  },
+  {
+   "slug": "1999",
+   "year": 1999,
+   "label": "1999",
+   "winner": "parma"
+  },
+  {
+   "slug": "2000",
+   "year": 2000,
+   "label": "2000",
+   "winner": "ss-lazio"
+  },
+  {
+   "slug": "2001",
+   "year": 2001,
+   "label": "2001",
+   "winner": "as-roma"
+  },
+  {
+   "slug": "2002",
+   "year": 2002,
+   "label": "2002",
+   "winner": "juventus"
+  },
+  {
+   "slug": "2003",
+   "year": 2003,
+   "label": "2003",
+   "winner": "juventus"
+  },
+  {
+   "slug": "2004",
+   "year": 2004,
+   "label": "2004",
+   "winner": "ac-milan"
+  },
+  {
+   "slug": "2007",
+   "year": 2007,
+   "label": "2007",
+   "winner": "as-roma"
+  },
+  {
+   "slug": "2009",
+   "year": 2009,
+   "label": "2009",
+   "winner": "ss-lazio"
+  },
+  {
+   "slug": "2011",
+   "year": 2011,
+   "label": "2011",
+   "winner": "ac-milan"
+  },
+  {
+   "slug": "2012",
+   "year": 2012,
+   "label": "2012",
+   "winner": "juventus"
+  },
+  {
+   "slug": "2013",
+   "year": 2013,
+   "label": "2013",
+   "winner": "juventus"
+  },
+  {
+   "slug": "2014",
+   "year": 2014,
+   "label": "2014",
+   "winner": "ssc-napoli"
+  }
+ ]
+}

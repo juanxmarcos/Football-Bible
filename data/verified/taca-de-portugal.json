@@ -1,0 +1,59 @@
+{
+ "competition": "taca-de-portugal",
+ "team_kind": "club",
+ "partial": true,
+ "source": "FPF",
+ "url": "https://www.fpf.pt/",
+ "verified_at": "2026-12-02",
+ "note": "Seasons the imports left without a winner.",
+ "editions": [
+  {
+   "slug": "1939-40",
+   "year": 1939,
+   "label": "1939/40",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1943-44",
+   "year": 1943,
+   "label": "1943/44",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1963-64",
+   "year": 1963,
+   "label": "1963/64",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1986-87",
+   "year": 1986,
+   "label": "1986/87",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "1992-93",
+   "year": 1992,
+   "label": "1992/93",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "2013-14",
+   "year": 2013,
+   "label": "2013/14",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "2016-17",
+   "year": 2016,
+   "label": "2016/17",
+   "winner": "sl-benfica"
+  },
+  {
+   "slug": "2024-25",
+   "year": 2024,
+   "label": "2024/25",
+   "winner": "sporting-cp"
+  }
+ ]
+}

@@ -1,0 +1,72 @@
+{
+ "competition": "uefa-super-cup",
+ "team_kind": "club",
+ "calendar_year": true,
+ "partial": true,
+ "source": "UEFA",
+ "url": "https://www.uefa.com/uefasupercup/history/",
+ "verified_at": "2026-12-02",
+ "note": "Editions the imports left without a winner.",
+ "editions": [
+  {
+   "slug": "1987",
+   "year": 1987,
+   "label": "1987",
+   "winner": "porto"
+  },
+  {
+   "slug": "2003",
+   "year": 2003,
+   "label": "2003",
+   "winner": "ac-milan"
+  },
+  {
+   "slug": "2004",
+   "year": 2004,
+   "label": "2004",
+   "winner": "valencia"
+  },
+  {
+   "slug": "2005",
+   "year": 2005,
+   "label": "2005",
+   "winner": "liverpool"
+  },
+  {
+   "slug": "2006",
+   "year": 2006,
+   "label": "2006",
+   "winner": "sevilla"
+  },
+  {
+   "slug": "2007",
+   "year": 2007,
+   "label": "2007",
+   "winner": "ac-milan"
+  },
+  {
+   "slug": "2021",
+   "year": 2021,
+   "label": "2021",
+   "winner": "chelsea"
+  },
+  {
+   "slug": "2023",
+   "year": 2023,
+   "label": "2023",
+   "winner": "manchester-city"
+  },
+  {
+   "slug": "2024",
+   "year": 2024,
+   "label": "2024",
+   "winner": "real-madrid"
+  },
+  {
+   "slug": "2025",
+   "year": 2025,
+   "label": "2025",
+   "winner": "paris-saint-germain"
+  }
+ ]
+}

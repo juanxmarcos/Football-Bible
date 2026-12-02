@@ -1,0 +1,36 @@
+{
+ "competition": "intercontinental-cup",
+ "team_kind": "club",
+ "calendar_year": true,
+ "partial": true,
+ "source": "FIFA",
+ "url": "https://www.fifa.com/",
+ "verified_at": "2026-12-02",
+ "note": "Editions the imports left without a winner.",
+ "editions": [
+  {
+   "slug": "1977",
+   "year": 1977,
+   "label": "1977",
+   "winner": "ca-boca-juniors"
+  },
+  {
+   "slug": "1997",
+   "year": 1997,
+   "label": "1997",
+   "winner": "borussia-dortmund"
+  },
+  {
+   "slug": "2000",
+   "year": 2000,
+   "label": "2000",
+   "winner": "ca-boca-juniors"
+  },
+  {
+   "slug": "2003",
+   "year": 2003,
+   "label": "2003",
+   "winner": "ca-boca-juniors"
+  }
+ ]
+}

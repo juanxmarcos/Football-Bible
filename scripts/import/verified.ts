@@ -24,7 +24,7 @@ runJob("verified", "verified", async () => {
   const club = new Map(teams.filter((t) => t.kind === "club").map((t) => [t.slug, t.id]));
 
   // ---------- Tournament editions ----------
-  for (const file of ["copa-america.json", "primeira-liga.json", "brasileirao.json", "european-championship.json", "gold-cup.json", "serie-a.json", "ligue-1.json", "coppa-italia.json", "europa-league.json", "copa-libertadores.json", "eredivisie.json"]) {
+  for (const file of ["copa-america.json", "primeira-liga.json", "brasileirao.json", "european-championship.json", "gold-cup.json", "serie-a.json", "ligue-1.json", "coppa-italia.json", "europa-league.json", "copa-libertadores.json", "eredivisie.json", "uefa-super-cup.json", "intercontinental-cup.json", "supercoppa-italiana.json", "taca-de-portugal.json"]) {
     const v = read<Editions>(file);
     const { data: competition } = await db().from("competitions").select("id").eq("slug", v.competition).single();
     if (!competition) { problems.push(`${file}: competition ${v.competition} not found`); continue; }
