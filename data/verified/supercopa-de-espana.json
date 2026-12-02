@@ -1,0 +1,55 @@
+{
+ "competition": "supercopa-de-espana",
+ "team_kind": "club",
+ "calendar_year": true,
+ "partial": true,
+ "format": "knockout",
+ "source": "RFEF",
+ "url": "https://rfef.es/",
+ "verified_at": "2026-12-02",
+ "note": "Recent editions, named after the year the final was played: 2018 (August), then each January from 2020.",
+ "editions": [
+  {
+   "slug": "2018",
+   "year": 2018,
+   "label": "2018",
+   "winner": "barcelona"
+  },
+  {
+   "slug": "2020",
+   "year": 2020,
+   "label": "2020",
+   "winner": "real-madrid"
+  },
+  {
+   "slug": "2021",
+   "year": 2021,
+   "label": "2021",
+   "winner": "athletic-club"
+  },
+  {
+   "slug": "2022",
+   "year": 2022,
+   "label": "2022",
+   "winner": "real-madrid"
+  },
+  {
+   "slug": "2023",
+   "year": 2023,
+   "label": "2023",
+   "winner": "barcelona"
+  },
+  {
+   "slug": "2024",
+   "year": 2024,
+   "label": "2024",
+   "winner": "real-madrid"
+  },
+  {
+   "slug": "2025",
+   "year": 2025,
+   "label": "2025",
+   "winner": "barcelona"
+  }
+ ]
+}

@@ -6,7 +6,7 @@
  "source": "Lega Serie A",
  "url": "https://www.legaseriea.it/",
  "verified_at": "2026-12-02",
- "note": "Editions up to 2014, each played in the year of its name, that the imports left without a winner.",
+ "note": "Editions the imports left without a winner. An edition is named after the season's first year, so the one played in January 2022 is 2021.",
  "editions": [
   {
    "slug": "1988",
@@ -139,6 +139,19 @@
    "year": 2014,
    "label": "2014",
    "winner": "ssc-napoli"
+  },
+  {
+   "slug": "2021",
+   "year": 2021,
+   "label": "2021",
+   "winner": "inter"
+  },
+  {
+   "slug": "2023",
+   "year": 2023,
+   "label": "2023",
+   "winner": "inter"
   }
- ]
+ ],
+ "format": "knockout"
 }
