@@ -82,6 +82,27 @@ runJob("verified", "verified", async () => {
     stats.people++;
   }
 
+  // ---------- Individual awards ----------
+  type Awards = { awards: { award: string; source: string; url: string; winners: { year: number; name: string; born: number }[] }[] };
+  const everyone = await selectAll<{ id: number; name: string; birth_date: string | null }>("people", "id, name, birth_date");
+  const plain = (n: string) => n.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
+  const awardRows: Record<string, unknown>[] = [];
+  for (const a of read<Awards>("awards.json").awards) {
+    for (const w of a.winners) {
+      // The same name and birth year; failing that, the same surname and birth year.
+      const born = everyone.filter((p) => p.birth_date?.startsWith(String(w.born)));
+      const person = born.find((p) => plain(p.name) === plain(w.name)) ?? born.filter((p) => plain(p.name).split(" ").at(-1) === plain(w.name).split(" ").at(-1)).find((_, i, list) => list.length === 1);
+      if (!person) { problems.push(`awards.json: ${w.name} (${a.award} ${w.year}) is not in the database`); continue; }
+      awardRows.push({ person_id: person.id, award: a.award, year: w.year, source: a.source, source_url: a.url });
+    }
+  }
+  if (awardRows.length) {
+    await db().from("person_awards").delete().gte("year", 0);
+    const { error } = await db().from("person_awards").insert(awardRows);
+    if (error) problems.push(`awards: ${error.message}`);
+  }
+  (stats as Record<string, number>).awards = awardRows.length;
+
   stats.problems = problems.length;
   for (const line of problems) console.log(`verified: CHECK ${line}`);
   return stats;

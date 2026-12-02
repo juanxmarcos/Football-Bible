@@ -61,14 +61,19 @@ runJob("grades", "computed", async () => {
   ]);
 
   // Career totals that cannot be true (a vandalised or mistyped source record) are treated as unknown rather than believed:
-  // more than 1,000 matches or 900 goals in one spell, far more goals than matches, or more caps or international goals than anyone has.
+  // more than 1,000 matches or 900 goals in one club spell, far more goals than matches, or an international record
+  // beyond anything on record (the limits sit above the real records, about 230 caps and 150 goals).
+  // A total repeated identically across several of one player's clubs is a career total pasted onto each spell: it counts once.
   let implausible = 0;
-  for (const s of spells) {
+  const seenTotals = new Set<string>();
+  for (const s of [...spells].sort((x, y) => (x.start_year ?? 9999) - (y.start_year ?? 9999))) {
     const apps = s.appearances, goals = s.goals;
-    const bad = (apps !== null && apps > (s.is_national ? 230 : 1000)) || (goals !== null && goals > (s.is_national ? 150 : 900)) || (apps !== null && goals !== null && goals > 30 && goals > apps * 1.5);
+    const repeated = apps !== null && goals !== null && apps >= 50 && !s.is_national && seenTotals.has(`${s.person_id}:${apps}:${goals}`);
+    if (apps !== null && goals !== null && apps >= 50 && !s.is_national) seenTotals.add(`${s.person_id}:${apps}:${goals}`);
+    const bad = repeated || (apps !== null && apps > (s.is_national ? 280 : 1000)) || (goals !== null && goals > (s.is_national ? 200 : 900)) || (apps !== null && goals !== null && goals > 30 && goals > apps * 1.5);
     if (bad) { s.appearances = null; s.goals = null; implausible++; }
   }
-  if (implausible) console.log(`grades: ignored ${implausible} career spells with implausible totals`);
+  if (implausible) console.log(`grades: ignored ${implausible} career spells with implausible or repeated totals`);
 
   const esName = (type: string, id: number, fallback: string) => compEs.find((t) => t.entity_type === type && t.entity_id === id)?.name ?? fallback;
   const compBySlug = new Map(competitions.map((c) => [c.slug, c]));
@@ -253,7 +258,10 @@ runJob("grades", "computed", async () => {
 
   // Active players in a squad we cover, plus every former player with a recorded senior career.
   const withCareer = new Set(spells.filter((s) => !s.is_youth && !s.is_national).map((s) => s.person_id));
-  const playerIds = new Set([...spells.filter((s) => s.is_current && !s.is_national).map((s) => s.person_id), ...squads.map((s) => s.person_id), ...people.filter((p) => p.is_player && p.retired && withCareer.has(p.id)).map((p) => p.id)]);
+  // Every player with a recorded senior career is graded: in a covered squad, playing elsewhere, or retired.
+  const playerIds = new Set([...spells.filter((s) => s.is_current && !s.is_national).map((s) => s.person_id), ...squads.map((s) => s.person_id), ...people.filter((p) => p.is_player && withCareer.has(p.id)).map((p) => p.id)]);
+  const { data: awardRows } = await db().from("person_awards").select("person_id, award, year").limit(5000);
+  const awardsOf = (id: number) => { const mine = (awardRows ?? []).filter((a) => a.person_id === id); return mine.length ? { ballonDor: mine.filter((a) => a.award === "ballon_dor").map((a) => a.year as number).sort(), goldenBall: mine.filter((a) => a.award === "world_cup_golden_ball").map((a) => a.year as number).sort(), century: mine.some((a) => a.award === "player_of_the_century") } : undefined; };
   // The headline grade is the career (all-time) measure; current and popularity are published beside it, not blended in.
   const playerCats = categories.filter((c) => c.entity_type === "player" && !c.is_overall && c.measure === "career");
   for (const id of playerIds) {
@@ -293,7 +301,7 @@ runJob("grades", "computed", async () => {
       leagueTitles: wonAtClubs(topLeagueSeasons), clTitles: wonAtClubs(clSeasons) + wonAtClubs(libertadoresSeasons), elTitles: wonAtClubs(secondTierSeasons), domesticCups: wonAtClubs(domesticCupSeasons), clubWorld: wonAtClubs(worldSeasons),
       worldCups: wonWithNation(wcSeasons), continentalTitles: wonWithNation(contSeasons),
     }, params("player", "honours")));
-    put("player", id, "peak", F.playerPeak({ position: person.position, seasons: lines, careerApps, careerGoals }, params("player", "peak")));
+    put("player", id, "peak", F.playerPeak({ position: person.position, seasons: lines, careerApps, careerGoals, awards: awardsOf(id) }, params("player", "peak")));
     const lastYear = person.retired ? Math.max(...senior.map((s) => s.end_year ?? s.start_year ?? 0)) : THIS_YEAR;
     put("player", id, "longevity", F.playerLongevity({ apps: careerApps + caps, years: starts.length ? Math.max(0, (lastYear || THIS_YEAR) - Math.min(...starts)) : null }, params("player", "longevity")));
     put("player", id, "popularity", F.popularity("player_popularity", { social: socialBy.get(`player:${id}`) ?? null, pageviews: pageviewsBy.get(`player:${id}`) ?? null, languages: lang("player", id) }, params("player", "popularity")));
@@ -375,9 +383,16 @@ runJob("grades", "computed", async () => {
   const wcCurrent = wcSeasons.find((s) => s.is_current);
   const contCurrent = contSeasons.filter((s) => s.is_current);
   const reached = (seasonId: number, team: number) => seasonTeams.find((st) => st.season_id === seasonId && st.team_id === team)?.stage_reached ?? null;
-  const nationalIds = new Set(seasonTeams.filter((st) => st.season_id === wcCurrent?.id || contCurrent.some((s) => s.id === st.season_id)).map((st) => st.team_id));
+  // Every national team that has played at a World Cup or a continental championship we hold has a history to grade.
+  const majorIds = new Set([...wcSeasons, ...contSeasons].map((s) => s.id));
+  const nationalIds = new Set(seasonTeams.filter((st) => majorIds.has(st.season_id)).map((st) => st.team_id));
   for (const s of contCurrent) { if (s.winner_team_id) nationalIds.add(s.winner_team_id); if (s.runner_up_team_id) nationalIds.add(s.runner_up_team_id); }
   // The headline grade is the career (all-time) measure; current and popularity are published beside it, not blended in.
+  const contWeighted = (key: "winner_team_id" | "runner_up_team_id", team: number) => contSeasons.filter((x) => x[key] === team).reduce((sum, x) => sum + (F.CONFEDERATION_WEIGHT[compById.get(x.competition_id)!.slug] ?? 0.5), 0);
+  const wcSeasonIds = new Set(wcSeasons.map((s) => s.id));
+  const wcRows = seasonTeams.filter((st) => wcSeasonIds.has(st.season_id));
+  const wcReached = (team: number, stage: string) => wcRows.filter((st) => st.team_id === team && st.stage_reached === stage).length;
+  const wcPlayed = (team: number) => wcRows.filter((st) => st.team_id === team).length;
   const nationalCats = categories.filter((c) => c.entity_type === "national_team" && !c.is_overall && c.measure === "career");
   for (const id of nationalIds) {
     if (teamById.get(id)?.kind !== "national") continue;
@@ -388,6 +403,8 @@ runJob("grades", "computed", async () => {
     }, params("national_team", "performance")));
     put("national_team", id, "history", F.nationalHistory({
       worldCupTitles: count(wcSeasons, "winner_team_id", id), worldCupFinals: count(wcSeasons, "runner_up_team_id", id),
+      worldCupThirds: wcReached(id, "Third place"), worldCupFourths: wcReached(id, "Fourth place"), worldCupAppearances: wcPlayed(id),
+      continentalTitlesWeighted: contWeighted("winner_team_id", id), continentalFinalsWeighted: contWeighted("runner_up_team_id", id),
       continentalTitles: count(contSeasons, "winner_team_id", id), continentalFinals: count(contSeasons, "runner_up_team_id", id),
     }, params("national_team", "history")));
     const squad = graded(squads.filter((s) => s.team_id === id && s.season_id === wcCurrent?.id).map((s) => s.person_id), "overall").sort((a, b) => b.grade - a.grade);
@@ -417,6 +434,10 @@ runJob("grades", "computed", async () => {
     return category ? { entity_type: type, entity_id: Number(id), category_id: category.id, computed_value: result.value, computed_rationale: result.rationale, inputs: result.inputs, computed_at: now } : null;
   }).filter((r): r is NonNullable<typeof r> => r !== null);
   await upsert("grades", rows, "entity_type,entity_id,category_id");
+  // Grades left over from an earlier run for anything not graded this time (a person who no longer qualifies,
+  // a category that was withdrawn) are removed, so nothing stale stays published. Manual overrides are kept.
+  const { error: staleError } = await db().from("grades").delete().lt("computed_at", now).is("override_value", null);
+  if (staleError) console.log(`grades: could not remove stale grades: ${staleError.message}`);
 
   // Record the snapshot: which model produced it and the last match it saw.
   const cutoff = matches.reduce((max, m) => (m.status === "finished" && m.match_date && m.match_date > max && m.match_date <= TODAY ? m.match_date : max), "");

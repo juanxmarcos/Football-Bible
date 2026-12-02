@@ -31,6 +31,7 @@
     "import:club-figures": "tsx --env-file=.env.local scripts/import/club-figures.ts",
     "import:managers-history": "tsx --env-file=.env.local scripts/import/managers-history.ts",
     "verified": "tsx --env-file=.env.local scripts/import/verified.ts",
+    "import:clean-manager-roles": "tsx --env-file=.env.local scripts/import/clean-manager-roles.ts",
     "import:banners": "tsx --env-file=.env.local scripts/import/banners.ts",
     "import:stadium-images": "tsx --env-file=.env.local scripts/import/stadium-images.ts",
     "import:fd": "tsx --env-file=.env.local scripts/import/footballdata.ts",

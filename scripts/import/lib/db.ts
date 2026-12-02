@@ -35,7 +35,13 @@ export async function upsert(
     return rows.length;
   }
   for (let i = 0; i < rows.length; i += batchSize) {
-    const { error } = await db().from(table).upsert(rows.slice(i, i + batchSize), { onConflict });
+    // A dropped connection half-way through would leave a table partly written: try each batch a few times first.
+    let error: { message: string } | null = null;
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      ({ error } = await db().from(table).upsert(rows.slice(i, i + batchSize), { onConflict }));
+      if (!error || !/fetch failed|timeout|ECONNRESET|503|502/i.test(error.message)) break;
+      await new Promise((resolve) => setTimeout(resolve, 3000 * attempt));
+    }
     if (error) throw new Error(`upsert ${table}: ${error.message}`);
   }
   return rows.length;

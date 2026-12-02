@@ -39,12 +39,6 @@ export function CompetitionGroups({ competitions, locale }: { competitions: Comp
                   <div className="min-w-0">
                   <div className="font-semibold">{c.name}</div>
                   <dl className="mt-1 flex flex-wrap gap-x-4 text-xs text-muted">
-                    {c.currentSeasonLabel && (
-                      <div className="flex gap-1">
-                        <dt>{group.seasonLabel}:</dt>
-                        <dd className="font-mono text-foreground">{c.currentSeasonLabel}</dd>
-                      </div>
-                    )}
                     {c.foundedYear && (
                       <div className="flex gap-1">
                         <dt>{t.common.founded}:</dt>

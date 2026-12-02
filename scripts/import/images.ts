@@ -53,6 +53,43 @@ async function importCompetitionLogos(): Promise<Record<string, number>> {
   return { wikidata_logos: logos };
 }
 
+/**
+ * Crests and logos that neither the results API nor Wikimedia Commons has: the lead image of the English
+ * Wikipedia article, kept only when its file name says it is a logo or crest (not a team photo or a stadium).
+ */
+async function importWikipediaEmblems(): Promise<Record<string, number>> {
+  const competitions = ((await db().from("competitions").select("id, wikidata_id, logo_url").limit(1000)).data ?? []).filter((c) => c.wikidata_id && !c.logo_url);
+  const teams = (await selectAll<{ id: number; kind: string; wikidata_id: string | null; crest_url: string | null }>("teams", "id, kind, wikidata_id, crest_url")).filter((t) => t.kind === "club" && t.wikidata_id && !t.crest_url);
+  const wanted = new Map<string, { table: "competitions" | "teams"; column: "logo_url" | "crest_url"; id: number }>();
+  for (const c of competitions) wanted.set(c.wikidata_id as string, { table: "competitions", column: "logo_url", id: c.id as number });
+  for (const t of teams) wanted.set(t.wikidata_id!, { table: "teams", column: "crest_url", id: t.id });
+  const titleOf = new Map<string, string>();
+  for (const batch of chunk([...wanted.keys()], 200)) {
+    const rows = await sparql(`SELECT ?item ?title WHERE { VALUES ?item { ${batch.map((q) => `wd:${q}`).join(" ")} } ?article schema:about ?item ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?title }`);
+    for (const r of rows) titleOf.set(qid(r.item), r.title);
+  }
+  const EMBLEM = /logo|crest|badge|emblem|escudo|wappen|shield|\.svg/i;
+  let logos = 0, crests = 0;
+  const entries = [...titleOf];
+  for (const batch of chunk(entries, 50)) {
+    const url = `https://en.wikipedia.org/w/api.php?action=query&format=json&prop=pageimages&piprop=thumbnail|name&pithumbsize=240&pilicense=any&redirects=1&titles=${encodeURIComponent(batch.map(([, title]) => title).join("|"))}`;
+    const json = (await (await fetchWithRetry(url)).json()) as { query?: { normalized?: { from: string; to: string }[]; redirects?: { from: string; to: string }[]; pages?: Record<string, { title: string; pageimage?: string; thumbnail?: { source: string } }> } };
+    const back = new Map<string, string>();
+    for (const n of [...(json.query?.normalized ?? []), ...(json.query?.redirects ?? [])]) back.set(n.to, back.get(n.from) ?? n.from);
+    for (const page of Object.values(json.query?.pages ?? {})) {
+      if (!page.thumbnail?.source || !page.pageimage || !EMBLEM.test(page.pageimage)) continue;
+      const original = back.get(page.title) ?? page.title;
+      const item = batch.find(([, title]) => title === original || title === page.title)?.[0];
+      const target = item ? wanted.get(item) : undefined;
+      if (!target) continue;
+      await db().from(target.table).update({ [target.column]: page.thumbnail.source }).eq("id", target.id);
+      if (target.table === "teams") crests++; else logos++;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  return { wikipedia_logos: logos, wikipedia_crests: crests, looked_up: entries.length };
+}
+
 async function importPhotos(): Promise<Record<string, number>> {
   const people = (await selectAll<{ id: number; wikidata_id: string | null; photo_remote_url: string | null }>("people", "id, wikidata_id, photo_remote_url")).filter((p) => p.wikidata_id);
   // Photos we already hold our own copy of (see photo-copies.ts) are left alone unless the source image changed.
@@ -101,5 +138,6 @@ async function importPhotos(): Promise<Record<string, number>> {
 runJob("images", "football-data+commons", async () => ({
   ...(photosOnly ? {} : await importCrests()),
   ...(photosOnly ? {} : await importCompetitionLogos()),
+  ...(photosOnly || process.argv.includes("--no-wikipedia") ? {} : await importWikipediaEmblems()),
   ...(crestsOnly ? {} : await importPhotos()),
 }));

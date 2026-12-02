@@ -38,19 +38,26 @@ export async function playerCareers(people: string[]): Promise<Spell[]> {
   return out;
 }
 
-/** Teams a set of people coached (P6087). */
+/** Roles recorded on a coaching spell that are not the head coach's: such spells are not managerial ones. */
+export const NOT_HEAD_COACH = /assistant|goalkeep|fitness|conditioning|youth|academy|under-?\d\d|reserve|analyst|scout|director|technical|physio|set.?piece|interim assistant|coordinator/i;
+
+/** Teams a set of people managed (P6087). Spells Wikidata marks as an assistant's or specialist coach's role are left out. */
 export async function managerCareers(people: string[]): Promise<Spell[]> {
   const out: Spell[] = [];
   for (const batch of chunk(people, 60)) {
     const rows = await sparql(`
-      SELECT ?person ?team ?teamLabel ?national ?start ?end WHERE {
+      SELECT ?person ?team ?teamLabel ?national ?start ?end ?role WHERE {
         VALUES ?person { ${values(batch)} }
         ?person p:P6087 ?st . ?st ps:P6087 ?team .
         ?team rdfs:label ?teamLabel FILTER (lang(?teamLabel) = "en")
         BIND (EXISTS { ?team wdt:P31/wdt:P279* wd:Q6979593 } AS ?national)
         OPTIONAL { ?st pq:P580 ?start } OPTIONAL { ?st pq:P582 ?end }
+        OPTIONAL { ?st pq:P39 ?roleItem . ?roleItem rdfs:label ?role FILTER (lang(?role) = "en") }
       }`);
-    for (const r of rows) out.push({ ...r, person: qid(r.person), team: qid(r.team), national: r.national === "true" } as Spell);
+    for (const r of rows) {
+      if (r.role && NOT_HEAD_COACH.test(r.role) && !/head coach|manager/i.test(r.role)) continue;
+      out.push({ ...r, person: qid(r.person), team: qid(r.team), national: r.national === "true" } as Spell);
+    }
   }
   return out;
 }
