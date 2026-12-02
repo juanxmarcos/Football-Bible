@@ -7,7 +7,7 @@ import { getDefaultBanner } from "@/lib/data/shared";
 import { ScoreRing } from "@/components/Grades";
 import { TeamBadge } from "@/components/TeamLink";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
-import { getRanking } from "@/lib/data/grades";
+import { ERAS, getRanking, playerFilterSlot, type PlayerFilter } from "@/lib/data/grades";
 import { pageMetadata } from "@/lib/seo";
 import { TYPE_SEGMENTS, urls, type TypeSegment } from "@/lib/urls";
 
@@ -49,6 +49,9 @@ export default async function RankingsPage({ params }: Props) {
   const sortCat = ranking.categories.find((c) => c.key === ranking.sortKey)!;
   const isTeam = entityType === "club" || entityType === "national_team";
   const columns = [...ranking.categories.filter((c) => c.isOverall), ...ranking.categories.filter((c) => !c.isOverall)];
+  const pf = ranking.playerFilter;
+  const filtered = Boolean(pf && (pf.status || pf.position || pf.era));
+  const playerHref = (f: PlayerFilter) => urls.rankings(lang, type, ranking.sortKey, playerFilterSlot(f));
   const pill = (active: boolean) => `inline-block rounded-full px-3 py-1.5 text-sm font-medium ${active ? "bg-ink text-on-ink" : "bg-surface-2 text-muted hover:text-foreground"}`;
 
   return (
@@ -70,18 +73,32 @@ export default async function RankingsPage({ params }: Props) {
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="mr-1 text-xs font-semibold uppercase tracking-widest text-muted">{t.grades.competition}</span>
-          <Link href={urls.rankings(lang, type, ranking.sortKey)} className={pill(ranking.competition === null || ranking.competition === "active" || ranking.competition === "retired")}>{t.grades.allCompetitions}</Link>
+          <Link href={urls.rankings(lang, type, ranking.sortKey)} className={pill(ranking.competition === null || filtered)}>{t.grades.allCompetitions}</Link>
           {ranking.competitions.map((c) => (
             <Link key={c.slug} href={urls.rankings(lang, type, ranking.sortKey, c.slug)} aria-current={c.slug === ranking.competition ? "true" : undefined} className={pill(c.slug === ranking.competition)}>{c.name}</Link>
           ))}
         </div>
-        {entityType === "player" && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-xs font-semibold uppercase tracking-widest text-muted">{t.person.status}</span>
-            <Link href={urls.rankings(lang, type, ranking.sortKey)} className={pill(ranking.competition !== "active" && ranking.competition !== "retired")}>{t.person.anyStatus}</Link>
-            <Link href={urls.rankings(lang, type, ranking.sortKey, "active")} aria-current={ranking.competition === "active" ? "true" : undefined} className={pill(ranking.competition === "active")}>{t.person.active}</Link>
-            <Link href={urls.rankings(lang, type, ranking.sortKey, "retired")} aria-current={ranking.competition === "retired" ? "true" : undefined} className={pill(ranking.competition === "retired")}>{t.person.retired}</Link>
-          </div>
+        {pf && (
+          <>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-xs font-semibold uppercase tracking-widest text-muted">{t.person.status}</span>
+              {([null, "active", "retired"] as const).map((v) => (
+                <Link key={v ?? "any"} href={playerHref({ ...pf, status: v })} aria-current={pf.status === v ? "true" : undefined} className={pill(pf.status === v)}>{v ? t.person[v] : t.person.anyStatus}</Link>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-xs font-semibold uppercase tracking-widest text-muted">{t.person.position}</span>
+              {([null, "GK", "DF", "MF", "FW"] as const).map((v) => (
+                <Link key={v ?? "any"} href={playerHref({ ...pf, position: v })} aria-current={pf.position === v ? "true" : undefined} className={pill(pf.position === v)}>{v ? t.person.positionsPlural[v] : t.person.anyStatus}</Link>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-xs font-semibold uppercase tracking-widest text-muted">{t.person.generation}</span>
+              {[null, ...Object.keys(ERAS)].map((v) => (
+                <Link key={v ?? "any"} href={playerHref({ ...pf, era: v })} aria-current={pf.era === v ? "true" : undefined} className={pill(pf.era === v)}>{v ? t.person.eras[v as keyof typeof t.person.eras] : t.person.anyStatus}</Link>
+              ))}
+            </div>
+          </>
         )}
       </div>
 

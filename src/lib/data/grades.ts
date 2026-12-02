@@ -71,7 +71,31 @@ export async function getEntityGrades(locale: Locale, type: EntityType, id: numb
 }
 
 export type RankingRow = { rank: number; id: number; name: string; slug: string; subtitle: string | null; /** Players only. */ retired?: boolean; /** Managers only. */ managerStatus?: ManagerStatus; values: Record<string, number | null> };
-export type Ranking = { categories: GradeCategory[]; sortKey: string; labels: GradeLabel[]; rows: RankingRow[]; competitions: { slug: string; name: string }[]; competition: string | null };
+export type PlayerFilter = { status: "active" | "retired" | null; position: "GK" | "DF" | "MF" | "FW" | null; era: string | null };
+export type Ranking = { categories: GradeCategory[]; sortKey: string; labels: GradeLabel[]; rows: RankingRow[]; competitions: { slug: string; name: string }[]; competition: string | null; /** Players only: the status, position and generation the table is narrowed to. */ playerFilter?: PlayerFilter };
+
+const POSITION_TOKENS = { goalkeepers: "GK", defenders: "DF", midfielders: "MF", forwards: "FW" } as const;
+/** Generations by year of birth: the only date every player record has. */
+export const ERAS: Record<string, [number | null, number | null]> = { "born-before-1945": [null, 1944], "born-1945-1964": [1945, 1964], "born-1965-1984": [1965, 1984], "born-1985-on": [1985, null] };
+
+/** Reads "retired.forwards.born-1945-1964" from the URL slot the competition filter also uses. Null when it is not a player filter. */
+export function parsePlayerFilter(slot: string | null): PlayerFilter | null {
+  if (!slot) return null;
+  const f: PlayerFilter = { status: null, position: null, era: null };
+  for (const token of slot.split(".")) {
+    if ((token === "active" || token === "retired") && !f.status) f.status = token;
+    else if (token in POSITION_TOKENS && !f.position) f.position = POSITION_TOKENS[token as keyof typeof POSITION_TOKENS];
+    else if (token in ERAS && !f.era) f.era = token;
+    else return null;
+  }
+  return f;
+}
+
+/** The URL slot for a player filter, in one fixed order so each view has one address. */
+export function playerFilterSlot(f: PlayerFilter): string | null {
+  const position = f.position ? Object.entries(POSITION_TOKENS).find(([, v]) => v === f.position)![0] : null;
+  return [f.status, position, f.era].filter(Boolean).join(".") || null;
+}
 
 const TEAM_KIND: Record<string, string> = { club: "club", national_team: "national" };
 
@@ -110,27 +134,34 @@ export async function getRanking(locale: Locale, type: EntityType, sortKey: stri
   const compTr = await getTranslations("competition", comps.map((c) => c.id), locale);
   const competitions = comps.map((c) => ({ slug: c.slug, name: compTr.get(c.id)?.name ?? c.name }));
   // Players can also be narrowed to active or retired; the same URL slot as the competition carries it.
-  const status = type === "player" && (competitionSlug === "active" || competitionSlug === "retired") ? competitionSlug : null;
-  const competition = status ?? (competitionSlug && comps.some((c) => c.slug === competitionSlug) ? competitionSlug : null);
+  const parsed = type === "player" ? parsePlayerFilter(competitionSlug) : null;
+  const playerFilter: PlayerFilter | undefined = type === "player" ? parsed ?? { status: null, position: null, era: null } : undefined;
+  const competition = parsed ? playerFilterSlot(parsed) : competitionSlug && comps.some((c) => c.slug === competitionSlug) ? competitionSlug : null;
 
-  let query = supabasePublic.from("grades").select("entity_id, value").eq("entity_type", type).eq("category_id", sortCat.id).not("value", "is", null)
-    .order("value", { ascending: false }).order("entity_id").limit(status ? 1000 : limit);
-  if (competition && !status) {
-    const ids = await entitiesInCompetition(type, competition);
-    if (!ids || ids.length === 0) return { categories: mine, sortKey, labels, rows: [], competitions, competition };
-    query = query.in("entity_id", ids);
+  let top: { entity_id: number; value: number | null }[];
+  if (parsed) {
+    // Narrowed in the database, so a filter still fills the table.
+    const [from, to] = parsed.era ? ERAS[parsed.era] : [null, null];
+    top = unwrap(await supabasePublic.rpc("ranked_players", { p_category: sortCat.id, p_position: parsed.position, p_retired: parsed.status ? parsed.status === "retired" : null, p_born_from: from, p_born_to: to, p_limit: limit }), "ranking players");
+  } else {
+    let query = supabasePublic.from("grades").select("entity_id, value").eq("entity_type", type).eq("category_id", sortCat.id).not("value", "is", null)
+      .order("value", { ascending: false }).order("entity_id").limit(limit);
+    if (competition) {
+      const ids = await entitiesInCompetition(type, competition);
+      if (!ids || ids.length === 0) return { categories: mine, sortKey, labels, rows: [], competitions, competition, playerFilter };
+      query = query.in("entity_id", ids);
+    }
+    top = unwrap(await query, "ranking");
   }
-  let top = unwrap(await query, "ranking");
   const retiredIds = new Set<number>();
   if (type === "player") {
     for (let i = 0; i < top.length; i += 200) {
       const flagged = unwrap(await supabasePublic.from("people").select("id").in("id", top.slice(i, i + 200).map((r) => r.entity_id as number)).eq("retired", true), "ranking status");
       for (const p of flagged) retiredIds.add(p.id);
     }
-    if (status) top = top.filter((r) => retiredIds.has(r.entity_id as number) === (status === "retired")).slice(0, limit);
   }
   const ids = top.map((r) => r.entity_id as number);
-  if (ids.length === 0) return { categories: mine, sortKey, labels, rows: [], competitions, competition };
+  if (ids.length === 0) return { categories: mine, sortKey, labels, rows: [], competitions, competition, playerFilter };
 
   const all: { entity_id: number; category_id: number; value: number | null }[] = [];
   for (let i = 0; i < ids.length; i += 100) {
@@ -175,7 +206,7 @@ export async function getRanking(locale: Locale, type: EntityType, sortKey: stri
     rank: i + 1, id: r.entity_id, ...names.get(r.entity_id)!, ...(type === "player" ? { retired: retiredIds.has(r.entity_id) } : {}), ...(type === "manager" && managerStatus.has(r.entity_id) ? { managerStatus: managerStatus.get(r.entity_id) } : {}),
     values: Object.fromEntries(all.filter((g) => g.entity_id === r.entity_id).map((g) => [keyById.get(g.category_id) ?? "", g.value === null ? null : Number(g.value)])),
   }));
-  return { categories: mine, sortKey, labels, rows, competitions, competition };
+  return { categories: mine, sortKey, labels, rows, competitions, competition, playerFilter };
 }
 
 export type GradeRun = { modelVersion: string; dataCutoff: string | null; publishedAt: string };
