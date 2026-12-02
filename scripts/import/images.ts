@@ -91,7 +91,9 @@ async function importWikipediaEmblems(): Promise<Record<string, number>> {
 }
 
 async function importPhotos(): Promise<Record<string, number>> {
-  const people = (await selectAll<{ id: number; wikidata_id: string | null; photo_remote_url: string | null }>("people", "id, wikidata_id, photo_remote_url")).filter((p) => p.wikidata_id);
+  // --missing-only looks only at people without a photo, which is what a top-up after adding people needs.
+  const missingOnly = process.argv.includes("--missing-only");
+  const people = (await selectAll<{ id: number; wikidata_id: string | null; photo_remote_url: string | null; photo_url: string | null }>("people", "id, wikidata_id, photo_remote_url, photo_url")).filter((p) => p.wikidata_id && (!missingOnly || !p.photo_url));
   // Photos we already hold our own copy of (see photo-copies.ts) are left alone unless the source image changed.
   const copiedFrom = new Map(people.map((p) => [p.id, p.photo_remote_url]));
   const idByQid = new Map(people.map((p) => [p.wikidata_id!, p.id]));
@@ -106,31 +108,31 @@ async function importPhotos(): Promise<Record<string, number>> {
     }
   }
 
-  // 2. Thumbnail link, author and licence for each file, from the Commons API.
+  // 2. Thumbnail link, author and licence for each file, from the Commons API. Each batch is saved as soon as
+  //    it is read, so a run that is cut short keeps what it found.
   type Info = { thumburl?: string; descriptionurl?: string; extmetadata?: Record<string, { value: string }> };
-  const infoByFile = new Map<string, Info>();
-  for (const batch of chunk([...new Set(fileByPerson.values())].filter(Boolean), 40)) {
+  const peopleByFile = new Map<string, number[]>();
+  for (const [id, file] of fileByPerson) if (file) peopleByFile.set(file, [...(peopleByFile.get(file) ?? []), id]);
+  let photos = 0;
+  for (const batch of chunk([...peopleByFile.keys()], 40)) {
     const url = `https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=320&iiextmetadatafilter=Artist|LicenseShortName|Credit&titles=${encodeURIComponent(batch.map((f) => `File:${f}`).join("|"))}`;
-    const json = (await (await fetchWithRetry(url)).json()) as { query?: { normalized?: { from: string; to: string }[]; pages?: Record<string, { title: string; imageinfo?: Info[] }> } };
+    let json: { query?: { normalized?: { from: string; to: string }[]; pages?: Record<string, { title: string; imageinfo?: Info[] }> } };
+    try { json = (await (await fetchWithRetry(url)).json()) as typeof json; } catch (error) { console.log(`photos: stopped early (${(error as Error).message.slice(0, 60)}); ${photos} saved`); break; }
     const original = new Map((json.query?.normalized ?? []).map((n) => [n.to, n.from]));
     for (const page of Object.values(json.query?.pages ?? {})) {
       const info = page.imageinfo?.[0];
-      if (info) infoByFile.set((original.get(page.title) ?? page.title).replace(/^File:/, ""), info);
-    }
-  }
-
-  let photos = 0;
-  // Ten updates at a time keeps the run short without flooding the database.
-  for (const batch of chunk([...fileByPerson], 10)) {
-    await Promise.all(batch.map(async ([id, file]) => {
-      const info = infoByFile.get(file);
-      if (!info?.thumburl || copiedFrom.get(id) === info.thumburl) return;
+      if (!info?.thumburl) continue;
+      const file = (original.get(page.title) ?? page.title).replace(/^File:/, "");
       const author = stripHtml(info.extmetadata?.Artist?.value ?? info.extmetadata?.Credit?.value ?? "").slice(0, 80);
       const licence = stripHtml(info.extmetadata?.LicenseShortName?.value ?? "");
       const credit = [author || "Wikimedia Commons", licence].filter(Boolean).join(" · ");
-      const { error } = await db().from("people").update({ photo_url: info.thumburl, photo_credit: credit, photo_source_url: info.descriptionurl ?? null }).eq("id", id);
-      if (!error) photos++;
-    }));
+      for (const id of peopleByFile.get(file) ?? []) {
+        if (copiedFrom.get(id) === info.thumburl) continue;
+        const { error } = await db().from("people").update({ photo_url: info.thumburl, photo_credit: credit, photo_source_url: info.descriptionurl ?? null }).eq("id", id);
+        if (!error) photos++;
+      }
+    }
+    await new Promise((r) => setTimeout(r, 1500));
   }
   return { people_with_wikidata: people.length, photos };
 }
