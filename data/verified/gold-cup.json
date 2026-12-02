@@ -1,0 +1,24 @@
+{
+ "competition": "gold-cup",
+ "partial": true,
+ "source": "Concacaf",
+ "url": "https://www.concacaf.com/gold-cup/",
+ "verified_at": "2026-12-02",
+ "note": "Recent editions the imports left without a winner.",
+ "editions": [
+  {
+   "slug": "2021",
+   "year": 2021,
+   "label": "2021",
+   "winner": "United States",
+   "runner_up": "Mexico"
+  },
+  {
+   "slug": "2023",
+   "year": 2023,
+   "label": "2023",
+   "winner": "Mexico",
+   "runner_up": "Panama"
+  }
+ ]
+}

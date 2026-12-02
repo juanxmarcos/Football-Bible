@@ -1,0 +1,24 @@
+{
+ "competition": "european-championship",
+ "partial": true,
+ "source": "UEFA",
+ "url": "https://www.uefa.com/uefaeuro/history/",
+ "verified_at": "2026-12-02",
+ "note": "Editions won by national teams that no longer exist, which the imports left without a winner.",
+ "editions": [
+  {
+   "slug": "1960",
+   "year": 1960,
+   "label": "1960",
+   "winner": "Soviet Union",
+   "runner_up": "Yugoslavia"
+  },
+  {
+   "slug": "1976",
+   "year": 1976,
+   "label": "1976",
+   "winner": "Czechoslovakia",
+   "runner_up": "Germany"
+  }
+ ]
+}
