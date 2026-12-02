@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { db, runJob, selectAll } from "./lib/db";
 
 const read = <T,>(file: string) => JSON.parse(readFileSync(join(process.cwd(), "data", "verified", file), "utf8")) as T;
-type Editions = { competition: string; /** "club": winners are club slugs and seasons are league seasons. */ team_kind?: "club"; /** The file lists only some editions, so others we hold are not a problem. */ partial?: boolean; source: string; url: string; verified_at: string; retire_slugs?: string[]; editions: { slug: string; year: number; label: string; winner: string; runner_up?: string }[] };
+type Editions = { competition: string; /** "club": winners are club slugs and seasons are league seasons. */ team_kind?: "club"; /** Seasons run within one calendar year. */ calendar_year?: boolean; /** The file lists only some editions, so others we hold are not a problem. */ partial?: boolean; source: string; url: string; verified_at: string; retire_slugs?: string[]; editions: { slug: string; year: number; label: string; winner: string; runner_up?: string }[] };
 type People = { people: { slug: string; source: string; url: string; verified_at: string; reason: string; set?: Record<string, unknown>;
   remove_manager_spells?: { team_wikidata_id: string; start_year: number }[]; add_manager_spells?: { team_slug: string; team_name: string; start_date: string; end_date: string | null }[];
   current_club?: { team_name: string; start_year: number } }[] };
@@ -24,7 +24,7 @@ runJob("verified", "verified", async () => {
   const club = new Map(teams.filter((t) => t.kind === "club").map((t) => [t.slug, t.id]));
 
   // ---------- Tournament editions ----------
-  for (const file of ["copa-america.json", "primeira-liga.json"]) {
+  for (const file of ["copa-america.json", "primeira-liga.json", "brasileirao.json"]) {
     const v = read<Editions>(file);
     const { data: competition } = await db().from("competitions").select("id").eq("slug", v.competition).single();
     if (!competition) { problems.push(`${file}: competition ${v.competition} not found`); continue; }
@@ -35,7 +35,7 @@ runJob("verified", "verified", async () => {
       const { data: season } = await db().from("seasons").select("id, winner_team_id, runner_up_team_id").eq("competition_id", competition.id).eq("slug", e.slug).maybeSingle();
       const stamp = { verified_source: v.source, verified_url: v.url, verified_at: v.verified_at };
       if (!season) {
-        const { error } = await db().from("seasons").insert({ competition_id: competition.id, slug: e.slug, label: e.label, start_year: e.year, end_year: v.team_kind === "club" ? e.year + 1 : e.year, is_current: false, format: v.team_kind === "club" ? "league" : "groups_knockout", detail_level: "summary", source: "verified", winner_team_id: winner, runner_up_team_id: runnerUp ?? null, ...stamp });
+        const { error } = await db().from("seasons").insert({ competition_id: competition.id, slug: e.slug, label: e.label, start_year: e.year, end_year: v.team_kind === "club" && !v.calendar_year ? e.year + 1 : e.year, is_current: false, format: v.team_kind === "club" ? "league" : "groups_knockout", detail_level: "summary", source: "verified", winner_team_id: winner, runner_up_team_id: runnerUp ?? null, ...stamp });
         if (error) problems.push(`${file} ${e.slug}: ${error.message}`); else stats.edition_fixes++;
       } else {
         // Where there was no final, a runner-up recorded elsewhere is kept unless it is the champion itself.

@@ -1,0 +1,354 @@
+{
+ "competition": "brasileirao",
+ "team_kind": "club",
+ "calendar_year": true,
+ "partial": true,
+ "source": "Wikipedia (list of Brazilian football champions)",
+ "url": "https://en.wikipedia.org/wiki/List_of_Brazilian_football_champions",
+ "verified_at": "2026-12-02",
+ "note": "National champions from 1971, when the national league began, plus the Taça Brasil winners of 1964 and 1966. 1987 follows the CBF (Sport Recife). The years 1967 and 1968 had two national competitions each and are not listed here. Winners are club slugs.",
+ "editions": [
+  {
+   "slug": "1964",
+   "year": 1964,
+   "label": "1964",
+   "winner": "santos"
+  },
+  {
+   "slug": "1966",
+   "year": 1966,
+   "label": "1966",
+   "winner": "cruzeiro-ec"
+  },
+  {
+   "slug": "1971",
+   "year": 1971,
+   "label": "1971",
+   "winner": "ca-mineiro"
+  },
+  {
+   "slug": "1972",
+   "year": 1972,
+   "label": "1972",
+   "winner": "se-palmeiras"
+  },
+  {
+   "slug": "1973",
+   "year": 1973,
+   "label": "1973",
+   "winner": "se-palmeiras"
+  },
+  {
+   "slug": "1974",
+   "year": 1974,
+   "label": "1974",
+   "winner": "cr-vasco-da-gama"
+  },
+  {
+   "slug": "1975",
+   "year": 1975,
+   "label": "1975",
+   "winner": "sc-internacional"
+  },
+  {
+   "slug": "1976",
+   "year": 1976,
+   "label": "1976",
+   "winner": "sc-internacional"
+  },
+  {
+   "slug": "1977",
+   "year": 1977,
+   "label": "1977",
+   "winner": "sao-paulo"
+  },
+  {
+   "slug": "1978",
+   "year": 1978,
+   "label": "1978",
+   "winner": "guarani-futebol-clube"
+  },
+  {
+   "slug": "1979",
+   "year": 1979,
+   "label": "1979",
+   "winner": "sc-internacional"
+  },
+  {
+   "slug": "1980",
+   "year": 1980,
+   "label": "1980",
+   "winner": "cr-flamengo"
+  },
+  {
+   "slug": "1981",
+   "year": 1981,
+   "label": "1981",
+   "winner": "gremio-fbpa"
+  },
+  {
+   "slug": "1982",
+   "year": 1982,
+   "label": "1982",
+   "winner": "cr-flamengo"
+  },
+  {
+   "slug": "1983",
+   "year": 1983,
+   "label": "1983",
+   "winner": "cr-flamengo"
+  },
+  {
+   "slug": "1984",
+   "year": 1984,
+   "label": "1984",
+   "winner": "fluminense"
+  },
+  {
+   "slug": "1985",
+   "year": 1985,
+   "label": "1985",
+   "winner": "coritiba-f-c"
+  },
+  {
+   "slug": "1986",
+   "year": 1986,
+   "label": "1986",
+   "winner": "sao-paulo"
+  },
+  {
+   "slug": "1987",
+   "year": 1987,
+   "label": "1987",
+   "winner": "sc-recife"
+  },
+  {
+   "slug": "1988",
+   "year": 1988,
+   "label": "1988",
+   "winner": "ec-bahia"
+  },
+  {
+   "slug": "1989",
+   "year": 1989,
+   "label": "1989",
+   "winner": "cr-vasco-da-gama"
+  },
+  {
+   "slug": "1990",
+   "year": 1990,
+   "label": "1990",
+   "winner": "sc-corinthians-paulista"
+  },
+  {
+   "slug": "1991",
+   "year": 1991,
+   "label": "1991",
+   "winner": "sao-paulo"
+  },
+  {
+   "slug": "1992",
+   "year": 1992,
+   "label": "1992",
+   "winner": "cr-flamengo"
+  },
+  {
+   "slug": "1993",
+   "year": 1993,
+   "label": "1993",
+   "winner": "se-palmeiras"
+  },
+  {
+   "slug": "1994",
+   "year": 1994,
+   "label": "1994",
+   "winner": "se-palmeiras"
+  },
+  {
+   "slug": "1995",
+   "year": 1995,
+   "label": "1995",
+   "winner": "botafogo-fr"
+  },
+  {
+   "slug": "1996",
+   "year": 1996,
+   "label": "1996",
+   "winner": "gremio-fbpa"
+  },
+  {
+   "slug": "1997",
+   "year": 1997,
+   "label": "1997",
+   "winner": "cr-vasco-da-gama"
+  },
+  {
+   "slug": "1998",
+   "year": 1998,
+   "label": "1998",
+   "winner": "sc-corinthians-paulista"
+  },
+  {
+   "slug": "1999",
+   "year": 1999,
+   "label": "1999",
+   "winner": "sc-corinthians-paulista"
+  },
+  {
+   "slug": "2000",
+   "year": 2000,
+   "label": "2000",
+   "winner": "cr-vasco-da-gama"
+  },
+  {
+   "slug": "2001",
+   "year": 2001,
+   "label": "2001",
+   "winner": "ca-paranaense"
+  },
+  {
+   "slug": "2002",
+   "year": 2002,
+   "label": "2002",
+   "winner": "santos"
+  },
+  {
+   "slug": "2003",
+   "year": 2003,
+   "label": "2003",
+   "winner": "cruzeiro-ec"
+  },
+  {
+   "slug": "2004",
+   "year": 2004,
+   "label": "2004",
+   "winner": "santos"
+  },
+  {
+   "slug": "2005",
+   "year": 2005,
+   "label": "2005",
+   "winner": "sc-corinthians-paulista"
+  },
+  {
+   "slug": "2006",
+   "year": 2006,
+   "label": "2006",
+   "winner": "sao-paulo"
+  },
+  {
+   "slug": "2007",
+   "year": 2007,
+   "label": "2007",
+   "winner": "sao-paulo"
+  },
+  {
+   "slug": "2008",
+   "year": 2008,
+   "label": "2008",
+   "winner": "sao-paulo"
+  },
+  {
+   "slug": "2009",
+   "year": 2009,
+   "label": "2009",
+   "winner": "cr-flamengo"
+  },
+  {
+   "slug": "2010",
+   "year": 2010,
+   "label": "2010",
+   "winner": "fluminense"
+  },
+  {
+   "slug": "2011",
+   "year": 2011,
+   "label": "2011",
+   "winner": "sc-corinthians-paulista"
+  },
+  {
+   "slug": "2012",
+   "year": 2012,
+   "label": "2012",
+   "winner": "fluminense"
+  },
+  {
+   "slug": "2013",
+   "year": 2013,
+   "label": "2013",
+   "winner": "cruzeiro-ec"
+  },
+  {
+   "slug": "2014",
+   "year": 2014,
+   "label": "2014",
+   "winner": "cruzeiro-ec"
+  },
+  {
+   "slug": "2015",
+   "year": 2015,
+   "label": "2015",
+   "winner": "sc-corinthians-paulista"
+  },
+  {
+   "slug": "2016",
+   "year": 2016,
+   "label": "2016",
+   "winner": "se-palmeiras"
+  },
+  {
+   "slug": "2017",
+   "year": 2017,
+   "label": "2017",
+   "winner": "sc-corinthians-paulista"
+  },
+  {
+   "slug": "2018",
+   "year": 2018,
+   "label": "2018",
+   "winner": "se-palmeiras"
+  },
+  {
+   "slug": "2019",
+   "year": 2019,
+   "label": "2019",
+   "winner": "cr-flamengo"
+  },
+  {
+   "slug": "2020",
+   "year": 2020,
+   "label": "2020",
+   "winner": "cr-flamengo"
+  },
+  {
+   "slug": "2021",
+   "year": 2021,
+   "label": "2021",
+   "winner": "ca-mineiro"
+  },
+  {
+   "slug": "2022",
+   "year": 2022,
+   "label": "2022",
+   "winner": "se-palmeiras"
+  },
+  {
+   "slug": "2023",
+   "year": 2023,
+   "label": "2023",
+   "winner": "se-palmeiras"
+  },
+  {
+   "slug": "2024",
+   "year": 2024,
+   "label": "2024",
+   "winner": "botafogo-fr"
+  },
+  {
+   "slug": "2025",
+   "year": 2025,
+   "label": "2025",
+   "winner": "cr-flamengo"
+  }
+ ]
+}
