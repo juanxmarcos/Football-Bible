@@ -1,0 +1,17 @@
+{
+ "competition": "coppa-italia",
+ "team_kind": "club",
+ "partial": true,
+ "source": "Lega Serie A",
+ "url": "https://www.legaseriea.it/",
+ "verified_at": "2026-12-02",
+ "note": "A season the imports left without a winner.",
+ "editions": [
+  {
+   "slug": "2023-24",
+   "year": 2023,
+   "label": "2023/24",
+   "winner": "juventus"
+  }
+ ]
+}

@@ -1,0 +1,41 @@
+{
+ "competition": "eredivisie",
+ "team_kind": "club",
+ "partial": true,
+ "source": "KNVB",
+ "url": "https://www.knvb.nl/",
+ "verified_at": "2026-12-02",
+ "note": "Feyenoord's national championships before the Eredivisie began in 1956, which the imports left blank.",
+ "editions": [
+  {
+   "slug": "1923-24",
+   "year": 1923,
+   "label": "1923/24",
+   "winner": "feyenoord"
+  },
+  {
+   "slug": "1927-28",
+   "year": 1927,
+   "label": "1927/28",
+   "winner": "feyenoord"
+  },
+  {
+   "slug": "1935-36",
+   "year": 1935,
+   "label": "1935/36",
+   "winner": "feyenoord"
+  },
+  {
+   "slug": "1937-38",
+   "year": 1937,
+   "label": "1937/38",
+   "winner": "feyenoord"
+  },
+  {
+   "slug": "1939-40",
+   "year": 1939,
+   "label": "1939/40",
+   "winner": "feyenoord"
+  }
+ ]
+}

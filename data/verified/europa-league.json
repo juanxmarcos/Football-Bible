@@ -1,0 +1,17 @@
+{
+ "competition": "europa-league",
+ "team_kind": "club",
+ "partial": true,
+ "source": "UEFA",
+ "url": "https://www.uefa.com/uefaeuropaleague/history/",
+ "verified_at": "2026-12-02",
+ "note": "The 2009/10 final: Atlético Madrid beat Fulham 2-1 after extra time.",
+ "editions": [
+  {
+   "slug": "2009-10",
+   "year": 2009,
+   "label": "2009/10",
+   "winner": "atletico-madrid"
+  }
+ ]
+}

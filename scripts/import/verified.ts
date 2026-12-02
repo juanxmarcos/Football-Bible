@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { db, runJob, selectAll } from "./lib/db";
 
 const read = <T,>(file: string) => JSON.parse(readFileSync(join(process.cwd(), "data", "verified", file), "utf8")) as T;
-type Editions = { competition: string; /** "club": winners are club slugs and seasons are league seasons. */ team_kind?: "club"; /** Seasons run within one calendar year. */ calendar_year?: boolean; /** The file lists only some editions, so others we hold are not a problem. */ partial?: boolean; source: string; url: string; verified_at: string; retire_slugs?: string[]; editions: { slug: string; year: number; label: string; winner: string; runner_up?: string }[] };
+type Editions = { competition: string; /** "club": winners are club slugs and seasons are league seasons. */ team_kind?: "club"; /** Seasons run within one calendar year. */ calendar_year?: boolean; /** The file lists only some editions, so others we hold are not a problem. */ partial?: boolean; source: string; url: string; verified_at: string; retire_slugs?: string[]; editions: { slug: string; year: number; label: string; /** null: the title was not awarded. */ winner: string | null; runner_up?: string }[] };
 type People = { people: { slug: string; source: string; url: string; verified_at: string; reason: string; set?: Record<string, unknown>;
   remove_manager_spells?: { team_wikidata_id: string; start_year: number }[]; add_manager_spells?: { team_slug: string; team_name: string; start_date: string; end_date: string | null }[];
   current_club?: { team_name: string; start_year: number } }[] };
@@ -24,12 +24,22 @@ runJob("verified", "verified", async () => {
   const club = new Map(teams.filter((t) => t.kind === "club").map((t) => [t.slug, t.id]));
 
   // ---------- Tournament editions ----------
-  for (const file of ["copa-america.json", "primeira-liga.json", "brasileirao.json", "european-championship.json", "gold-cup.json"]) {
+  for (const file of ["copa-america.json", "primeira-liga.json", "brasileirao.json", "european-championship.json", "gold-cup.json", "serie-a.json", "ligue-1.json", "coppa-italia.json", "europa-league.json", "copa-libertadores.json", "eredivisie.json"]) {
     const v = read<Editions>(file);
     const { data: competition } = await db().from("competitions").select("id").eq("slug", v.competition).single();
     if (!competition) { problems.push(`${file}: competition ${v.competition} not found`); continue; }
     for (const e of v.editions) {
       const byName = v.team_kind === "club" ? club : nation;
+      if (e.winner === null) {
+        // Not awarded: the season stays, with no champion.
+        const { data: none } = await db().from("seasons").select("id, winner_team_id").eq("competition_id", competition.id).eq("slug", e.slug).maybeSingle();
+        if (!none) { problems.push(`${file} ${e.slug}: season not found`); continue; }
+        if (none.winner_team_id !== null) stats.edition_fixes++;
+        await db().from("seasons").update({ winner_team_id: null, verified_source: v.source, verified_url: v.url, verified_at: v.verified_at }).eq("id", none.id);
+        await db().from("season_teams").update({ stage_reached: null }).eq("season_id", none.id).eq("stage_reached", "Winner");
+        stats.editions++;
+        continue;
+      }
       const winner = byName.get(e.winner), runnerUp = e.runner_up ? byName.get(e.runner_up) : undefined;
       if (!winner || (e.runner_up && !runnerUp)) { problems.push(`${file} ${e.slug}: team not found`); continue; }
       const { data: season } = await db().from("seasons").select("id, winner_team_id, runner_up_team_id").eq("competition_id", competition.id).eq("slug", e.slug).maybeSingle();

@@ -1,0 +1,17 @@
+{
+ "competition": "ligue-1",
+ "team_kind": "club",
+ "partial": true,
+ "source": "LFP",
+ "url": "https://www.lfp.fr/",
+ "verified_at": "2026-12-02",
+ "note": "The 1992/93 title was withdrawn from Marseille and not awarded.",
+ "editions": [
+  {
+   "slug": "1992-93",
+   "year": 1992,
+   "label": "1992/93",
+   "winner": null
+  }
+ ]
+}

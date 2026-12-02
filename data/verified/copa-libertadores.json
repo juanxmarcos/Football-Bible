@@ -1,0 +1,60 @@
+{
+ "competition": "copa-libertadores",
+ "team_kind": "club",
+ "partial": true,
+ "source": "CONMEBOL",
+ "url": "https://www.conmebol.com/",
+ "verified_at": "2026-12-02",
+ "note": "Editions the imports left without a winner.",
+ "editions": [
+  {
+   "slug": "1977",
+   "year": 1977,
+   "label": "1977",
+   "winner": "ca-boca-juniors"
+  },
+  {
+   "slug": "1978",
+   "year": 1978,
+   "label": "1978",
+   "winner": "ca-boca-juniors"
+  },
+  {
+   "slug": "1993",
+   "year": 1993,
+   "label": "1993",
+   "winner": "sao-paulo"
+  },
+  {
+   "slug": "2000",
+   "year": 2000,
+   "label": "2000",
+   "winner": "ca-boca-juniors"
+  },
+  {
+   "slug": "2001",
+   "year": 2001,
+   "label": "2001",
+   "winner": "ca-boca-juniors"
+  },
+  {
+   "slug": "2003",
+   "year": 2003,
+   "label": "2003",
+   "winner": "ca-boca-juniors"
+  },
+  {
+   "slug": "2007",
+   "year": 2007,
+   "label": "2007",
+   "winner": "ca-boca-juniors"
+  },
+  {
+   "slug": "2014",
+   "year": 2014,
+   "label": "2014",
+   "winner": "san-lorenzo"
+  }
+ ],
+ "calendar_year": true
+}

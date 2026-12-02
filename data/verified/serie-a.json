@@ -1,0 +1,23 @@
+{
+ "competition": "serie-a",
+ "team_kind": "club",
+ "partial": true,
+ "source": "FIGC",
+ "url": "https://www.figc.it/",
+ "verified_at": "2026-12-02",
+ "note": "Titles the federation revoked and did not reassign: 1926/27 (Torino) and 2004/05 (Juventus). A null winner means the title was not awarded.",
+ "editions": [
+  {
+   "slug": "1926-27",
+   "year": 1926,
+   "label": "1926/27",
+   "winner": null
+  },
+  {
+   "slug": "2004-05",
+   "year": 2004,
+   "label": "2004/05",
+   "winner": null
+  }
+ ]
+}
