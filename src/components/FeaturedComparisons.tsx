@@ -28,7 +28,7 @@ export async function FeaturedComparisons({ locale }: { locale: Locale }) {
                   <span key={e.id} className={`flex min-w-0 flex-1 items-center gap-2 ${i === 1 ? "flex-row-reverse text-right" : ""}`}>
                     <span className="shrink-0">{isTeam ? <TeamBadge team={{ id: e.id, name: e.name, kind: c.type === "club" ? "club" : "national" }} size="lg" /> : <PersonBadge name={e.name} photo={e.photo} />}</span>
                     <span className="min-w-0">
-                      <span className="block text-[13px] font-semibold leading-tight [overflow-wrap:anywhere]">{e.name}</span>
+                      <span className="block text-[13px] font-semibold leading-tight break-words">{e.name}</span>
                       <span className={`mt-1 flex ${i === 1 ? "justify-end" : ""}`}><ScoreRing value={e.grade} labels={labels} size="sm" /></span>
                     </span>
                     {i === 0 && <span className="ml-auto shrink-0 px-1 text-xs font-semibold uppercase text-on-ink-muted">{t.grades.vs}</span>}
