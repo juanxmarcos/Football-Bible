@@ -9,7 +9,7 @@ import { getPersonBanner, getTeamBanner, getTeamPhotoBanner, getTranslations, un
 import { supabasePublic } from "@/lib/supabase/public";
 
 /** One row of the comparison: a label and one value per entity. `better` says which direction wins the highlight. */
-export type CompareRow = { label: string; /** Section of the table the row belongs to. */ group?: "profile" | "honours" | "h2h" | "output"; values: (string | number | null)[]; better: "high" | "low" | null; isGrade?: boolean; isOverall?: boolean };
+export type CompareRow = { label: string; /** Section of the table the row belongs to. */ group?: "profile" | "honours" | "h2h" | "output"; values: (string | number | null)[]; /** What the numbers in the row cover, shown under the label. */ scope?: string; /** The sides do not rest on comparable samples, so no winner is marked. */ unequal?: boolean; better: "high" | "low" | null; isGrade?: boolean; isOverall?: boolean };
 const DOMESTIC_CUPS = new Set(["fa-cup", "efl-cup", "copa-del-rey", "coppa-italia", "dfb-pokal", "coupe-de-france", "taca-de-portugal", "knvb-cup", "copa-do-brasil"]);
 
 export type Comparison = { type: EntityType; entities: { id: number; name: string; slug: string; subtitle: string | null; photo: string | null; banner: Banner | null }[]; facts: CompareRow[]; grades: CompareRow[]; labels: GradeLabel[]; /** Only when exactly two are compared. */ headToHead: HeadToHead | null };
@@ -186,11 +186,24 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
   const headToHead = new Set([r.winsAgainst, r.drawsAgainst]);
   const output = new Set([r.clubApps, r.clubGoals, r.continentalGoals, r.allGoals, r.careerGoals, r.leagueGoals, r.intlGoals, r.recentApps, r.recentGoals, r.recentAssists, r.recentContributions, r.recentPerMatch]);
   const neutral = new Set([t.common.founded, t.compareRows.clubApps, t.compareRows.recentApps, t.person.age, t.person.height, t.compareRows.teamsManaged, t.compareRows.drawsAgainst]);
+  // Scope of each statistic, so a league-only total is never read as a career total.
+  const sc = t.compareRows.scopes;
+  const scopes = new Map<string, string>([
+    [r.leagueApps, sc.league], [r.leagueGoals, sc.league], [t.person.caps, sc.international], [r.intlGoals, sc.international],
+    [r.clubApps, sc.allClub], [r.clubGoals, sc.allClub], [r.continentalGoals, sc.allClub], [r.allGoals, sc.allClubPlusInternational],
+    [r.recentApps, sc.recent], [r.recentGoals, sc.recent], [r.recentAssists, sc.recent], [r.recentContributions, sc.recent], [r.recentPerMatch, sc.recent],
+    [r.matches, sc.managerMatches], [t.person.winPct, sc.managerMatches], [r.winsAgainst, sc.managerMatches],
+  ]);
+  const sampleRow = new Map<string, string>([[r.recentGoals, r.recentApps], [r.recentAssists, r.recentApps], [r.recentContributions, r.recentApps], [r.recentPerMatch, r.recentApps], [t.person.winPct, r.matches]]);
   const facts: CompareRow[] = Object.keys(entities[0].facts).map((label) => {
     const values = entities.map((e) => e.facts[label] ?? null);
     const numeric = values.some((v) => typeof v === "number");
     const group = honours.has(label) ? "honours" : headToHead.has(label) ? "h2h" : output.has(label) ? "output" : "profile";
-    return { label, values, group, better: !numeric || neutral.has(label) ? null : lowerWins.has(label) ? "low" : "high" };
+    // Recent goal figures and manager win rates rest on however many matches we hold for each side. When one
+    // sample is small, or less than half the other, the row shows the numbers without picking a winner.
+    const samples = sampleRow.has(label) ? entities.map((e) => e.facts[sampleRow.get(label)!]).filter((v): v is number => typeof v === "number") : [];
+    const unequal = sampleRow.has(label) && (samples.length < entities.length || Math.min(...samples) < 20 || Math.min(...samples) * 2 < Math.max(...samples));
+    return { label, values, group, scope: scopes.get(label), unequal: unequal || undefined, better: !numeric || neutral.has(label) || unequal ? null : lowerWins.has(label) ? "low" : "high" };
   });
 
   // A goals-and-assists row nobody has a figure for is left out.

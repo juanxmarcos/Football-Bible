@@ -32,14 +32,20 @@ export default async function CoveragePage({ params }: PageProps<"/[lang]/covera
         {formatNumber(totals.matches, lang)} {t.common.coverageMatches.toLowerCase()} · {formatNumber(totals.clubs, lang)} {t.nav.clubs.toLowerCase()} · {formatNumber(totals.people, lang)} {t.nav.players.toLowerCase()} / {t.nav.managers.toLowerCase()}
         {run?.dataCutoff && <> · {t.common.modelLine(run.modelVersion, formatDate(run.dataCutoff, lang))}</>}
       </p>
+      <dl className="mb-4 grid gap-x-6 gap-y-1.5 text-xs text-muted sm:grid-cols-2">
+        {t.common.coverageKey.map(([term, meaning]) => <div key={term}><dt className="inline font-semibold text-foreground">{term}: </dt><dd className="inline">{meaning}</dd></div>)}
+      </dl>
       <div className="card overflow-x-auto">
         <table className="w-full min-w-max border-collapse text-sm">
           <thead className="border-b border-border text-xs text-muted">
             <tr>
               <th scope="col" className="sticky left-0 z-10 bg-surface px-2 py-1.5 text-left font-medium shadow-[1px_0_0_var(--border)]">{t.common.coverageCompetition}</th>
+              <th scope="col" className="px-2 py-1.5 text-right font-medium">{t.common.coverageYears}</th>
               <th scope="col" className="px-2 py-1.5 text-right font-medium">{t.common.coverageSeasons}</th>
-              <th scope="col" className="px-2 py-1.5 text-right font-medium">{t.common.coverageComplete}</th>
-              <th scope="col" className="px-2 py-1.5 text-right font-medium">{t.common.coverageRange}</th>
+              <th scope="col" className="px-2 py-1.5 text-right font-medium">{t.common.coverageFull}</th>
+              <th scope="col" className="px-2 py-1.5 text-right font-medium">{t.common.coveragePartial}</th>
+              <th scope="col" className="px-2 py-1.5 text-right font-medium">{t.common.coverageWinnersOnly}</th>
+              <th scope="col" className="px-2 py-1.5 text-right font-medium">{t.common.coverageNone}</th>
               <th scope="col" className="px-2 py-1.5 text-right font-medium">{t.common.coverageMatches}</th>
               <th scope="col" className="px-2 py-1.5 text-right font-medium">{t.common.coverageVerified}</th>
             </tr>
@@ -48,10 +54,13 @@ export default async function CoveragePage({ params }: PageProps<"/[lang]/covera
             {rows.map((r) => (
               <tr key={r.slug} className="border-b border-border last:border-0">
                 <th scope="row" className="sticky left-0 z-10 max-w-[11rem] truncate bg-surface px-2 py-1.5 text-left font-medium shadow-[1px_0_0_var(--border)] sm:max-w-none"><Link href={urls.competition(lang, r.slug)} className="hover:underline">{r.name}</Link></th>
+                <td className={`${num} text-muted`}>{r.firstYear !== null ? (r.firstYear === r.lastYear ? r.firstYear : `${r.firstYear}–${r.lastYear}`) : "–"}</td>
                 <td className={num}>{r.seasons}</td>
-                <td className={num}>{r.fullSeasons}</td>
-                <td className={`${num} text-muted`}>{r.firstFull !== null ? `${r.firstFull} – ${r.lastFull}` : "–"}</td>
-                <td className={num}>{formatNumber(r.matches, lang)}</td>
+                <td className={num}>{r.fullSeasons > 0 ? <>{r.fullSeasons}<span className="block text-[11px] font-normal text-muted">{r.firstFull === r.lastFull ? r.firstFull : `${r.firstFull}–${r.lastFull}`}</span></> : <span className="text-muted">–</span>}</td>
+                <td className={num}>{r.partialSeasons > 0 ? r.partialSeasons : <span className="text-muted">–</span>}</td>
+                <td className={num}>{r.winnersOnly > 0 ? r.winnersOnly : <span className="text-muted">–</span>}</td>
+                <td className={num}>{r.noData > 0 ? r.noData : <span className="text-muted">–</span>}</td>
+                <td className={num}>{r.matches > 0 ? formatNumber(r.matches, lang) : <span className="text-muted">–</span>}</td>
                 <td className={`${num} text-muted`}>{r.verified > 0 ? r.verified : "–"}</td>
               </tr>
             ))}

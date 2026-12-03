@@ -76,7 +76,7 @@ export default async function MatchupPage({ params }: Props) {
         const bars = Boolean(row.better) && max > 0 && !(row.isGrade && row.isOverall);
         return (
           <tr key={row.label} className="border-b border-border last:border-0">
-            <th scope="row" className="sticky left-0 z-10 w-28 bg-surface px-3 py-2.5 text-left text-xs font-medium text-muted shadow-[1px_0_0_var(--border)] sm:w-52 sm:text-sm">{row.label}</th>
+            <th scope="row" className="sticky left-0 z-10 w-28 bg-surface px-3 py-2.5 text-left text-xs font-medium text-muted shadow-[1px_0_0_var(--border)] sm:w-52 sm:text-sm">{row.label}{row.scope && <span className="mt-0.5 block text-[10px] font-normal leading-snug opacity-80 sm:text-[11px]">{row.scope}</span>}{row.unequal && <span className="mt-0.5 block text-[10px] font-normal leading-snug text-amber-400 sm:text-[11px]">{t.compareRows.unequalSample}</span>}</th>
             {row.values.map((v, i) => (
               <td key={i} className="px-3 py-2.5 text-center align-middle" title={best.has(i) ? t.grades.best : undefined}>
                 {row.isGrade && row.isOverall ? <span className="inline-flex"><ScoreRing value={typeof v === "number" ? v : null} labels={comparison.labels} /></span>
