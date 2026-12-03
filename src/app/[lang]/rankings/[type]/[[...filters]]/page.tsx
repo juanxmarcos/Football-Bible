@@ -103,7 +103,7 @@ export default async function RankingsPage({ params }: Props) {
       </div>
 
       {/* Who is in the table and what it is ranked on, with the way to check both. */}
-      <p className="mt-4 max-w-3xl text-xs leading-relaxed text-muted">{t.grades.rankingEligibility[entityType]} <Link href={urls.howWeGrade(lang)} className="text-accent hover:underline">{t.nav.howWeGrade}</Link> · <Link href={urls.coverage(lang)} className="text-accent hover:underline">{t.common.coverageTitle}</Link></p>
+      <p className="mt-4 max-w-3xl text-xs leading-relaxed text-muted">{t.grades.rankingEligibility[entityType]} {t.grades.tiePolicy} <Link href={urls.howWeGrade(lang)} className="text-accent hover:underline">{t.nav.howWeGrade}</Link> · <Link href={urls.coverage(lang)} className="text-accent hover:underline">{t.common.coverageTitle}</Link></p>
       <div className="my-5"><AdSlot placement="leaderboard" locale={lang} /></div>
 
       {ranking.rows.length === 0 ? (
@@ -125,7 +125,7 @@ export default async function RankingsPage({ params }: Props) {
             <tbody>
               {ranking.rows.map((row) => (
                 <tr key={row.id} className="border-b border-border last:border-0">
-                  <td className="sticky left-0 z-10 w-9 bg-surface px-2 py-1.5 text-right font-mono tabular-nums text-muted">{row.rank}</td>
+                  <td className="sticky left-0 z-10 w-9 bg-surface px-2 py-1.5 text-right font-mono tabular-nums text-muted" title={row.tied ? t.grades.sharedRank : undefined}>{row.rank}{row.tied && <span aria-hidden="true">=</span>}</td>
                   <th scope="row" className="sticky left-9 z-10 max-w-[11rem] bg-surface px-2 py-1.5 text-left shadow-[1px_0_0_var(--border)] sm:max-w-none">
                     <Link href={urls.entity(lang, entityType, row.slug)} className="block truncate font-medium hover:underline">{isTeam && <><TeamBadge team={{ id: row.id, name: row.name, kind: entityType === "club" ? "club" : "national" }} size="sm" />{" "}</>}{row.name}</Link>
                     <Link href={urls.compare(lang, type, [row.slug])} className="float-right ml-2 hidden text-[11px] font-normal text-muted underline-offset-2 hover:text-foreground hover:underline sm:inline">{t.grades.compareWith}</Link>

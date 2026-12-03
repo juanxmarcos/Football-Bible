@@ -36,7 +36,7 @@ export function labelFor(value: number | null, labels: GradeLabel[]): GradeLabel
   return labels.find((l) => value >= l.minScore) ?? null;
 }
 
-export type EntityGrade = { key: string; name: string; weight: number; measure: Measure; isOverall: boolean; value: number | null; isOverride: boolean; rationale: string | null; date: string | null };
+export type EntityGrade = { key: string; name: string; weight: number; measure: Measure; isOverall: boolean; value: number | null; isOverride: boolean; rationale: string | null; date: string | null; /** What kind of evidence the grade rests on, where the formula records it ("awards", "seasons", "career rate", "estimate"). */ basis: string | null; formulaKey: string };
 export type EntityGrades = { overall: EntityGrade | null; categories: EntityGrade[]; labels: GradeLabel[]; history: { date: string; value: number }[] };
 
 /** All grades of one entity, with the overall grade's history for the chart. */
@@ -48,7 +48,7 @@ export async function getEntityGrades(locale: Locale, type: EntityType, id: numb
   const { categories, labels } = await getGradeConfig(locale);
   const mine = categories.filter((c) => c.entityType === type);
   const rows = unwrap(
-    await supabasePublic.from("grades").select("category_id, value, is_override, computed_rationale, override_rationale, computed_at, overridden_at").eq("entity_type", type).eq("entity_id", id),
+    await supabasePublic.from("grades").select("category_id, value, is_override, computed_rationale, override_rationale, computed_at, overridden_at, basis:inputs->>basis").eq("entity_type", type).eq("entity_id", id),
     "entity grades",
   );
   if (rows.length === 0) return null;
@@ -57,6 +57,7 @@ export async function getEntityGrades(locale: Locale, type: EntityType, id: numb
     const rationale = (g?.is_override ? g.override_rationale : g?.computed_rationale) as Record<string, string> | null | undefined;
     return {
       key: c.key, name: c.name, weight: c.weight, measure: c.measure, isOverall: c.isOverall, value: g?.value === null || g?.value === undefined ? null : Number(g.value), isOverride: g?.is_override ?? false,
+      basis: g?.is_override ? null : ((g as unknown as { basis?: string | null } | undefined)?.basis ?? null), formulaKey: c.formulaKey,
       rationale: rationale?.[locale] ?? rationale?.en ?? null, date: ((g?.is_override ? g.overridden_at : g?.computed_at) as string | null | undefined)?.slice(0, 10) ?? null,
     };
   });
@@ -70,7 +71,7 @@ export async function getEntityGrades(locale: Locale, type: EntityType, id: numb
   return { overall, categories: grades.filter((g) => !g.isOverall), labels, history };
 }
 
-export type RankingRow = { rank: number; id: number; name: string; slug: string; subtitle: string | null; /** Players only. */ retired?: boolean; /** Managers only. */ managerStatus?: ManagerStatus; values: Record<string, number | null> };
+export type RankingRow = { rank: number; /** Others in the table have the same grade and share this rank. */ tied: boolean; id: number; name: string; slug: string; subtitle: string | null; /** Players only. */ retired?: boolean; /** Managers only. */ managerStatus?: ManagerStatus; values: Record<string, number | null> };
 export type PlayerFilter = { status: "active" | "retired" | null; position: "GK" | "DF" | "MF" | "FW" | null; era: string | null };
 export type Ranking = { categories: GradeCategory[]; sortKey: string; labels: GradeLabel[]; rows: RankingRow[]; competitions: { slug: string; name: string }[]; competition: string | null; /** Players only: the status, position and generation the table is narrowed to. */ playerFilter?: PlayerFilter };
 
@@ -202,8 +203,12 @@ export async function getRanking(locale: Locale, type: EntityType, sortKey: stri
     }
   }
 
-  const rows: RankingRow[] = top.filter((r) => names.has(r.entity_id)).map((r, i) => ({
-    rank: i + 1, id: r.entity_id, ...names.get(r.entity_id)!, ...(type === "player" ? { retired: retiredIds.has(r.entity_id) } : {}), ...(type === "manager" && managerStatus.has(r.entity_id) ? { managerStatus: managerStatus.get(r.entity_id) } : {}),
+  // Tie policy: grades are published to one decimal, so equal grades share a rank (1, 1, 3…) and are listed
+  // alphabetically within it. The order is the same on every page and every run.
+  const listed = top.filter((r) => names.has(r.entity_id)).sort((x, y) => Number(y.value) - Number(x.value) || names.get(x.entity_id)!.name.localeCompare(names.get(y.entity_id)!.name, "en") || x.entity_id - y.entity_id);
+  const rankOf = (value: number | null) => 1 + listed.findIndex((r) => Number(r.value) === Number(value));
+  const rows: RankingRow[] = listed.map((r) => ({
+    rank: rankOf(r.value), tied: listed.filter((x) => Number(x.value) === Number(r.value)).length > 1, id: r.entity_id, ...names.get(r.entity_id)!, ...(type === "player" ? { retired: retiredIds.has(r.entity_id) } : {}), ...(type === "manager" && managerStatus.has(r.entity_id) ? { managerStatus: managerStatus.get(r.entity_id) } : {}),
     values: Object.fromEntries(all.filter((g) => g.entity_id === r.entity_id).map((g) => [keyById.get(g.category_id) ?? "", g.value === null ? null : Number(g.value)])),
   }));
   return { categories: mine, sortKey, labels, rows, competitions, competition, playerFilter };

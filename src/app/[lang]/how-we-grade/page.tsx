@@ -69,7 +69,7 @@ export default async function HowWeGradePage({ params }: PageProps<"/[lang]/how-
                     </article>
                   )}
                   {parts.map((c) => (
-                    <article key={c.id} className="px-4 py-3">
+                    <article key={c.id} id={`formula-${c.formulaKey}`} className="scroll-mt-24 px-4 py-3">
                       <div className="flex items-baseline justify-between gap-3">
                         <h4 className="font-semibold">{c.name}</h4>
                         {total > 0 && c.weight > 0 && <p className="shrink-0 font-mono text-xs text-muted">{t.grades.weight}: {Math.round((100 * c.weight) / total)}%</p>}
@@ -124,6 +124,14 @@ export default async function HowWeGradePage({ params }: PageProps<"/[lang]/how-
           </div>
         </section>
       )}
+
+      <section className="mt-10" aria-labelledby="prime-audit">
+        <h2 id="prime-audit" className="display mb-2 text-2xl">{t.grades.primeAuditTitle}</h2>
+        <div className="card p-4 text-sm leading-relaxed">
+          <p>{t.grades.primeAudit[0]}</p>
+          <ul className="mt-2 list-disc space-y-1.5 pl-5 text-muted">{t.grades.primeAudit.slice(1).map((line) => <li key={line}>{line}</li>)}</ul>
+        </div>
+      </section>
 
       <section className="mt-10" aria-labelledby="versions">
         <h2 id="versions" className="display mb-1 text-2xl">{t.grades.versionsTitle}</h2>

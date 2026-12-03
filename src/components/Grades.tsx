@@ -3,6 +3,7 @@ import { getGradeRun } from "@/lib/data/grades";
 import { getDictionary, type Locale } from "@/lib/i18n";
 import { labelFor, type EntityGrades, type GradeLabel } from "@/lib/data/grades";
 import { formatDate } from "@/lib/format";
+import { urls } from "@/lib/urls";
 
 /** Colour for a grade, chosen by its label's tone. */
 const TONES: Record<string, string> = { elite: "var(--grade-elite)", strong: "var(--grade-strong)", average: "var(--grade-average)", weak: "var(--grade-weak)", neutral: "var(--muted)" };
@@ -104,7 +105,12 @@ export async function GradePanel({ grades, locale }: { grades: EntityGrades | nu
                         </div>
                       </>
                     )}
+                    {/* What kind of evidence the grade rests on, with the way to the formula. */}
+                    {g.basis && t.grades.basis[g.basis as keyof typeof t.grades.basis] && (
+                      <p className="mt-1.5 text-[11px]"><span className="rounded-full bg-surface-2 px-2 py-0.5 font-medium">{t.grades.basisLabel}: {t.grades.basis[g.basis as keyof typeof t.grades.basis]}</span> <Link href={`${urls.howWeGrade(locale)}#formula-${g.formulaKey}`} className="ml-1 text-accent hover:underline">{t.grades.howCalculated}</Link></p>
+                    )}
                     {g.rationale && <p className={`${single ? "" : "mt-1.5 "}text-xs leading-relaxed text-muted`}>{g.rationale}</p>}
+                    {g.basis === "estimate" && <p className="mt-1 text-xs leading-relaxed text-amber-400">{t.grades.estimateNote}</p>}
                   </li>
                 );
               })}

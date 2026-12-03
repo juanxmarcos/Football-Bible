@@ -216,5 +216,11 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
     label: c.name, isGrade: true, isOverall: c.isOverall, better: c.measure === "popularity" ? null : "high",
     values: all.map((g) => (c.isOverall ? g?.overall?.value : g?.categories.find((x) => x.key === c.key)?.value) ?? null),
   }));
+  // Under Prime, say what each player's Prime rests on: awards, measured seasons, scoring rate or an estimate.
+  if (type === "player") {
+    const at = grades.findIndex((g) => g.label === cats.find((c) => c.key === "peak")?.name);
+    const basisOf = (g: (typeof all)[number]) => { const b = g?.categories.find((x) => x.key === "peak")?.basis; return b ? t.grades.basis[b as keyof typeof t.grades.basis] ?? null : null; };
+    if (at >= 0) grades.splice(at + 1, 0, { label: t.compareRows.primeBasis, values: all.map(basisOf), better: null });
+  }
   return { type, entities: entities.map(({ id, name, slug, subtitle, photo }, i) => ({ id, name, slug, subtitle, photo: photo ?? null, banner: banners[i] })), facts: shown, grades, labels, headToHead: h2h };
 }
