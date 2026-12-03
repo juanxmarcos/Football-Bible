@@ -22,6 +22,7 @@
     "import:metrics": "tsx --env-file=.env.local scripts/import/metrics.ts",
     "import:images": "tsx --env-file=.env.local scripts/import/images.ts",
     "import:crest-copies": "tsx --env-file=.env.local scripts/import/crest-copies.ts",
+    "import:banner-copies": "tsx --env-file=.env.local scripts/import/banner-copies.ts",
     "import:photo-copies": "tsx --env-file=.env.local scripts/import/photo-copies.ts",
     "import:alumni": "tsx --env-file=.env.local scripts/import/alumni.ts",
     "import:pageviews": "tsx --env-file=.env.local scripts/import/pageviews.ts",
