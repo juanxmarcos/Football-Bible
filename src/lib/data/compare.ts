@@ -224,3 +224,17 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
   }
   return { type, entities: entities.map(({ id, name, slug, subtitle, photo }, i) => ({ id, name, slug, subtitle, photo: photo ?? null, banner: banners[i] })), facts: shown, grades, labels, headToHead: h2h };
 }
+
+/** Each entity's address name in both languages (teams are translated; people use one name everywhere). */
+export async function getEntitySlugs(type: EntityType, entities: { id: number; slug: string }[]): Promise<Map<number, Record<Locale, string>>> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("teams");
+  const out = new Map(entities.map((e) => [e.id, { en: e.slug, es: e.slug } as Record<Locale, string>]));
+  if (type !== "club" && type !== "national_team") return out;
+  const ids = entities.map((e) => e.id);
+  const base = unwrap(await supabasePublic.from("teams").select("id, slug").in("id", ids), "entity slugs");
+  const es = await getTranslations("team", ids, "es");
+  for (const row of base) out.set(row.id, { en: row.slug, es: es.get(row.id)?.slug ?? row.slug });
+  return out;
+}

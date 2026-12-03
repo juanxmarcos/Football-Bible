@@ -47,7 +47,8 @@
     "import:stadium-images": "tsx --env-file=.env.local scripts/import/stadium-images.ts",
     "import:fd": "tsx --env-file=.env.local scripts/import/footballdata.ts",
     "import:history": "tsx --env-file=.env.local scripts/import/history.ts",
-    "import:archive": "tsx --env-file=.env.local scripts/import/tournament-archive.ts"
+    "import:archive": "tsx --env-file=.env.local scripts/import/tournament-archive.ts",
+    "check:indexing": "node scripts/checks/indexing.cjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",

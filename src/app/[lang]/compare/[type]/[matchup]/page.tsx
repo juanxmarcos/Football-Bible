@@ -7,13 +7,13 @@ import { HeadToHeadPanel } from "@/components/HeadToHeadPanel";
 import { ScoreRing } from "@/components/Grades";
 import { PersonBadge, TeamBadge } from "@/components/TeamLink";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
-import { getComparison, type CompareRow } from "@/lib/data/compare";
+import { getComparison, getEntitySlugs, type CompareRow } from "@/lib/data/compare";
 import { getRanking } from "@/lib/data/grades";
 import { getNationalFlags, getTeamCrests } from "@/lib/data/shared";
 import { formatDate, formatNumber } from "@/lib/format";
 import { pageMetadata } from "@/lib/seo";
 import { FEATURED_COMPARISONS } from "@/lib/featured";
-import { TYPE_SEGMENTS, segmentOf, urls, type TypeSegment } from "@/lib/urls";
+import { TYPE_SEGMENTS, urls, type TypeSegment } from "@/lib/urls";
 
 type Props = PageProps<"/[lang]/compare/[type]/[matchup]">;
 
@@ -49,11 +49,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const lead = comparison.entities.length === 2 && head && typeof a === "number" && typeof b === "number"
     ? (a === b ? t.grades.answerLevel(first.name, second.name, a.toFixed(1), head.label) : a > b ? t.grades.answerAhead(first.name, a.toFixed(1), second.name, b.toFixed(1), head.label) : t.grades.answerAhead(second.name, b.toFixed(1), first.name, a.toFixed(1), head.label))
     : null;
+  // Addresses use each language's own names, so the pair is matched and linked through the same entities in both.
+  const type = TYPE_SEGMENTS[segment];
+  const bySlug = await getEntitySlugs(type, comparison.entities);
+  const slugOf = (l: "en" | "es", id: number) => bySlug.get(id)![l];
   // Only the hand-picked match-ups are offered to search engines, each at one address: the reversed order points
   // to the curated one, and any other pair (there are millions) stays out of the index but is still followed.
-  const curated = comparison.entities.length === 2 ? FEATURED_COMPARISONS.find((f) => segmentOf(f.type) === segment && f.slugs.includes(slugs[0]) && f.slugs.includes(slugs[1]) && slugs[0] !== slugs[1]) : undefined;
-  const canonical = curated ? curated.slugs : slugs;
-  const meta = pageMetadata(lang, names, lead ? `${lead} ${t.grades.compareDescription(names)}`.slice(0, 300) : t.grades.compareDescription(names), { en: urls.compare("en", segment, canonical), es: urls.compare("es", segment, canonical) });
+  const enSlugs = comparison.entities.map((e) => slugOf("en", e.id));
+  const curated = comparison.entities.length === 2 && enSlugs[0] !== enSlugs[1] ? FEATURED_COMPARISONS.find((f) => f.type === type && f.slugs.includes(enSlugs[0]) && f.slugs.includes(enSlugs[1])) : undefined;
+  const order = curated ? curated.slugs.map((slug) => comparison.entities[enSlugs.indexOf(slug)].id) : comparison.entities.map((e) => e.id);
+  const meta = pageMetadata(lang, names, lead ? `${lead} ${t.grades.compareDescription(names)}`.slice(0, 300) : t.grades.compareDescription(names), { en: urls.compare("en", segment, order.map((id) => slugOf("en", id))), es: urls.compare("es", segment, order.map((id) => slugOf("es", id))) });
   return curated ? meta : { ...meta, robots: { index: false, follow: true } };
 }
 
