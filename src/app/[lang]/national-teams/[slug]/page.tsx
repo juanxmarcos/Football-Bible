@@ -167,7 +167,7 @@ export default async function NationalTeamPage({ params }: Props) {
           {(team.topScorers.length > 0 || team.mostCapped.length > 0) && <p className="-mt-6 max-w-3xl text-xs text-muted">{t.national.listNote}</p>}
         </div>
 
-        <aside className="space-y-6">
+        <aside className="order-first space-y-6 lg:order-none">
           <GradePanel grades={grades} locale={lang} />
           <section aria-labelledby="facts" className="card overflow-hidden">
             <h2 id="facts" className="border-b border-border px-3 py-2 text-sm font-semibold">{t.club.facts}</h2>

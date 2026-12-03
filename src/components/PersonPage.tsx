@@ -122,6 +122,8 @@ export function PersonPage({ person, role, locale, grades, banner }: { person: P
     </section>
   );
 
+  // Commons sometimes repeats the author text ("Unknown authorUnknown author"): show it once.
+  const credit = person.photo?.credit?.replace(/^(.{4,}?)\1+/, "$1") ?? null;
   const statColumns = [{ key: "apps", label: t.person.apps }, { key: "goals", label: t.person.goals, strong: true }, { key: "assists", label: t.person.assists }];
   const sum = (rows: { appearances: number | null; goals: number | null; assists: number | null }[], key: "appearances" | "goals" | "assists") => (rows.some((r) => r[key] !== null) ? rows.reduce((a, r) => a + (r[key] ?? 0), 0) : null);
   // The full list of team trophies: as a player on the player page, as a manager on the manager page.
@@ -231,7 +233,8 @@ export function PersonPage({ person, role, locale, grades, banner }: { person: P
           {role === "manager" ? (person.isPlayer ? playerTables : null) : managerTable}
         </div>
 
-        <aside className="space-y-6">
+        {/* On a phone the grade and the key facts come before the tables; on desktop they sit in the side column. */}
+        <aside className="order-first space-y-6 lg:order-none">
           <GradePanel grades={grades} locale={locale} />
           <section aria-labelledby="facts" className="card overflow-hidden">
             <h2 id="facts" className="border-b border-border px-3 py-2 text-sm font-semibold">{t.club.facts}</h2>
@@ -271,7 +274,7 @@ export function PersonPage({ person, role, locale, grades, banner }: { person: P
             <p className="border-t border-border px-3 py-1.5 text-[11px]"><Link href={urls.reportCorrection(locale, role, person.slug)} className="text-muted underline-offset-2 hover:text-foreground hover:underline">{t.common.reportLink}</Link></p>
             {person.photo && siteConfig.images.photos && (
               <p className="border-t border-border px-3 py-1.5 text-[11px] text-muted">
-                {t.person.photo}: {person.photo.sourceUrl ? <a href={person.photo.sourceUrl} rel="noopener nofollow" className="underline-offset-2 hover:underline">{person.photo.credit ?? "Wikimedia Commons"}</a> : person.photo.credit}
+                {t.person.photo}: {person.photo.sourceUrl ? <a href={person.photo.sourceUrl} rel="noopener nofollow" className="underline-offset-2 hover:underline">{credit ?? "Wikimedia Commons"}</a> : credit}
               </p>
             )}
           </section>

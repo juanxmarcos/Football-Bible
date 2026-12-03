@@ -256,7 +256,7 @@ export default async function ClubPage({ params }: Props) {
           )}
         </div>
 
-        <aside className="space-y-6">
+        <aside className="order-first space-y-6 lg:order-none">
           <GradePanel grades={grades} locale={lang} />
           <section aria-labelledby="facts" className="card">
             <h2 id="facts" className="border-b border-border px-3 py-2 text-sm font-semibold">{t.club.facts}</h2>
