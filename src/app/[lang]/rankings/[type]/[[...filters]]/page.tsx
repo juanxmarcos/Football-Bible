@@ -59,7 +59,7 @@ export default async function RankingsPage({ params }: Props) {
 
   return (
     <div>
-      <PageHero locale={lang} banner={getDefaultBanner(`rankings-${type}`)} crumbs={[{ name: t.common.home, href: urls.home(lang) }, { name: t.grades.rankings, href: urls.rankings(lang) }, { name: t.grades.types[entityType], href: urls.rankings(lang, type) }]} title={t.grades.rankings} subtitle={t.grades.rankingsIntro} />
+      <PageHero locale={lang} banner={getDefaultBanner(`rankings-${type}`)} crumbs={[{ name: t.common.home, href: urls.home(lang) }, { name: t.grades.rankings, href: urls.rankings(lang) }, { name: t.grades.types[entityType], href: urls.rankings(lang, type) }]} title={`${t.grades.rankings}: ${t.grades.types[entityType]}`} subtitle={t.grades.rankedOn(sortCat.name, ranking.rows.length)} />
 
       <nav aria-label={t.grades.rankings} className=" flex flex-wrap gap-1.5">
         {(Object.keys(TYPE_SEGMENTS) as TypeSegment[]).map((seg) => (

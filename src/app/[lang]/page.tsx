@@ -12,7 +12,7 @@ import { getDictionary, isLocale } from "@/lib/i18n";
 import { listCompetitions } from "@/lib/data/competitions";
 import { getDefaultBanner } from "@/lib/data/shared";
 import { pageMetadata } from "@/lib/seo";
-import { segmentOf, urls } from "@/lib/urls";
+import { TYPE_SEGMENTS, segmentOf, urls, type TypeSegment } from "@/lib/urls";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]">): Promise<Metadata> {
   const { lang } = await params;
@@ -62,6 +62,13 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
             </Link>
           )}
         </div>
+        {/* The rankings, one tap away: pick who is ranked here, then the measure and filters on the page itself. */}
+        <nav aria-label={t.grades.rankings} className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-2 text-sm">
+          <span className="mr-1 text-[11px] font-semibold uppercase tracking-widest text-on-ink-muted">{t.grades.rankings}</span>
+          {(Object.keys(TYPE_SEGMENTS) as TypeSegment[]).map((seg) => (
+            <Link key={seg} href={urls.rankings(lang, seg)} className="rounded-full border border-ink-border bg-ink-surface/80 px-3 py-1.5 font-medium text-on-ink backdrop-blur-sm hover:border-accent">{t.grades.types[TYPE_SEGMENTS[seg]]}</Link>
+          ))}
+        </nav>
         <h2 className="mb-3 mt-8 text-xs font-semibold uppercase tracking-widest text-on-ink-muted">{t.home.browse}</h2>
         <ScrollRow tone="dark" previousLabel={t.common.previous} nextLabel={t.common.next} className="-mx-5 flex snap-x gap-3 overflow-x-auto px-5 pb-1 md:mx-0 md:px-0">
           {competitions.filter((c) => c.currentSeasonLabel).map((c) => (

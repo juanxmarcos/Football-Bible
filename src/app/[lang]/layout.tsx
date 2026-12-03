@@ -44,6 +44,7 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
     // Players and managers are browsed through their rankings, which can be narrowed to active or retired.
     { href: urls.rankings(lang, "players"), label: t.nav.players },
     { href: urls.rankings(lang, "managers"), label: t.nav.managers },
+    { href: urls.rankings(lang), label: t.nav.rankings },
     { href: urls.compare(lang), label: t.nav.compare },
   ];
 
