@@ -18,6 +18,7 @@
     "import:uefa": "tsx --env-file=.env.local scripts/import/uefa.ts",
     "import:national": "tsx --env-file=.env.local scripts/import/national.ts",
     "test:grades": "tsx --test scripts/checks/grade-publication.test.ts",
+    "check:surfaces": "node scripts/checks/surfaces.cjs",
     "check:data": "tsx --env-file=.env.local scripts/checks/data-checks.ts",
     "grades": "npm run test:grades && npm run verified && npm run fix:spells -- --no-checks && npm run check:data && tsx --env-file=.env.local scripts/grades/recompute.ts",
     "import:metrics": "tsx --env-file=.env.local scripts/import/metrics.ts",
