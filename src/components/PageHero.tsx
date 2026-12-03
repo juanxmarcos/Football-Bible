@@ -5,6 +5,15 @@ import { getDictionary, type Locale } from "@/lib/i18n";
 export type Banner = { url: string; credit: string | null; sourceUrl: string | null; caption?: string | null; blur?: boolean };
 
 /**
+ * Banners in our own storage have an 800px version beside them (banners/sm/), so a phone need not download
+ * the 1600px one. Other addresses are left as they are.
+ */
+export function phoneVersion(url: string, across = 1): { srcSet?: string; sizes?: string } {
+  if (!url.includes("/storage/v1/object/public/photos/banners/") || url.includes("/banners/sm/")) return {};
+  return { srcSet: `${url.replace("/banners/", "/banners/sm/")} 800w, ${url} 1600w`, sizes: across > 1 ? `${Math.round(100 / across)}vw` : "100vw" };
+}
+
+/**
  * Full-width photograph band behind the page header, darkened so white text reads on it in both themes.
  * It fills its (relative) parent and bleeds to the screen edges, so it takes no space of its own and
  * nothing shifts when the photo arrives.
@@ -14,7 +23,7 @@ export function Backdrop({ banner }: { banner: Banner | null }) {
     <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-1/2 -z-10 w-screen -translate-x-1/2 overflow-hidden bg-ink">
       {banner && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={banner.url} alt="" fetchPriority="high" decoding="async" className={`h-full w-full object-cover ${banner.blur ? "scale-125 object-[50%_25%] blur-2xl saturate-150" : "object-[50%_30%]"}`} />
+        <img src={banner.url} {...phoneVersion(banner.url)} alt="" fetchPriority="high" decoding="async" className={`h-full w-full object-cover ${banner.blur ? "scale-125 object-[50%_25%] blur-2xl saturate-150" : "object-[50%_30%]"}`} />
       )}
       <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/45 to-black/80" />
     </div>
@@ -36,7 +45,7 @@ export function PageHero({ banner, banners, crumbs, badge, title, subtitle, asid
           {banners.map((b, i) => (
             <div key={i} className="relative h-full flex-1 overflow-hidden border-r border-black/60 last:border-0">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              {b && <img src={b.url} alt="" decoding="async" className={`h-full w-full object-cover ${b.blur ? "scale-125 object-[50%_25%] blur-2xl saturate-150" : "object-[50%_30%]"}`} />}
+              {b && <img src={b.url} {...phoneVersion(b.url, banners.length)} alt="" decoding="async" className={`h-full w-full object-cover ${b.blur ? "scale-125 object-[50%_25%] blur-2xl saturate-150" : "object-[50%_30%]"}`} />}
             </div>
           ))}
           <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/45 to-black/80" />

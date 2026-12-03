@@ -2,8 +2,10 @@
  * Makes our own copy of the page banners (the neutral ones in src/lib/data/generic-banners.json, and the
  * stadium, trophy and squad photographs on competitions, teams and stadiums), so pages do not depend on
  * Wikimedia's image servers. Each is downloaded once, reduced to 1600px wide and stored in the public
- * "photos" bucket under banners/. Credit and source stay where they are. Safe to run again.
- * Usage: npm run import:banner-copies [-- --limit=200]
+ * "photos" bucket under banners/, with an 800px version for phones under banners/sm/ (written first, so every
+ * banner address in our storage has its phone version). Credit and source stay where they are. Safe to run again.
+ * Usage: npm run import:banner-copies [-- --limit=200] [--small-only]
+ *   --small-only  makes the phone version of banners that were copied before phone versions existed
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import sharp from "sharp";
@@ -12,6 +14,7 @@ import { env } from "./lib/env";
 import { fetchWithRetry } from "./lib/http";
 
 const limit = Number(process.argv.find((a) => a.startsWith("--limit="))?.split("=")[1] ?? Infinity);
+const smallOnly = process.argv.includes("--small-only");
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const GENERIC = "src/lib/data/generic-banners.json";
 
@@ -19,12 +22,35 @@ runJob("banner-copies", "copies", async () => {
   const publicBase = `${env.supabaseUrl}/storage/v1/object/public/photos/`;
   const copy = async (url: string, path: string): Promise<string> => {
     const response = await fetchWithRetry(url, {}, 3);
-    const image = await sharp(Buffer.from(await response.arrayBuffer())).resize(1600, 1600, { fit: "inside", withoutEnlargement: true }).webp({ quality: 76 }).toBuffer();
+    const source = Buffer.from(await response.arrayBuffer());
+    const small = await sharp(source).resize(800, 800, { fit: "inside", withoutEnlargement: true }).webp({ quality: 70 }).toBuffer();
+    const smallUpload = await db().storage.from("photos").upload(path.replace("banners/", "banners/sm/"), small, { contentType: "image/webp", upsert: true, cacheControl: "31536000" });
+    if (smallUpload.error) throw new Error(`upload: ${smallUpload.error.message}`);
+    if (smallOnly) return url;
+    const image = await sharp(source).resize(1600, 1600, { fit: "inside", withoutEnlargement: true }).webp({ quality: 76 }).toBuffer();
     const { error } = await db().storage.from("photos").upload(path, image, { contentType: "image/webp", upsert: true, cacheControl: "31536000" });
     if (error) throw new Error(`upload: ${error.message}`);
     return `${publicBase}${path}`;
   };
-  const stats = { generic: 0, rows: 0, failed: 0 };
+  const stats = { generic: 0, rows: 0, small: 0, failed: 0 };
+
+  if (smallOnly) {
+    // Banners already in our storage: read our own copy and write its phone version beside it.
+    const { data: have } = await db().storage.from("photos").list("banners/sm", { limit: 10000 });
+    const done = new Set((have ?? []).map((f) => f.name));
+    const urls = new Set<string>((JSON.parse(readFileSync(GENERIC, "utf8")) as { url: string }[]).map((b) => b.url));
+    for (const [table, column] of [["competitions", "banner_url"], ["teams", "banner_url"], ["stadiums", "image_url"], ["people", "banner_url"]] as const) {
+      const rows = await selectAll<Record<string, unknown>>(table, `id, ${column}`);
+      for (const r of rows) if (typeof r[column] === "string") urls.add(r[column] as string);
+    }
+    const mine = [...urls].filter((u) => u.startsWith(`${publicBase}banners/`) && !done.has(u.split("/").pop()!));
+    console.log("banner-copies: phone versions to make:", mine.length);
+    for (const url of mine.slice(0, limit)) {
+      try { await copy(url, url.slice(publicBase.length)); stats.small++; } catch { stats.failed++; }
+      if (stats.small % 50 === 0) console.log("banner-copies:", stats, "of", mine.length);
+    }
+    return stats;
+  }
 
   // The neutral banners live in a file that ships with the site.
   const generic = JSON.parse(readFileSync(GENERIC, "utf8")) as { url: string }[];

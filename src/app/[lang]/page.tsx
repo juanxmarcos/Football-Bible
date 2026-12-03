@@ -11,6 +11,7 @@ import { FeaturedComparisons } from "@/components/FeaturedComparisons";
 import { getDictionary, isLocale } from "@/lib/i18n";
 import { listCompetitions } from "@/lib/data/competitions";
 import { getDefaultBanner } from "@/lib/data/shared";
+import { phoneVersion } from "@/components/PageHero";
 import { pageMetadata } from "@/lib/seo";
 import { TYPE_SEGMENTS, segmentOf, urls, type TypeSegment } from "@/lib/urls";
 
@@ -34,7 +35,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
         {banner && (
           <>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={banner.url} alt="" aria-hidden="true" fetchPriority="high" className="absolute inset-0 -z-10 h-full w-full object-cover" />
+            <img src={banner.url} {...phoneVersion(banner.url)} alt="" aria-hidden="true" fetchPriority="high" className="absolute inset-0 -z-10 h-full w-full object-cover" />
             <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-b from-black/60 via-black/65 to-black/85" />
           </>
         )}
