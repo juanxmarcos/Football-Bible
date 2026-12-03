@@ -6,6 +6,7 @@
  */
 import { db, runJob, selectAll, upsert } from "../import/lib/db";
 import * as F from "../../src/lib/grading/formulas";
+import { keyOf, planRun, type ExistingGrade as PublishedGrade } from "./publish";
 
 type Category = { id: number; entity_type: string; key: string; name: string; weight: number; formula_key: string; params: Record<string, number>; is_overall: boolean; measure: string };
 type Team = { id: number; kind: string; name: string; gradable: boolean; stadiums: { capacity: number | null } | null };
@@ -507,9 +508,10 @@ runJob("grades", "computed", async () => {
     const category = cat(type, catKey);
     return category ? { entity_type: type, entity_id: Number(id), category_id: category.id, computed_value: result.value, computed_rationale: result.rationale, inputs: result.inputs, computed_at: now } : null;
   }).filter((r): r is NonNullable<typeof r> => r !== null);
-  // Only grades that changed are written, and only grades that no longer apply are deleted. Rewriting all of
-  // them on every run (160,000 rows) was what overloaded the database.
-  const before = new Map<string, { id: number; value: number | null; text: string | null; overridden: boolean }>();
+  // Publication is all-or-nothing (see publish.ts and the grade_publication migration): what changed is staged
+  // where no page reads it, then the database applies it, removes stale grades and records the run in one
+  // transaction. If anything fails before or during that, the last complete version stays live.
+  const before = new Map<string, PublishedGrade>();
   for (let after = 0; ; ) {
     const { data, error } = await db().from("grades").select("id, entity_type, entity_id, category_id, computed_value, override_value, text:computed_rationale->>en").gt("id", after).order("id").limit(1000);
     if (error) throw new Error(`select grades for comparison: ${error.message}`);
@@ -517,21 +519,37 @@ runJob("grades", "computed", async () => {
     if (!data || data.length < 1000) break;
     after = data[data.length - 1].id as number;
   }
-  const changed = rows.filter((r) => { const b = before.get(`${r.entity_type}:${r.entity_id}:${r.category_id}`); return !b || b.value !== r.computed_value || b.text !== r.computed_rationale.en || process.argv.includes("--rewrite"); });
-  await upsert("grades", changed, "entity_type,entity_id,category_id");
-  // Grades left over for anything not graded this time (a person who no longer qualifies, a category that was
-  // withdrawn) are removed, so nothing stale stays published. Manual overrides are kept.
-  const fresh = new Set(rows.map((r) => `${r.entity_type}:${r.entity_id}:${r.category_id}`));
-  const stale = [...before].filter(([key, b]) => !fresh.has(key) && !b.overridden).map(([, b]) => b.id);
-  for (let i = 0; i < stale.length; i += 300) {
-    const { error: staleError } = await db().from("grades").delete().in("id", stale.slice(i, i + 300));
-    if (staleError) { console.log(`grades: could not remove stale grades: ${staleError.message}`); break; }
-  }
-  console.log(`grades: ${changed.length} of ${rows.length} written, ${stale.length} stale removed`);
+  const fingerprints = new Map((await selectAll<{ entity_type: string; entity_id: number; category_id: number; fingerprint: string }>("grade_fingerprints", "entity_type, entity_id, category_id, fingerprint", "entity_type,entity_id,category_id")).map((f) => [keyOf(f), f.fingerprint]));
+  const plan = planRun(rows.map((r) => ({ entity_type: r.entity_type, entity_id: r.entity_id, category_id: r.category_id, computed_value: r.computed_value, computed_rationale: r.computed_rationale, inputs: r.inputs })), before, fingerprints, { rewrite: process.argv.includes("--rewrite") });
+  void now;
 
-  // Record the snapshot: which model produced it and the last match it saw.
+  const withOverallCount = (type: string) => rows.filter((r) => r.entity_type === type && r.computed_value !== null && overallIds.has(r.category_id)).length;
+  const counts = { grades: rows.length, clubs: withOverallCount("club"), players: withOverallCount("player"), managers: withOverallCount("manager"), national_teams: withOverallCount("national_team") };
+  // The data cutoff the site shows: the last finished match this run saw.
   const cutoff = matches.reduce((max, m) => (m.status === "finished" && m.match_date && m.match_date > max && m.match_date <= TODAY ? m.match_date : max), "");
-  await db().from("grade_runs").insert({ model_version: F.MODEL_VERSION, data_cutoff: cutoff || null, counts: { clubs: rows.filter((r) => r.entity_type === "club" && r.computed_value !== null && overallIds.has(r.category_id)).length, players: rows.filter((r) => r.entity_type === "player" && r.computed_value !== null && overallIds.has(r.category_id)).length, managers: rows.filter((r) => r.entity_type === "manager" && r.computed_value !== null && overallIds.has(r.category_id)).length, national_teams: rows.filter((r) => r.entity_type === "national_team" && r.computed_value !== null && overallIds.has(r.category_id)).length, grades: rows.length } });
+
+  const { data: runId, error: beginError } = await db().rpc("begin_grade_run", { p_model: F.MODEL_VERSION, p_cutoff: cutoff || null });
+  if (beginError) throw new Error(`could not start a grade run: ${beginError.message}`);
+  try {
+    // A fingerprint-only row carries no content: the published grade is not touched.
+    for (let i = 0; i < plan.staged.length; i += 500) {
+      const { error } = await db().from("grade_staging").insert(plan.staged.slice(i, i + 500).map((r) => (r.fingerprint_only ? { run_id: runId, entity_type: r.entity_type, entity_id: r.entity_id, category_id: r.category_id, computed_value: r.computed_value, fingerprint: r.fingerprint, fingerprint_only: true } : { run_id: runId, ...r })));
+      if (error) throw new Error(`staging grades: ${error.message}`);
+    }
+    for (let i = 0; i < plan.stale.length; i += 1000) {
+      const { error } = await db().from("grade_staging_stale").insert(plan.stale.slice(i, i + 1000).map((grade_id) => ({ run_id: runId, grade_id })));
+      if (error) throw new Error(`staging removals: ${error.message}`);
+    }
+    if (process.env.GRADES_FAIL_BEFORE_PUBLISH) throw new Error("stopped before publishing (GRADES_FAIL_BEFORE_PUBLISH is set)");
+    const { data: published, error: publishError } = await db().rpc("publish_grade_run", { p_run: runId, p_expected_staged: plan.staged.length, p_expected_stale: plan.stale.length, p_counts: counts, p_force: process.argv.includes("--force") });
+    if (publishError) throw new Error(`publish: ${publishError.message}`);
+    console.log(`grades: run ${runId} published: ${(published as { changed: number }).changed} of ${rows.length} written, ${(published as { removed: number }).removed} stale removed, ${plan.staged.length - plan.changed} fingerprints recorded`);
+  } catch (error) {
+    // Nothing was published. Clear the staging rows so the next run starts clean, and say so.
+    await db().rpc("fail_grade_run", { p_run: runId, p_reason: error instanceof Error ? error.message : String(error) });
+    throw new Error(`${error instanceof Error ? error.message : String(error)}. Nothing was published; the previous grades are still live.`);
+  }
+
   // Report entities that received an overall grade, not rows written: many people are listed but lack the data for one.
   const withOverall = (type: string) => rows.filter((r) => r.entity_type === type && r.computed_value !== null && overallIds.has(r.category_id)).length;
   return { grades: rows.length, clubs: withOverall("club"), players: withOverall("player"), managers: withOverall("manager"), national_teams: withOverall("national_team") };

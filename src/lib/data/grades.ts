@@ -216,6 +216,6 @@ export async function getGradeRun(): Promise<GradeRun | null> {
   "use cache";
   cacheLife("hours");
   cacheTag("grades");
-  const rows = unwrap(await supabasePublic.from("grade_runs").select("model_version, data_cutoff, published_at").order("published_at", { ascending: false }).limit(1), "grade run");
+  const rows = unwrap(await supabasePublic.from("grade_runs").select("model_version, data_cutoff, published_at").eq("status", "published").order("published_at", { ascending: false }).limit(1), "grade run");
   return rows[0] ? { modelVersion: rows[0].model_version, dataCutoff: rows[0].data_cutoff, publishedAt: rows[0].published_at } : null;
 }

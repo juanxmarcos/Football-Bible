@@ -17,8 +17,9 @@
     "import:people": "tsx --env-file=.env.local scripts/import/people.ts",
     "import:uefa": "tsx --env-file=.env.local scripts/import/uefa.ts",
     "import:national": "tsx --env-file=.env.local scripts/import/national.ts",
+    "test:grades": "tsx --test scripts/checks/grade-publication.test.ts",
     "check:data": "tsx --env-file=.env.local scripts/checks/data-checks.ts",
-    "grades": "npm run verified && npm run fix:spells -- --no-checks && npm run check:data && tsx --env-file=.env.local scripts/grades/recompute.ts",
+    "grades": "npm run test:grades && npm run verified && npm run fix:spells -- --no-checks && npm run check:data && tsx --env-file=.env.local scripts/grades/recompute.ts",
     "import:metrics": "tsx --env-file=.env.local scripts/import/metrics.ts",
     "import:images": "tsx --env-file=.env.local scripts/import/images.ts",
     "import:crest-copies": "tsx --env-file=.env.local scripts/import/crest-copies.ts",
@@ -54,6 +55,7 @@
     "react-dom": "19.3.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
