@@ -45,9 +45,12 @@ function SearchField({ lang, labels, autoFocus, onNavigate }: { lang: string; la
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
 
+  const [active, setActive] = useState(-1);
   const ready = query.trim().length >= 2 && results !== null;
   const groups = ORDER.map((type) => ({ type, hits: (ready ? results : []).filter((h) => h.type === type) })).filter((g) => g.hits.length > 0);
-  const close = () => { setOpen(false); setQuery(""); setResults(null); onNavigate?.(); };
+  const close = () => { setOpen(false); setQuery(""); setResults(null); setActive(-1); onNavigate?.(); };
+  // Arrow keys walk the results in the order they are shown; Enter opens the highlighted one.
+  const flat = groups.flatMap((g) => g.hits);
 
   return (
     <div ref={box} className="relative w-full">
@@ -56,40 +59,48 @@ function SearchField({ lang, labels, autoFocus, onNavigate }: { lang: string; la
         <span className="sr-only">{labels.label}</span>
         <input
           type="search" value={query} autoFocus={autoFocus} placeholder={labels.placeholder} autoComplete="off" enterKeyHint="search"
-          role="combobox" aria-expanded={open && ready} aria-controls={listId} aria-autocomplete="list"
-          onChange={(e) => { setQuery(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)}
+          role="combobox" aria-expanded={open && ready} aria-controls={listId} aria-autocomplete="list" aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
+          onChange={(e) => { setQuery(e.target.value); setOpen(true); setActive(-1); }} onFocus={() => setOpen(true)}
           onKeyDown={(e) => {
             if (e.key === "Escape") close();
-            // Enter opens the full results page, where results can be filtered by type.
-            if (e.key === "Enter" && query.trim().length >= 2) { close(); router.push(`/${lang}/search?q=${encodeURIComponent(query.trim())}`); }
+            if (e.key === "ArrowDown" && flat.length) { e.preventDefault(); setOpen(true); setActive((active + 1) % flat.length); }
+            if (e.key === "ArrowUp" && flat.length) { e.preventDefault(); setActive(active <= 0 ? flat.length - 1 : active - 1); }
+            if (e.key === "Enter" && query.trim().length >= 2) {
+              e.preventDefault();
+              // Enter on a highlighted result opens it; otherwise it opens the full results page, where results can be filtered by type.
+              const target = active >= 0 && flat[active]?.href ? flat[active].href : `/${lang}/search?q=${encodeURIComponent(query.trim())}`;
+              close(); router.push(target);
+            }
           }}
           className="w-full min-w-0 bg-transparent text-base outline-none placeholder:text-muted sm:text-sm"
         />
       </label>
       {open && query.trim().length > 0 && (
-        <div id={listId} className="card absolute inset-x-0 top-full z-40 mt-2 max-h-[70vh] overflow-y-auto p-2 text-sm">
+        <div id={listId} role="listbox" aria-label={labels.label} className="card absolute inset-x-0 top-full z-40 mt-2 max-h-[70vh] overflow-y-auto p-2 text-sm">
           {!ready ? (
             <p className="px-2 py-1.5 text-muted">{query.trim().length < 2 ? labels.hint : "…"}</p>
           ) : groups.length === 0 ? (
-            <p className="px-2 py-1.5 text-muted">{labels.noResults}</p>
+            <p role="status" className="px-2 py-1.5 text-muted">{labels.noResults}</p>
           ) : (
             groups.map((group) => (
               <section key={group.type} className="mb-1 last:mb-0">
                 <h3 className="px-2 pb-0.5 pt-1.5 text-[10px] font-semibold uppercase tracking-widest text-muted">{labels.types[group.type]}</h3>
                 <ul>
                   {group.hits.map((hit) => {
+                    const index = flat.indexOf(hit);
+                    // The name on its own line and what tells namesakes apart under it, so neither is cut short on a phone.
                     const inner = (
                       <>
-                        <span className="truncate font-medium">{hit.name}</span>
-                        {hit.subtitle && <span className="shrink-0 text-xs text-muted">{hit.subtitle}</span>}
+                        <span className="block font-medium">{hit.name}</span>
+                        {hit.subtitle && <span className="block text-xs text-muted">{hit.subtitle}</span>}
                       </>
                     );
                     return (
-                      <li key={`${hit.type}-${hit.name}-${hit.subtitle}`}>
+                      <li key={hit.href || `${hit.type}-${hit.name}-${hit.subtitle}`} id={`${listId}-${index}`} role="option" aria-selected={index === active}>
                         {hit.href ? (
-                          <Link href={hit.href} onClick={close} className="flex items-baseline justify-between gap-3 rounded-lg px-2 py-1.5 hover:bg-surface-2">{inner}</Link>
+                          <Link href={hit.href} onClick={close} className={`block rounded-lg px-2 py-1.5 hover:bg-surface-2 ${index === active ? "bg-surface-2" : ""}`}>{inner}</Link>
                         ) : (
-                          <span className="flex items-baseline justify-between gap-3 px-2 py-1.5 text-muted">{inner}</span>
+                          <span className="block px-2 py-1.5 text-muted">{inner}</span>
                         )}
                       </li>
                     );

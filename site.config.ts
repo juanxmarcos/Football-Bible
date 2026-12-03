@@ -21,6 +21,11 @@ export const siteConfig = {
    * Wikimedia Commons under free licences and are credited on each person's page.
    */
   images: { crests: true, competitionLogos: true, photos: true },
+  /**
+   * Advertising. While no ad network is connected the slots are not drawn at all, so readers never see an
+   * empty box. Set to true once ads are actually being served; each placement then reserves its final size.
+   */
+  ads: { enabled: false },
   locales: ["en", "es"] as const,
   defaultLocale: "en" as const,
 } as const;

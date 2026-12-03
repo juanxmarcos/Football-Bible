@@ -1,3 +1,4 @@
+import { siteConfig } from "../../site.config";
 import { getDictionary, type Locale } from "@/lib/i18n";
 
 /**
@@ -14,6 +15,8 @@ const PLACEMENTS = {
 } as const;
 
 export function AdSlot({ placement, locale }: { placement: keyof typeof PLACEMENTS; locale: Locale }) {
+  // No ad to show: draw nothing rather than an empty frame.
+  if (!siteConfig.ads.enabled) return null;
   const t = getDictionary(locale);
   return (
     <div

@@ -41,6 +41,18 @@
     "team_name": "Inter Miami CF",
     "start_year": 2023
    }
+  },
+  {
+   "slug": "pele",
+   "source": "FIFA",
+   "url": "https://www.fifa.com/en/articles/pele-brazil-world-cup-legend",
+   "verified_at": "2026-12-03",
+   "reason": "Pelé played as a forward (an inside forward and centre-forward); the imported record listed him as a midfielder.",
+   "set": {
+    "position": "FW",
+    "position_detail": "Forward",
+    "retired": true
+   }
   }
  ]
 }

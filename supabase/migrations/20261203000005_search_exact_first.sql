@@ -1,0 +1,4 @@
+-- Search: when a kind has an exact answer (the name or a whole word of it, or an exact alias), weaker
+-- matches of that kind (the query merely appearing inside a longer word or an alias) are left out, and
+-- matches on the name itself come before matches on an alias. Typo recovery is unchanged.
+-- Applied to the live project; see public.search_entities() there for the full body.

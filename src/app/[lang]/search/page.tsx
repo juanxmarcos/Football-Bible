@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { PageHero } from "@/components/PageHero";
 import { getDefaultBanner } from "@/lib/data/shared";
 import { getDictionary, isLocale, type Locale } from "@/lib/i18n";
-import { supabasePublic } from "@/lib/supabase/public";
+import { searchEntities } from "@/lib/data/search";
 import { urls } from "@/lib/urls";
 
 type Props = PageProps<"/[lang]/search">;
@@ -33,8 +33,7 @@ async function Results({ searchParams, locale }: { searchParams: Props["searchPa
   );
   if (q.length < 2) return <>{form}<p className="card p-4 text-sm text-muted">{t.searchPage.emptyIntro}</p></>;
 
-  const { data } = await supabasePublic.rpc("search_entities", { q, loc: locale, max_per_type: type ? 30 : 8 });
-  const rows = ((data ?? []) as { entity_type: Kind; entity_id: number; name: string; slug: string; subtitle: string | null }[]);
+  const rows = (await searchEntities(q, locale, type ? 30 : 8)) ?? [];
   const href = (k: Kind, slug: string) => (k === "club" ? urls.club(locale, slug) : k === "player" ? urls.player(locale, slug) : k === "manager" ? urls.manager(locale, slug) : k === "competition" ? urls.competition(locale, slug) : urls.nationalTeam(locale, slug));
   const present = ORDER.filter((k) => rows.some((r) => r.entity_type === k));
   const shown = (type ? [type] : present).filter((k) => rows.some((r) => r.entity_type === k));
@@ -56,9 +55,9 @@ async function Results({ searchParams, locale }: { searchParams: Props["searchPa
           <ul className="card divide-y divide-border">
             {rows.filter((r) => r.entity_type === k).map((r) => (
               <li key={`${k}-${r.entity_id}`}>
-                <Link href={href(k, r.slug)} className="flex items-baseline justify-between gap-3 px-4 py-2.5 hover:bg-surface-2">
-                  <span className="min-w-0 truncate font-medium">{r.name}</span>
-                  {r.subtitle && <span className="shrink-0 text-xs text-muted">{r.subtitle}</span>}
+                <Link href={href(k, r.slug)} className="block px-4 py-2.5 hover:bg-surface-2 sm:flex sm:items-baseline sm:justify-between sm:gap-3">
+                  <span className="block font-medium">{r.name}</span>
+                  {r.subtitle && <span className="block text-xs text-muted sm:shrink-0">{r.subtitle}</span>}
                 </Link>
               </li>
             ))}
