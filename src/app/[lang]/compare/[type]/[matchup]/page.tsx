@@ -201,9 +201,9 @@ export default async function MatchupPage({ params }: Props) {
                       return (
                         <tr key={m.id} className="border-b border-border last:border-0">
                           <td className="px-3 py-2 align-top"><span className="block whitespace-nowrap font-mono text-xs tabular-nums">{formatDate(m.date, lang)}</span><span className="block max-w-[9rem] truncate text-[11px] text-muted sm:max-w-none">{m.competition} {m.season}</span></td>
-                          <td className={`px-2 py-2 text-right ${homeWon ? "font-semibold" : "text-muted"}`}>{m.home}</td>
+                          <td className={`px-2 py-2 text-right ${homeWon ? "font-semibold" : "text-muted"}`}><span className="inline-flex items-center justify-end gap-1.5">{m.home}<TeamBadge team={{ id: m.homeTeam.id, name: m.home, kind: m.homeTeam.kind }} size="sm" /></span></td>
                           <td className="whitespace-nowrap px-1 py-2 text-center font-mono font-semibold tabular-nums">{m.homeScore}–{m.awayScore}</td>
-                          <td className={`px-2 py-2 text-left ${awayWon ? "font-semibold" : "text-muted"}`}>{m.away}</td>
+                          <td className={`px-2 py-2 text-left ${awayWon ? "font-semibold" : "text-muted"}`}><span className="inline-flex items-center gap-1.5"><TeamBadge team={{ id: m.awayTeam.id, name: m.away, kind: m.awayTeam.kind }} size="sm" />{m.away}</span></td>
                         </tr>
                       );
                     })}

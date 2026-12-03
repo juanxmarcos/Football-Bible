@@ -14,7 +14,7 @@ const DOMESTIC_CUPS = new Set(["fa-cup", "efl-cup", "copa-del-rey", "coppa-itali
 
 export type Comparison = { type: EntityType; entities: { id: number; name: string; slug: string; subtitle: string | null; photo: string | null; banner: Banner | null }[]; facts: CompareRow[]; grades: CompareRow[]; labels: GradeLabel[]; /** Only when exactly two are compared. */ headToHead: HeadToHead | null };
 
-export type H2HMatch = { id: number; date: string; competition: string; season: string; home: string; away: string; homeScore: number; awayScore: number; /** Which of the two compared sides was at home. */ homeSide: 0 | 1; /** The side that won, or null for a draw. */ winner: 0 | 1 | null };
+export type H2HMatch = { id: number; date: string; competition: string; season: string; home: string; away: string; /** For the crest or flag beside each name. */ homeTeam: { id: number; kind: "club" | "national" }; awayTeam: { id: number; kind: "club" | "national" }; homeScore: number; awayScore: number; /** Which of the two compared sides was at home. */ homeSide: 0 | 1; /** The side that won, or null for a draw. */ winner: 0 | 1 | null };
 export type HeadToHead = { played: number; wins: [number, number]; draws: number; goals: [number, number]; matches: H2HMatch[]; /** For people: the matches are between their teams while both were there. */ viaTeams: boolean };
 
 type Window = { a: number; b: number; from?: string; to?: string };
@@ -56,7 +56,8 @@ async function getHeadToHead(locale: Locale, type: EntityType, first: { id: numb
   if (found.size === 0) return type === "club" || type === "national_team" ? null : { played: 0, wins: [0, 0], draws: 0, goals: [0, 0], matches: [], viaTeams: true };
   const rows = [...found.values()].sort((x, y) => (x.match_date < y.match_date ? 1 : -1));
   const teamIds = [...new Set(rows.flatMap((r) => [r.home_team_id, r.away_team_id]))];
-  const teams = unwrap(await supabasePublic.from("teams").select("id, name").in("id", teamIds), "head to head teams");
+  const teams = unwrap(await supabasePublic.from("teams").select("id, name, kind").in("id", teamIds), "head to head teams");
+  const kindOf = (id: number): "club" | "national" => (teams.find((x) => x.id === id)?.kind === "national" ? "national" : "club");
   const teamTr = await getTranslations("team", teamIds, locale);
   const compTr = await getTranslations("competition", [...new Set(rows.map((r) => r.seasons.competitions.id))], locale);
   const nameOf = (id: number) => teamTr.get(id)?.name ?? teams.find((x) => x.id === id)?.name ?? "";
@@ -70,7 +71,7 @@ async function getHeadToHead(locale: Locale, type: EntityType, first: { id: numb
     const winner: 0 | 1 | null = homeWon ? homeSide : awayWon ? ((1 - homeSide) as 0 | 1) : null;
     if (winner === null) out.draws++; else out.wins[winner]++;
     out.goals[homeSide] += home; out.goals[(1 - homeSide) as 0 | 1] += away;
-    out.matches.push({ id: r.id, date: r.match_date, competition: compTr.get(r.seasons.competitions.id)?.name ?? r.seasons.competitions.name, season: r.seasons.label, home: nameOf(r.home_team_id), away: nameOf(r.away_team_id), homeScore: home, awayScore: away, homeSide, winner });
+    out.matches.push({ id: r.id, date: r.match_date, competition: compTr.get(r.seasons.competitions.id)?.name ?? r.seasons.competitions.name, season: r.seasons.label, home: nameOf(r.home_team_id), away: nameOf(r.away_team_id), homeTeam: { id: r.home_team_id, kind: kindOf(r.home_team_id) }, awayTeam: { id: r.away_team_id, kind: kindOf(r.away_team_id) }, homeScore: home, awayScore: away, homeSide, winner });
   }
   return out;
 }
@@ -125,13 +126,12 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
           const leagueGoals = total(p.clubCareer, "goals"), intlGoals = total(p.international, "goals");
           const recent = p.seasonStats.flatMap((x) => x.rows);
           const sum = (key: "appearances" | "goals" | "assists") => (recent.some((r) => r[key] !== null) ? recent.reduce((a, r) => a + (r[key] ?? 0), 0) : null);
-          // Fewer than 20 recorded matches is not a sample worth comparing (his league may simply not be one we cover).
-          const enough = (sum("appearances") ?? 0) >= 20;
-          const apps = enough ? sum("appearances") : null, goals = enough ? sum("goals") : null, assists = enough ? sum("assists") : null;
+          // Assists exist only in the seasons our statistics cover, so the matches behind them are shown too: the reader can see the size of the sample.
+          const apps = sum("appearances"), goals = sum("goals"), assists = sum("assists");
           const all = p.allCompetitions;
           return {
             ...(all ? { [t.compareRows.clubApps]: all.total.apps, [t.compareRows.clubGoals]: all.total.goals, [t.compareRows.continentalGoals]: all.continental?.goals ?? null, [t.compareRows.allGoals]: all.total.goals + (intlGoals ?? 0) } : { [t.compareRows.clubApps]: null, [t.compareRows.clubGoals]: null, [t.compareRows.continentalGoals]: null, [t.compareRows.allGoals]: null }),
-            [t.compareRows.careerGoals]: leagueGoals === null && intlGoals === null ? null : (leagueGoals ?? 0) + (intlGoals ?? 0),
+            [t.compareRows.recentApps]: apps,
             [t.compareRows.recentGoals]: goals, [t.compareRows.recentAssists]: assists,
             [t.compareRows.recentContributions]: goals === null && assists === null ? null : (goals ?? 0) + (assists ?? 0),
             [t.compareRows.recentPerMatch]: apps && (goals !== null || assists !== null) ? Math.round((100 * ((goals ?? 0) + (assists ?? 0))) / apps) / 100 : null,
@@ -184,8 +184,8 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
   const r = t.compareRows;
   const honours = new Set([r.leagueTitles, r.domesticCups, r.clTitles, r.elTitles, r.clubWorldCups, r.intercontinental, r.totalTrophies, r.worldCups, r.continentalTitles, r.ballonDor, r.superCups, r.otherTrophies]);
   const headToHead = new Set([r.winsAgainst, r.drawsAgainst]);
-  const output = new Set([r.clubApps, r.clubGoals, r.continentalGoals, r.allGoals, r.careerGoals, r.leagueGoals, r.intlGoals, r.recentGoals, r.recentAssists, r.recentContributions, r.recentPerMatch]);
-  const neutral = new Set([t.common.founded, t.compareRows.clubApps, t.person.age, t.person.height, t.compareRows.teamsManaged, t.compareRows.drawsAgainst]);
+  const output = new Set([r.clubApps, r.clubGoals, r.continentalGoals, r.allGoals, r.careerGoals, r.leagueGoals, r.intlGoals, r.recentApps, r.recentGoals, r.recentAssists, r.recentContributions, r.recentPerMatch]);
+  const neutral = new Set([t.common.founded, t.compareRows.clubApps, t.compareRows.recentApps, t.person.age, t.person.height, t.compareRows.teamsManaged, t.compareRows.drawsAgainst]);
   const facts: CompareRow[] = Object.keys(entities[0].facts).map((label) => {
     const values = entities.map((e) => e.facts[label] ?? null);
     const numeric = values.some((v) => typeof v === "number");
@@ -196,7 +196,9 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
   // A goals-and-assists row nobody has a figure for is left out.
   const shown = facts.filter((f) => (f.group !== "output" && f.label !== r.otherTrophies) || f.values.some((v) => v !== null));
   const all = await Promise.all(entities.map((e) => getEntityGrades(locale, type, e.id)));
-  const grades: CompareRow[] = [...cats.filter((c) => c.isOverall), ...cats.filter((c) => !c.isOverall)].map((c) => ({
+  // A side-by-side of careers: what a player might become, and how his current season is going, are left to the profiles.
+  const leftOut = type === "player" ? new Set(["potential", "form"]) : type === "manager" ? new Set(["current"]) : new Set<string>();
+  const grades: CompareRow[] = [...cats.filter((c) => c.isOverall), ...cats.filter((c) => !c.isOverall && !leftOut.has(c.key))].map((c) => ({
     label: c.name, isGrade: true, isOverall: c.isOverall, better: "high",
     values: all.map((g) => (c.isOverall ? g?.overall?.value : g?.categories.find((x) => x.key === c.key)?.value) ?? null),
   }));

@@ -23,7 +23,9 @@ export async function TeamBadge({ team, size = "md" }: { team: { id: number; nam
   }
   const flag = team.kind === "national" ? (await getNationalFlags())[team.id] : null;
   if (flag) return <Flag code={flag} size={size === "lg" ? "lg" : "sm"} />;
-  return size === "sm" ? null : <Initials name={team.name} size={size === "lg" ? "lg" : "md"} />;
+  // No crest on record: a small neutral chip with the first letter, so lists keep their alignment and nothing looks broken.
+  if (size === "sm") return <span aria-hidden="true" className="inline-flex shrink-0 items-center justify-center rounded-[5px] bg-surface-2 align-[-4px] text-[10px] font-semibold uppercase text-muted" style={{ width: px, height: px }}>{team.name.replace(/^(?:FC|CF|AC|AS|SC|CD|SD|UD|RC|SK|FK|IF|BK)\s+/i, "").charAt(0)}</span>;
+  return <Initials name={team.name} size={size === "lg" ? "lg" : "md"} />;
 }
 
 /** Team name linking to its club or national team page, with a small crest or flag in front. */
