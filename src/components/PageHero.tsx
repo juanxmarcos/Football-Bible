@@ -1,4 +1,5 @@
 import { Breadcrumbs, type Crumb } from "@/components/Breadcrumbs";
+import { cleanCredit } from "@/lib/format";
 import { getDictionary, type Locale } from "@/lib/i18n";
 
 export type Banner = { url: string; credit: string | null; sourceUrl: string | null; caption?: string | null; blur?: boolean };
@@ -52,12 +53,12 @@ export function PageHero({ banner, banners, crumbs, badge, title, subtitle, asid
       </div>
       {children}
       {banners && banners.some((b) => b && !b.blur) && (
-        <p className="mt-2 truncate text-[10px] text-white/60">{t.person.photo}: {banners.filter((b): b is Banner => Boolean(b && !b.blur)).map((b) => b.credit ?? "Wikimedia Commons").join(" · ")}</p>
+        <p className="mt-2 truncate text-[10px] text-white/60">{t.person.photo}: {banners.filter((b): b is Banner => Boolean(b && !b.blur)).map((b) => cleanCredit(b.credit) ?? "Wikimedia Commons").join(" · ")}</p>
       )}
       {!banners && banner && !banner.blur && (
         <p className="mt-2 truncate text-[10px] text-white/60">
           {banner.caption ? `${banner.caption} · ` : ""}{t.person.photo}:{" "}
-          {banner.sourceUrl ? <a href={banner.sourceUrl} rel="noopener nofollow" className="underline-offset-2 hover:underline">{banner.credit ?? "Wikimedia Commons"}</a> : banner.credit}
+          {banner.sourceUrl ? <a href={banner.sourceUrl} rel="noopener nofollow" className="underline-offset-2 hover:underline">{cleanCredit(banner.credit) ?? "Wikimedia Commons"}</a> : cleanCredit(banner.credit)}
         </p>
       )}
     </header>

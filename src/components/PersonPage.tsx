@@ -10,7 +10,7 @@ import type { EntityGrades } from "@/lib/data/grades";
 import { PersonBadge, TeamLink } from "@/components/TeamLink";
 import { getDictionary, type Locale } from "@/lib/i18n";
 import type { CareerRow, PersonDetail } from "@/lib/data/people";
-import { formatDate, formatNumber } from "@/lib/format";
+import { cleanCredit, formatDate, formatNumber } from "@/lib/format";
 import { urls } from "@/lib/urls";
 
 const num = "px-2 py-1.5 text-right font-mono tabular-nums";
@@ -123,7 +123,7 @@ export function PersonPage({ person, role, locale, grades, banner }: { person: P
   );
 
   // Commons sometimes repeats the author text ("Unknown authorUnknown author"): show it once.
-  const credit = person.photo?.credit?.replace(/^(.{4,}?)\1+/, "$1") ?? null;
+  const credit = cleanCredit(person.photo?.credit);
   const statColumns = [{ key: "apps", label: t.person.apps }, { key: "goals", label: t.person.goals, strong: true }, { key: "assists", label: t.person.assists }];
   const sum = (rows: { appearances: number | null; goals: number | null; assists: number | null }[], key: "appearances" | "goals" | "assists") => (rows.some((r) => r[key] !== null) ? rows.reduce((a, r) => a + (r[key] ?? 0), 0) : null);
   // The full list of team trophies: as a player on the player page, as a manager on the manager page.

@@ -10,3 +10,8 @@ export function formatDate(date: string, locale: Locale, withYear = true): strin
 export function formatNumber(value: number, locale: Locale): string {
   return new Intl.NumberFormat(locale === "es" ? "es-ES" : "en-GB").format(value);
 }
+
+/** Image credits as Commons gives them sometimes repeat the author ("Unknown authorUnknown author"): show it once. */
+export function cleanCredit(credit: string | null | undefined): string | null {
+  return credit ? credit.replace(/^(.{4,}?)\1+/, "$1") : null;
+}
