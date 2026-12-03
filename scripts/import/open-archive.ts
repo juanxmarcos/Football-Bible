@@ -15,6 +15,8 @@ import { slugify } from "./lib/slug";
 const SOURCE = "open-archive";
 const RAW = "https://raw.githubusercontent.com";
 const only = process.argv.find((a) => a.startsWith("--only="))?.split("=")[1];
+/** Limit a run to one edition, by its slug (with --only): --edition=2024 */
+const EDITION = process.argv.find((a) => a.startsWith("--edition="))?.split("=")[1];
 const FROM = Number(process.argv.find((a) => a.startsWith("--from="))?.split("=")[1] ?? 1800);
 const twoYear = (year: number) => `${year}-${String((year + 1) % 100).padStart(2, "0")}`;
 const twoYearLabel = (year: number) => `${year}/${String((year + 1) % 100).padStart(2, "0")}`;
@@ -62,7 +64,8 @@ const CLUB_COUNTRIES: Record<string, string> = {
 };
 const CLUB_LANGUAGES = ["en", "de", "fr", "es", "it", "pt", "nl", "tr", "cs", "sk", "nb", "da", "sv", "pl", "el", "uk", "hr", "sr", "az", "hu", "ro", "ru"];
 const UK = new Set(["england", "scotland", "wales", "northern-ireland"]);
-const EDITION_SLUGS: Record<string, string> = { "copa-america:1959-03": "1959-argentina", "copa-america:1959-12": "1959-ecuador" };
+// The 1937 Copa América kicked off on 27 December 1936.
+const EDITION_SLUGS: Record<string, string> = { "copa-america:1959-03": "1959-argentina", "copa-america:1959-12": "1959-ecuador", "copa-america:1936-12": "1937" };
 const EDITION_LABELS: Record<string, string> = { "1959-argentina": "1959 (Argentina)", "1959-ecuador": "1959 (Ecuador)" };
 /** A club name without accents or the usual prefixes and suffixes, so "Fulham FC" and "Fulham" compare equal. */
 const plainName = (name: string) => name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\b(fc|cf|afc|sc|ac|cd|ud|as|ssc|sv|fk|pfc|club|calcio|football|de)\b/g, " ").replace(/\s+/g, " ").trim();
@@ -188,7 +191,12 @@ runJob("open-archive", "github-datasets", async () => {
     const { data: competition } = await db().from("competitions").select("id").eq("slug", e.competition).single();
     if (!competition) { stats.skipped++; return; }
     const { data: before } = await db().from("seasons").select("id, detail_level, source").eq("competition_id", competition.id).eq("slug", e.slug).maybeSingle();
-    if (before?.detail_level === "full" && before.source !== SOURCE) { stats.skipped++; return; }
+    if (EDITION && e.slug !== EDITION) return;
+    // A season another source holds in full is left alone, unless it was marked complete without a single match.
+    if (before?.detail_level === "full" && before.source !== SOURCE) {
+      const { count } = await db().from("matches").select("id", { count: "exact", head: true }).eq("season_id", before.id);
+      if (count) { stats.skipped++; return; }
+    }
     if (clubs) await resolveClubs([...new Set(e.matches.flatMap((m) => [m.home, m.away]))]);
     const teamOf = async (name: string) => (clubs ? clubBySource.get(name)! : nation(name));
 
@@ -372,7 +380,7 @@ runJob("open-archive", "github-datasets", async () => {
         // Two editions in one calendar year get a slug of their own each (the 1959 Copa América was played twice).
         const editionSlug = EDITION_SLUGS[`${slug}:${edition[0].date.slice(0, 7)}`] ?? String(year);
         await importEdition({
-          competition: slug, slug: editionSlug, label: EDITION_LABELS[editionSlug] ?? String(year), startYear: year, endYear: last, format: "groups_knockout",
+          competition: slug, slug: editionSlug, label: EDITION_LABELS[editionSlug] ?? (/^\d{4}$/.test(editionSlug) ? editionSlug : String(year)), startYear: /^\d{4}$/.test(editionSlug) ? Number(editionSlug) : year, endYear: last, format: "groups_knockout",
           matches: edition.map((r) => {
             const key = `${r.date}|${r.home_team}|${r.away_team}`;
             const winner = shootoutWinner.get(key);
