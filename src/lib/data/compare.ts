@@ -14,7 +14,7 @@ const DOMESTIC_CUPS = new Set(["fa-cup", "efl-cup", "copa-del-rey", "coppa-itali
 
 export type Comparison = { type: EntityType; entities: { id: number; name: string; slug: string; subtitle: string | null; photo: string | null; banner: Banner | null }[]; facts: CompareRow[]; grades: CompareRow[]; labels: GradeLabel[]; /** Only when exactly two are compared. */ headToHead: HeadToHead | null };
 
-export type H2HMatch = { id: number; date: string; competition: string; season: string; home: string; away: string; /** For the crest or flag beside each name. */ homeTeam: { id: number; kind: "club" | "national" }; awayTeam: { id: number; kind: "club" | "national" }; homeScore: number; awayScore: number; /** Which of the two compared sides was at home. */ homeSide: 0 | 1; /** The side that won, or null for a draw. */ winner: 0 | 1 | null };
+export type H2HMatch = { id: number; date: string; competition: string; competitionSlug: string; season: string; seasonSlug: string; home: string; away: string; homeTeam: { id: number; kind: "club" | "national" }; awayTeam: { id: number; kind: "club" | "national" }; homeScore: number; awayScore: number; /** Which of the two compared sides was at home. */ homeSide: 0 | 1; /** The side that won, or null for a draw. */ winner: 0 | 1 | null; /** Level after extra time and settled on penalties. */ shootout: boolean };
 export type HeadToHead = { played: number; wins: [number, number]; draws: number; goals: [number, number]; matches: H2HMatch[]; /** For people: the matches are between their teams while both were there. */ viaTeams: boolean };
 
 type Window = { a: number; b: number; from?: string; to?: string };
@@ -43,10 +43,10 @@ async function getHeadToHead(locale: Locale, type: EntityType, first: { id: numb
     }
   }
   if (windows.length === 0) return null;
-  type Row = { id: number; match_date: string; home_team_id: number; away_team_id: number; home_score: number; away_score: number; home_score_et: number | null; away_score_et: number | null; home_pens: number | null; away_pens: number | null; seasons: { label: string; competitions: { id: number; name: string } } };
+  type Row = { id: number; match_date: string; home_team_id: number; away_team_id: number; home_score: number; away_score: number; home_score_et: number | null; away_score_et: number | null; home_pens: number | null; away_pens: number | null; seasons: { label: string; slug: string; competitions: { id: number; name: string; slug: string } } };
   const found = new Map<number, Row & { side0: number }>();
   for (const w of windows.slice(0, 40)) {
-    let query = supabasePublic.from("matches").select("id, match_date, home_team_id, away_team_id, home_score, away_score, home_score_et, away_score_et, home_pens, away_pens, seasons!inner(label, competitions!inner(id, name))")
+    let query = supabasePublic.from("matches").select("id, match_date, home_team_id, away_team_id, home_score, away_score, home_score_et, away_score_et, home_pens, away_pens, seasons!inner(label, slug, competitions!inner(id, name, slug))")
       .eq("status", "finished").not("home_score", "is", null).not("away_score", "is", null)
       .or(`and(home_team_id.eq.${w.a},away_team_id.eq.${w.b}),and(home_team_id.eq.${w.b},away_team_id.eq.${w.a})`);
     if (w.from) query = query.gte("match_date", w.from);
@@ -71,7 +71,7 @@ async function getHeadToHead(locale: Locale, type: EntityType, first: { id: numb
     const winner: 0 | 1 | null = homeWon ? homeSide : awayWon ? ((1 - homeSide) as 0 | 1) : null;
     if (winner === null) out.draws++; else out.wins[winner]++;
     out.goals[homeSide] += home; out.goals[(1 - homeSide) as 0 | 1] += away;
-    out.matches.push({ id: r.id, date: r.match_date, competition: compTr.get(r.seasons.competitions.id)?.name ?? r.seasons.competitions.name, season: r.seasons.label, home: nameOf(r.home_team_id), away: nameOf(r.away_team_id), homeTeam: { id: r.home_team_id, kind: kindOf(r.home_team_id) }, awayTeam: { id: r.away_team_id, kind: kindOf(r.away_team_id) }, homeScore: home, awayScore: away, homeSide, winner });
+    out.matches.push({ id: r.id, date: r.match_date, competition: compTr.get(r.seasons.competitions.id)?.name ?? r.seasons.competitions.name, competitionSlug: compTr.get(r.seasons.competitions.id)?.slug ?? r.seasons.competitions.slug, season: r.seasons.label, seasonSlug: r.seasons.slug, shootout: home === away && winner !== null, home: nameOf(r.home_team_id), away: nameOf(r.away_team_id), homeTeam: { id: r.home_team_id, kind: kindOf(r.home_team_id) }, awayTeam: { id: r.away_team_id, kind: kindOf(r.away_team_id) }, homeScore: home, awayScore: away, homeSide, winner });
   }
   return out;
 }
@@ -199,7 +199,8 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
   // A side-by-side of careers: what a player might become, and how his current season is going, are left to the profiles.
   const leftOut = type === "player" ? new Set(["potential", "form"]) : type === "manager" ? new Set(["current"]) : new Set<string>();
   const grades: CompareRow[] = [...cats.filter((c) => c.isOverall), ...cats.filter((c) => !c.isOverall && !leftOut.has(c.key))].map((c) => ({
-    label: c.name, isGrade: true, isOverall: c.isOverall, better: "high",
+    // Popularity is shown for interest only: it is not a contest and counts for nobody.
+    label: c.name, isGrade: true, isOverall: c.isOverall, better: c.measure === "popularity" ? null : "high",
     values: all.map((g) => (c.isOverall ? g?.overall?.value : g?.categories.find((x) => x.key === c.key)?.value) ?? null),
   }));
   return { type, entities: entities.map(({ id, name, slug, subtitle, photo }, i) => ({ id, name, slug, subtitle, photo: photo ?? null, banner: banners[i] })), facts: shown, grades, labels, headToHead: h2h };
