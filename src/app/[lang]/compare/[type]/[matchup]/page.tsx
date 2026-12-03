@@ -41,7 +41,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const names = comparison.entities.map((e) => e.name).join(` ${t.grades.vs} `);
   const slugs = comparison.entities.map((e) => e.slug);
   if (comparison.entities.length < 2) return { title: `${t.grades.compare} · ${names}`, robots: { index: false, follow: true } };
-  return pageMetadata(lang, names, t.grades.compareDescription(names), { en: urls.compare("en", segment, slugs), es: urls.compare("es", segment, slugs) });
+  // The description leads with the answer itself, so a search result or a shared link already says something.
+  const head = comparison.grades.find((g) => g.isOverall);
+  const [a, b] = [head?.values[0], head?.values[1]];
+  const [first, second] = comparison.entities;
+  const lead = comparison.entities.length === 2 && head && typeof a === "number" && typeof b === "number"
+    ? (a === b ? t.grades.answerLevel(first.name, second.name, a.toFixed(1), head.label) : a > b ? t.grades.answerAhead(first.name, a.toFixed(1), second.name, b.toFixed(1), head.label) : t.grades.answerAhead(second.name, b.toFixed(1), first.name, a.toFixed(1), head.label))
+    : null;
+  return pageMetadata(lang, names, lead ? `${lead} ${t.grades.compareDescription(names)}`.slice(0, 300) : t.grades.compareDescription(names), { en: urls.compare("en", segment, slugs), es: urls.compare("es", segment, slugs) });
 }
 
 /** Indexes of the winning value(s) in a row, or none when the row is not a contest. */
@@ -122,9 +129,29 @@ export default async function MatchupPage({ params }: Props) {
   // How many contested rows each side leads (a tie counts for both).
   const contested = [...comparison.grades.filter((g) => g.isOverall), ...comparison.facts].filter((r) => winners(r).size > 0);
   const tally = comparison.entities.map((_, i) => contested.filter((r) => winners(r).has(i)).length);
+  // The answer in a sentence or two: the headline grades, the measures led, and the record between them.
+  const headline = comparison.grades.find((g) => g.isOverall);
+  const [gradeA, gradeB] = [headline?.values[0], headline?.values[1]].map((v) => (typeof v === "number" ? v : null));
+  const [nameA, nameB] = [comparison.entities[0]?.name ?? "", comparison.entities[1]?.name ?? ""];
+  const answer = n === 2 && headline && gradeA !== null && gradeB !== null ? [
+    gradeA === gradeB ? t.grades.answerLevel(nameA, nameB, gradeA.toFixed(1), headline.label) : gradeA > gradeB ? t.grades.answerAhead(nameA, gradeA.toFixed(1), nameB, gradeB.toFixed(1), headline.label) : t.grades.answerAhead(nameB, gradeB.toFixed(1), nameA, gradeA.toFixed(1), headline.label),
+    contested.length > 0 ? (tally[0] === tally[1] ? t.grades.answerMeasuresLevel(tally[0], contested.length) : tally[0] > tally[1] ? t.grades.answerMeasures(nameA, tally[0], contested.length, tally[1]) : t.grades.answerMeasures(nameB, tally[1], contested.length, tally[0])) : "",
+    h2h && h2h.played > 0 ? t.grades.answerH2h(h2h.played, nameA, h2h.wins[0], h2h.draws, nameB, h2h.wins[1], h2h.viaTeams) : "",
+  ].filter(Boolean).join(" ") : null;
 
   return (
     <CompareShell locale={lang} segment={segment} picked={comparison.entities.map(({ name, slug }) => ({ name, slug }))} banners={comparison.entities.map((e) => e.banner)}>
+      {/* The short answer, in words, with the way to the evidence. Only for two-way comparisons. */}
+      {n === 2 && answer && (
+        <section aria-labelledby="short-answer" className="card mt-4 p-4">
+          <h2 id="short-answer" className="text-xs font-semibold uppercase tracking-widest text-muted">{t.grades.answerTitle}</h2>
+          <p className="mt-1.5 text-sm leading-relaxed sm:text-base">{answer}</p>
+          <p className="mt-2 text-xs text-muted">
+            {t.grades.answerSources}{" "}
+            <Link href={urls.howWeGrade(lang)} className="text-accent hover:underline">{t.nav.howWeGrade}</Link> · <Link href={urls.coverage(lang)} className="text-accent hover:underline">{t.common.coverageTitle}</Link>{h2h && h2h.played > 0 && <> · <a href="#head-to-head" className="text-accent hover:underline">{t.compareRows.sectionH2h}</a></>}
+          </p>
+        </section>
+      )}
       {/* The count of rows each side leads, before the table and before the first ad. */}
       <div className="card mt-4 flex flex-wrap items-stretch gap-px overflow-hidden bg-border p-0 text-center">
         {comparison.entities.map((e, i) => (
