@@ -1,4 +1,5 @@
 import { cacheLife, cacheTag } from "next/cache";
+import flagCodes from "./flag-codes.json";
 import genericBanners from "./generic-banners.json";
 import { supabasePublic } from "@/lib/supabase/public";
 import type { Locale } from "@/lib/i18n";
@@ -70,7 +71,9 @@ export async function getNationalFlags(): Promise<Record<number, string>> {
   cacheLife("days");
   cacheTag("national");
   const rows = unwrap(await supabasePublic.from("teams").select("id, countries(iso2)").eq("kind", "national").limit(1000), "national flags");
-  return Object.fromEntries(rows.map((r) => [r.id, (r.countries as unknown as { iso2: string | null } | null)?.iso2 ?? ""]).filter(([, code]) => code));
+  // Only codes we hold a flag file for: a territory without one shows no flag rather than a broken image.
+  const held = new Set(flagCodes as string[]);
+  return Object.fromEntries(rows.map((r) => [r.id, ((r.countries as unknown as { iso2: string | null } | null)?.iso2 ?? "").toLowerCase()]).filter(([, code]) => code && held.has(code as string)));
 }
 
 /** Crest link of every team that has one, keyed by team id. Small and cached, so any component can use it. */
@@ -78,7 +81,13 @@ export async function getTeamCrests(): Promise<Record<number, string>> {
   "use cache";
   cacheLife("days");
   cacheTag("clubs");
-  const rows = unwrap(await supabasePublic.from("teams").select("id, crest_url").not("crest_url", "is", null).limit(1000), "team crests");
+  // In pages: the API returns at most 1,000 rows and there are about that many crests.
+  const rows: { id: number; crest_url: string | null }[] = [];
+  for (let from = 0; ; from += 1000) {
+    const page = unwrap(await supabasePublic.from("teams").select("id, crest_url").not("crest_url", "is", null).order("id").range(from, from + 999), "team crests");
+    rows.push(...page);
+    if (page.length < 1000) break;
+  }
   return Object.fromEntries(rows.map((r) => [r.id, r.crest_url as string]));
 }
 
