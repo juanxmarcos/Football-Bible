@@ -36,9 +36,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const competition = ranking.competitions.find((c) => c.slug === ranking.competition);
   const title = `${t.grades.rankings} · ${t.grades.types[entityType]}${category.isOverall ? "" : ` · ${category.name}`}${competition ? ` · ${competition.name}` : ""}`;
   // Competition slugs differ per language only for display; the filter uses the default slug in both.
-  return pageMetadata(lang, title, t.grades.rankingDescription(t.grades.types[entityType], category.name), {
+  const meta = pageMetadata(lang, title, t.grades.rankingDescription(t.grades.types[entityType], category.name), {
     en: urls.rankings("en", type, ranking.sortKey, ranking.competition), es: urls.rankings("es", type, ranking.sortKey, ranking.competition),
   });
+  // A table narrowed by status, position or generation is a view of the full ranking, not a page of its own.
+  const pf = ranking.playerFilter;
+  return pf && (pf.status || pf.position || pf.era) ? { ...meta, robots: { index: false, follow: true } } : meta;
 }
 
 export default async function RankingsPage({ params }: Props) {

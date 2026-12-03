@@ -12,7 +12,8 @@ import { getRanking } from "@/lib/data/grades";
 import { getNationalFlags, getTeamCrests } from "@/lib/data/shared";
 import { formatDate, formatNumber } from "@/lib/format";
 import { pageMetadata } from "@/lib/seo";
-import { TYPE_SEGMENTS, urls, type TypeSegment } from "@/lib/urls";
+import { FEATURED_COMPARISONS } from "@/lib/featured";
+import { TYPE_SEGMENTS, segmentOf, urls, type TypeSegment } from "@/lib/urls";
 
 type Props = PageProps<"/[lang]/compare/[type]/[matchup]">;
 
@@ -48,7 +49,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const lead = comparison.entities.length === 2 && head && typeof a === "number" && typeof b === "number"
     ? (a === b ? t.grades.answerLevel(first.name, second.name, a.toFixed(1), head.label) : a > b ? t.grades.answerAhead(first.name, a.toFixed(1), second.name, b.toFixed(1), head.label) : t.grades.answerAhead(second.name, b.toFixed(1), first.name, a.toFixed(1), head.label))
     : null;
-  return pageMetadata(lang, names, lead ? `${lead} ${t.grades.compareDescription(names)}`.slice(0, 300) : t.grades.compareDescription(names), { en: urls.compare("en", segment, slugs), es: urls.compare("es", segment, slugs) });
+  // Only the hand-picked match-ups are offered to search engines, each at one address: the reversed order points
+  // to the curated one, and any other pair (there are millions) stays out of the index but is still followed.
+  const curated = comparison.entities.length === 2 ? FEATURED_COMPARISONS.find((f) => segmentOf(f.type) === segment && f.slugs.includes(slugs[0]) && f.slugs.includes(slugs[1]) && slugs[0] !== slugs[1]) : undefined;
+  const canonical = curated ? curated.slugs : slugs;
+  const meta = pageMetadata(lang, names, lead ? `${lead} ${t.grades.compareDescription(names)}`.slice(0, 300) : t.grades.compareDescription(names), { en: urls.compare("en", segment, canonical), es: urls.compare("es", segment, canonical) });
+  return curated ? meta : { ...meta, robots: { index: false, follow: true } };
 }
 
 /** Indexes of the winning value(s) in a row, or none when the row is not a contest. */

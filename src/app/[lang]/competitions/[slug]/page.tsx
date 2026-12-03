@@ -47,6 +47,9 @@ export default async function CompetitionPage({ params }: Props) {
   const scorers = season ? await getScorers(lang, { seasonId: season.id }, 10) : [];
   const holders = competition.seasons.find((s) => s.winner)?.winner ?? null;
   const isLeague = competition.kind === "league";
+  // For tournaments, the two most recent editions with full results can be set side by side.
+  const complete = isLeague ? [] : competition.seasons.filter((s) => s.hasDetail && s.winner);
+  const editionPair = complete.length >= 2 ? [complete[1], complete[0]] as const : null;
 
   return (
     <div>
@@ -92,7 +95,10 @@ export default async function CompetitionPage({ params }: Props) {
 
           {competition.mostSuccessful.length > 0 && (
             <section aria-labelledby="most-successful">
-              <h2 id="most-successful" className="mb-2 text-xl font-bold tracking-tight">{t.competition.mostSuccessful}</h2>
+              <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4">
+                <h2 id="most-successful" className="text-xl font-bold tracking-tight">{t.competition.mostSuccessful}</h2>
+                <Link href={urls.competitionWinners(lang, competition.slug)} className="text-sm text-accent hover:underline">{t.edition.winnersLink(competition.teamKind === "national")} →</Link>
+              </div>
               <div className="card overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead className="border-b border-border text-xs text-muted">
@@ -117,7 +123,10 @@ export default async function CompetitionPage({ params }: Props) {
           )}
 
           <section aria-labelledby="winners">
-            <h2 id="winners" className="mb-2 text-xl font-bold tracking-tight">{t.competition.winners}</h2>
+            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4">
+              <h2 id="winners" className="text-xl font-bold tracking-tight">{t.competition.winners}</h2>
+              {editionPair && <Link href={urls.editions(lang, competition.slug, editionPair[0].slug, editionPair[1].slug)} className="text-sm text-accent hover:underline">{t.edition.compareLink(editionPair[0].label, editionPair[1].label)} →</Link>}
+            </div>
             {competition.verified && (
               <p className="mb-2 text-xs text-muted">
                 {competition.verified.url

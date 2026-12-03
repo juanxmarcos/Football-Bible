@@ -5,7 +5,7 @@ import { getCompetition, listCompetitions } from "@/lib/data/competitions";
 import { listPeopleSlugs } from "@/lib/data/people";
 import { getTranslations, unwrap } from "@/lib/data/shared";
 import { supabasePublic } from "@/lib/supabase/public";
-import { FEATURED_COMPARISONS } from "@/lib/featured";
+import { FEATURED_COMPARISONS, FEATURED_EDITIONS } from "@/lib/featured";
 import { segmentOf, urls } from "@/lib/urls";
 
 /** People per sitemap file: up to four addresses each (two languages, and a few people are both player and manager), kept under the 50,000 a file may hold. */
@@ -49,6 +49,9 @@ export default async function sitemap(props: { id: Promise<string> }): Promise<M
     const competition = await getCompetition("en", item.slug);
     if (!competition) continue;
     add(both((l) => urls.competition(l, competition.slugs[l])), 0.9);
+    // The roll of honour by team is a page of its own once there is a history to tally.
+    if (competition.seasons.filter((s) => s.winner).length >= 10) add(both((l) => urls.competitionWinners(l, competition.slugs[l])), 0.7);
+    for (const pair of FEATURED_EDITIONS.filter((p) => p.competition === competition.slugs.en)) add(both((l) => urls.editions(l, competition.slugs[l], pair.editions[0], pair.editions[1])), 0.7);
     for (const season of competition.seasons.filter((s) => s.hasDetail)) {
       add(both((l) => urls.season(l, competition.slugs[l], season.slug)), season.isCurrent ? 0.8 : 0.5);
     }

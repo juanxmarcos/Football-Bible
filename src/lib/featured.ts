@@ -23,3 +23,8 @@ export const FEATURED_COMPARISONS: { type: EntityType; slugs: [string, string] }
   { type: "club", slugs: ["ca-boca-juniors", "ca-river-plate"] },
   { type: "player", slugs: ["johan-cruyff", "franz-beckenbauer"] },
 ];
+
+/** Tournament editions worth setting side by side, earlier first. Offered in the sitemap and from the competition page. */
+export const FEATURED_EDITIONS: { competition: string; editions: [string, string] }[] = [
+  { competition: "world-cup", editions: ["2022", "2026"] },
+];

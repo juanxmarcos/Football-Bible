@@ -229,3 +229,35 @@ export async function getSeasonGoalLeaders(locale: Locale, seasonId: number, lim
   await localizeTeams([...new Map(leaders.map((l) => [l.team.id, l.team])).values()], locale);
   return leaders;
 }
+
+export type EditionSummary = {
+  slug: string; label: string; winner: TeamRef | null; runnerUp: TeamRef | null;
+  teams: number; matches: number; goals: number; draws: number; shootouts: number;
+  biggestWin: MatchRow | null; highestScoring: MatchRow | null; final: MatchRow | null;
+  /** Everyone level on the highest goal tally, then the next few. */
+  scorers: GoalLeader[];
+};
+
+/** What one edition of a tournament amounted to, counted from its recorded matches. Null when no matches are held. */
+export async function getEditionSummary(locale: Locale, competitionId: number, seasonSlug: string, runnerUp: TeamRef | null): Promise<EditionSummary | null> {
+  const season = await getSeason(locale, competitionId, seasonSlug);
+  if (!season) return null;
+  const played = season.matches.filter((m) => m.finished && m.homeScore !== null && m.awayScore !== null);
+  if (played.length === 0) return null;
+  const total = (m: MatchRow) => m.homeScore! + m.awayScore!;
+  const margin = (m: MatchRow) => Math.abs(m.homeScore! - m.awayScore!);
+  // Ties go to the later round, so a final outranks a group match with the same score.
+  const best = (score: (m: MatchRow) => number) => played.reduce<MatchRow | null>((top, m) => (!top || score(m) >= score(top) ? m : top), null);
+  const wide = best(margin);
+  const leaders = await getSeasonGoalLeaders(locale, season.id, 5);
+  return {
+    slug: season.slug, label: season.label, winner: season.winner, runnerUp,
+    teams: new Set(played.flatMap((m) => [m.home.id, m.away.id])).size,
+    matches: played.length, goals: played.reduce((n, m) => n + total(m), 0),
+    draws: played.filter((m) => m.homeScore === m.awayScore).length,
+    shootouts: played.filter((m) => m.homePens !== null && m.awayPens !== null).length,
+    biggestWin: wide && margin(wide) > 0 ? wide : null, highestScoring: best(total),
+    final: played.filter((m) => m.round === "Final").at(-1) ?? null,
+    scorers: leaders,
+  };
+}
