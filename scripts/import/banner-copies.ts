@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import sharp from "sharp";
 import { db, runJob, selectAll } from "./lib/db";
 import { env } from "./lib/env";
-import { fetchWithRetry } from "./lib/http";
+import { userAgent } from "./lib/env";
 
 const limit = Number(process.argv.find((a) => a.startsWith("--limit="))?.split("=")[1] ?? Infinity);
 const smallOnly = process.argv.includes("--small-only");
@@ -21,7 +21,9 @@ const GENERIC = "src/lib/data/generic-banners.json";
 runJob("banner-copies", "copies", async () => {
   const publicBase = `${env.supabaseUrl}/storage/v1/object/public/photos/`;
   const copy = async (url: string, path: string): Promise<string> => {
-    const response = await fetchWithRetry(url, {}, 3);
+    // One attempt: when the image host asks us to slow down, the loop below pauses for everyone rather than retrying one image.
+    const response = await fetch(url, { headers: { "User-Agent": userAgent() } });
+    if (!response.ok) throw new Error(`${response.status} for ${url.slice(0, 80)}`);
     const source = Buffer.from(await response.arrayBuffer());
     const small = await sharp(source).resize(800, 800, { fit: "inside", withoutEnlargement: true }).webp({ quality: 70 }).toBuffer();
     const smallUpload = await db().storage.from("photos").upload(path.replace("banners/", "banners/sm/"), small, { contentType: "image/webp", upsert: true, cacheControl: "31536000" });
@@ -67,15 +69,21 @@ runJob("banner-copies", "copies", async () => {
     const rows = await selectAll<Record<string, unknown>>(table, `id, ${column}`);
     pending.push(...rows.filter((r) => typeof r[column] === "string" && !(r[column] as string).startsWith(publicBase)).map((r) => ({ table, column, id: r.id as number, url: r[column] as string })));
   }
+  let refused = 0;
   for (const item of pending.slice(0, limit)) {
     try {
       const copied = await copy(item.url, `banners/${item.table}-${item.id}.webp`);
       const { error } = await db().from(item.table).update({ [item.column]: copied }).eq("id", item.id);
       if (error) throw new Error(error.message);
       stats.rows++;
-    } catch { stats.failed++; }
-    if (stats.rows % 40 === 0) console.log("banner-copies:", stats, "of", pending.length);
-    await sleep(1500);
+      refused = 0;
+    } catch (error) {
+      stats.failed++;
+      // Three refusals in a row means we are being rate-limited: wait out the ten minutes the host asks for.
+      if (++refused >= 3) { console.log(`banner-copies: pausing 10 minutes (${(error as Error).message.slice(0, 60)})`, stats); await sleep(610_000); refused = 0; }
+    }
+    if ((stats.rows + stats.failed) % 40 === 0) console.log("banner-copies:", stats, "of", pending.length);
+    await sleep(4000);
   }
   return stats;
 });

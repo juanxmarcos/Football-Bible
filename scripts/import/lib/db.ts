@@ -1,3 +1,4 @@
+import { GRADE_INPUTS } from "./grade-inputs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -76,6 +77,11 @@ export async function runJob(job: string, source: string, fn: () => Promise<Reco
       await refreshSite();
     }
     console.log(`${job}: done in ${((Date.now() - started) / 1000).toFixed(1)}s`, stats);
+    // Facts on the site are now ahead of the grades computed from them; say so, so the gap is closed on purpose.
+    const feeds = GRADE_INPUTS[job];
+    if (feeds && runId !== null && !feeds.grades.startsWith("popularity") && Object.entries(stats).some(([key, n]) => key !== "skipped" && key !== "failed" && n > 0)) {
+      console.log(`${job}: changed ${feeds.facts}. Grades (${feeds.grades}) stay at the last published run until: npm run grades`);
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (runId !== null) {
