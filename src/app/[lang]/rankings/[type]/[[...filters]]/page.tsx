@@ -108,7 +108,7 @@ export default async function RankingsPage({ params }: Props) {
       </div>
 
       {/* Who is in the table and what it is ranked on, with the way to check both. */}
-      <p className="mt-4 max-w-3xl text-xs leading-relaxed text-muted">{t.grades.rankingEligibility[entityType]} {t.grades.tiePolicy} <Link href={urls.howWeGrade(lang)} className="text-accent hover:underline">{t.nav.howWeGrade}</Link> · <Link href={urls.coverage(lang)} className="text-accent hover:underline">{t.common.coverageTitle}</Link></p>
+      <p className="mt-4 max-w-3xl text-xs leading-relaxed text-muted">{t.grades.rankingEligibility[entityType]} {t.grades.tiePolicy} <Link href={urls.howWeGrade(lang)} className="text-accent hover:underline">{t.nav.howWeGrade}</Link> · <Link href={urls.lists(lang, type)} className="text-accent hover:underline">{t.lists.link}</Link> · <Link href={urls.coverage(lang)} className="text-accent hover:underline">{t.common.coverageTitle}</Link></p>
       <div className="my-5"><AdSlot placement="leaderboard" locale={lang} /></div>
 
       {ranking.rows.length === 0 ? (

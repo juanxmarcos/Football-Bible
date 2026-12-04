@@ -1,3 +1,4 @@
+import { Analytics } from "@vercel/analytics/next";
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Outfit } from "next/font/google";
 import Link from "next/link";
@@ -104,10 +105,13 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
           <p className="mt-1">{t.common.dataCredit}</p>
           <p className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1">
             <Link href={urls.howWeGrade(lang)} className="underline-offset-2 hover:underline">{t.nav.howWeGrade}</Link>
+            <Link href={urls.lists(lang)} className="underline-offset-2 hover:underline">{t.lists.title}</Link>
             <Link href={urls.coverage(lang)} className="underline-offset-2 hover:underline">{t.common.coverageTitle}</Link>
             <Link href={urls.reportCorrection(lang)} className="underline-offset-2 hover:underline">{t.common.reportLink}</Link>
           </p>
         </footer>
+        {/* Page views and a handful of named actions (comparison built, saved, shared; list made), without cookies. */}
+        <Analytics />
       </body>
     </html>
   );

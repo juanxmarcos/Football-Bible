@@ -113,7 +113,12 @@ export async function getPerson(locale: Locale, slug: string, role: "player" | "
     "getPerson",
   );
   const p = people[0];
-  if (!p) return null;
+  if (!p) {
+    // A person whose address changed (two records merged, a name corrected) keeps answering at the old one,
+    // so saved comparisons and links from elsewhere do not break.
+    const moved = unwrap(await supabasePublic.from("slug_redirects").select("new_slug").in("entity_type", [role, "person"]).eq("old_slug", slug).limit(1), "person redirect");
+    return moved[0] && moved[0].new_slug !== slug ? getPerson(locale, moved[0].new_slug, role) : null;
+  }
 
   const TEAM = "teams(id, slug, name, kind)";
   const trophyRows = unwrap(await supabasePublic.from("entity_metrics").select("metric, value").eq("entity_type", role).eq("entity_id", p.id).or("metric.like.trophy:%,metric.like.career:%").limit(250), "person honours");

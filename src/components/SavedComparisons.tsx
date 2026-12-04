@@ -1,5 +1,6 @@
 "use client";
 
+import { track } from "@vercel/analytics";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -33,12 +34,13 @@ function useSaved(): Saved[] {
 const button = "rounded-full border border-border bg-surface px-3.5 py-1.5 text-sm font-medium hover:bg-surface-2";
 
 /** Share and Save for the comparison on screen. */
-export function CompareActions({ title, path, labels }: { title: string; path: string; labels: { share: string; copied: string; save: string; saved: string } }) {
+export function CompareActions({ title, path, labels, event = "comparison" }: { title: string; path: string; labels: { share: string; copied: string; save: string; saved: string }; /** What is being shared or saved, for the usage counts. */ event?: "comparison" | "list" }) {
   const saved = useSaved();
   const [copied, setCopied] = useState(false);
   const isSaved = saved.some((s) => s.path === path);
   const share = async () => {
     const url = `${window.location.origin}${path}`;
+    track(`${event}_shared`);
     try {
       if (navigator.share) { await navigator.share({ title, url }); return; }
       await navigator.clipboard.writeText(url);
@@ -49,7 +51,7 @@ export function CompareActions({ title, path, labels }: { title: string; path: s
   return (
     <div className="mt-4 flex flex-wrap gap-2">
       <button type="button" onClick={share} className={button}>{copied ? labels.copied : labels.share}</button>
-      <button type="button" aria-pressed={isSaved} onClick={() => write(isSaved ? saved.filter((s) => s.path !== path) : [{ title, path }, ...saved])} className={`${button} ${isSaved ? "border-accent text-accent" : ""}`}>
+      <button type="button" aria-pressed={isSaved} onClick={() => { if (!isSaved) track(`${event}_saved`); write(isSaved ? saved.filter((s) => s.path !== path) : [{ title, path }, ...saved]); }} className={`${button} ${isSaved ? "border-accent text-accent" : ""}`}>
         {isSaved ? labels.saved : labels.save}
       </button>
     </div>
