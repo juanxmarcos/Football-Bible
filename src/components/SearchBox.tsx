@@ -120,7 +120,7 @@ export function SearchBox({ lang, labels }: { lang: string; labels: Labels }) {
   const [overlay, setOverlay] = useState(false);
   return (
     <>
-      <div className="hidden w-72 md:block lg:w-96">
+      <div className="hidden w-72 md:block lg:w-96 xl:w-64">
         <SearchField lang={lang} labels={labels} />
       </div>
       <button type="button" onClick={() => setOverlay(true)} aria-label={labels.label} className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface shadow-sm md:hidden">

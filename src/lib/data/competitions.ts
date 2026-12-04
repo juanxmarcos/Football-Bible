@@ -257,7 +257,12 @@ export async function getEditionSummary(locale: Locale, competitionId: number, s
     draws: played.filter((m) => m.homeScore === m.awayScore).length,
     shootouts: played.filter((m) => m.homePens !== null && m.awayPens !== null).length,
     biggestWin: wide && margin(wide) > 0 ? wide : null, highestScoring: best(total),
-    final: played.filter((m) => m.round === "Final").at(-1) ?? null,
+    // Some archives carry no round names: there the final is the last match, provided the champion and the runner-up played it.
+    final: played.filter((m) => m.round === "Final").at(-1) ?? (() => {
+      const last = played.at(-1);
+      const sides = last ? [last.home.id, last.away.id] : [];
+      return last && season.winner && runnerUp && sides.includes(season.winner.id) && sides.includes(runnerUp.id) ? last : null;
+    })(),
     scorers: leaders,
   };
 }

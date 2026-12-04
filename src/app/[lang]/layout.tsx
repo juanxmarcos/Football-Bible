@@ -58,18 +58,18 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
               <span className="font-extrabold">{nameFirst}</span>
               {nameRest && <span className="font-light">{nameRest}</span>}
             </Link>
-            <nav aria-label={t.nav.menu} className="hidden min-w-0 flex-1 md:block">
+            <nav aria-label={t.nav.menu} className="hidden min-w-0 flex-1 xl:block">
               <ul className="flex gap-1 whitespace-nowrap text-sm font-medium">
                 {navItems.map((item) => (
                   <li key={item.href}>
-                    <Link href={item.href} className="inline-block rounded-full px-3 py-1.5 text-muted hover:bg-surface-2 hover:text-foreground">
+                    <Link href={item.href} className="inline-block rounded-full px-2.5 py-1.5 text-muted hover:bg-surface-2 hover:text-foreground">
                       {item.label}
                     </Link>
                   </li>
                 ))}
               </ul>
             </nav>
-            <div className="flex-1 md:hidden" />
+            <div className="flex-1 xl:hidden" />
             <SearchBox lang={lang} labels={t.search} />
             <nav aria-label={t.common.language} className="flex shrink-0 rounded-full border border-border bg-surface-2 p-0.5 text-xs font-semibold">
               {locales.map((l) => (
@@ -85,8 +85,8 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
               ))}
             </nav>
           </div>
-          {/* Phones: the menu gets its own scrolling row so nothing is cut off. */}
-          <nav aria-label={t.nav.menu} className="overflow-x-auto border-t border-border px-2 md:hidden">
+          {/* Below wide screens the menu gets its own scrolling row: seven sections do not fit beside the search box. */}
+          <nav aria-label={t.nav.menu} className="overflow-x-auto border-t border-border px-2 xl:hidden">
             <ul className="flex gap-1 whitespace-nowrap text-sm font-medium">
               {navItems.map((item) => (
                 <li key={item.href}>
