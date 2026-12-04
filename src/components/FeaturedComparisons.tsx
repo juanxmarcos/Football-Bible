@@ -17,8 +17,8 @@ export async function FeaturedComparisons({ locale }: { locale: Locale }) {
         <h2 id="featured-comparisons" className="display text-2xl">{t.home.comparisons}</h2>
         <Link href={urls.compare(locale)} className="shrink-0 text-sm font-medium text-accent hover:underline">{t.home.compareYourOwn} →</Link>
       </div>
-      {/* Two rows that scroll sideways together, so there is more to swipe through before the full compare page. */}
-      <ScrollRow as="ul" previousLabel={t.common.previous} nextLabel={t.common.next} className="-mx-4 grid snap-x auto-cols-[minmax(17rem,1fr)] grid-flow-col grid-rows-2 gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0 lg:auto-cols-[calc((100%-1.5rem)/3)]">
+      {/* One row that scrolls sideways. */}
+      <ScrollRow as="ul" previousLabel={t.common.previous} nextLabel={t.common.next} className="-mx-4 grid snap-x auto-cols-[minmax(17rem,1fr)] grid-flow-col gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0 lg:auto-cols-[calc((100%-1.5rem)/3)]">
         {loaded.map((c) => {
           const isTeam = c.type === "club" || c.type === "national_team";
           return (

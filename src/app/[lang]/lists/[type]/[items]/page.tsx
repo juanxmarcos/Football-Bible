@@ -5,7 +5,7 @@ import { ScoreRing } from "@/components/Grades";
 import { PageHero } from "@/components/PageHero";
 import { CompareActions } from "@/components/SavedComparisons";
 import { PersonBadge, TeamBadge } from "@/components/TeamLink";
-import { getDictionary, isLocale } from "@/lib/i18n";
+import { getDictionary, isLocale, locales } from "@/lib/i18n";
 import { getGradeConfig } from "@/lib/data/grades";
 import { getListEntries, LIST_MAX } from "@/lib/data/lists";
 import { getDefaultBanner } from "@/lib/data/shared";
@@ -25,7 +25,7 @@ async function load(params: Props["params"]) {
   if (slugs.length < 3 || slugs.length > LIST_MAX) return null;
   const segment = type as TypeSegment;
   const { entries, missing } = await getListEntries(lang, TYPE_SEGMENTS[segment], slugs);
-  return entries.length >= 3 ? { lang, segment, entityType: TYPE_SEGMENTS[segment], entries, missing } : null;
+  return entries.length >= 3 ? { lang, segment, entityType: TYPE_SEGMENTS[segment], entries, missing, slugs } : null;
 }
 
 /** A reader's list is theirs, not ours: it is shareable but never offered to search engines. */
@@ -35,7 +35,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const t = getDictionary(data.lang);
   const title = t.listsPage.sharedTitle(data.entries.length, t.grades.types[data.entityType]);
   const description = data.entries.map((e, i) => `${i + 1}. ${e.name}`).join(" · ").slice(0, 300);
-  return { title, description, robots: { index: false, follow: true }, openGraph: { title, description, type: "website" }, twitter: { card: "summary_large_image", title, description } };
+  // The same list in each language, in the same order: team addresses are translated, so each is looked up.
+  const paths = Object.fromEntries(await Promise.all(locales.map(async (l) => [l, urls.list(l, data.segment, l === data.lang ? data.entries.map((e) => e.slug) : (await getListEntries(l, data.entityType, data.slugs)).entries.map((e) => e.slug))] as const)));
+  return { title, description, alternates: { languages: paths }, robots: { index: false, follow: true }, openGraph: { title, description, type: "website" }, twitter: { card: "summary_large_image", title, description } };
 }
 
 export default async function SharedListPage({ params }: Props) {

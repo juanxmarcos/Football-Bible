@@ -1,9 +1,11 @@
+import { Suspense } from "react";
 import { Analytics } from "@vercel/analytics/next";
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Outfit } from "next/font/google";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { siteConfig } from "../../../site.config";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
 import { SearchBox } from "@/components/SearchBox";
 import { urls } from "@/lib/urls";
@@ -71,19 +73,14 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
             </nav>
             <div className="flex-1 xl:hidden" />
             <SearchBox lang={lang} labels={t.search} />
-            <nav aria-label={t.common.language} className="flex shrink-0 rounded-full border border-border bg-surface-2 p-0.5 text-xs font-semibold">
-              {locales.map((l) => (
-                <Link
-                  key={l}
-                  href={urls.home(l)}
-                  hrefLang={l}
-                  aria-current={l === lang ? "true" : undefined}
-                  className={`rounded-full px-2.5 py-1 uppercase ${l === lang ? "bg-surface text-foreground shadow-sm" : "text-muted hover:text-foreground"}`}
-                >
-                  {l}
-                </Link>
-              ))}
-            </nav>
+            {/* Opens this same page in the other language; until the address is known the links lead home. */}
+            <Suspense fallback={<nav aria-label={t.common.language} className="flex shrink-0 rounded-full border border-border bg-surface-2 p-0.5 text-xs font-semibold">
+                {locales.map((l) => (
+                  <Link key={l} href={urls.home(l)} hrefLang={l} aria-current={l === lang ? "true" : undefined} className={`rounded-full px-2.5 py-1 uppercase ${l === lang ? "bg-surface text-foreground shadow-sm" : "text-muted hover:text-foreground"}`}>{l}</Link>
+                ))}
+              </nav>}>
+              <LanguageSwitcher lang={lang} label={t.common.language} />
+            </Suspense>
           </div>
           {/* Below wide screens the menu gets its own scrolling row: seven sections do not fit beside the search box. */}
           <nav aria-label={t.nav.menu} className="overflow-x-auto border-t border-border px-2 xl:hidden">

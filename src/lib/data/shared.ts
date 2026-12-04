@@ -43,7 +43,7 @@ export async function localizeTeams<T extends TeamRef | null>(teams: T[], locale
   return teams;
 }
 
-/** Finds a row id by its slug in the given locale: translated slug first, then the default one. */
+/** Finds a row id by its slug in the given locale: translated slug first, then the default one, then a merged entity's old one, then another language's. */
 export async function resolveSlug(entityType: "competition" | "team", table: "competitions" | "teams", slug: string, locale: Locale, kind?: string): Promise<number | null> {
   if (locale !== "en") {
     const tr = unwrap(
@@ -59,7 +59,14 @@ export async function resolveSlug(entityType: "competition" | "team", table: "co
   // An entity that was merged into another keeps answering at its old address.
   const redirectType = entityType === "competition" ? "competition" : kind === "national" ? "national_team" : "club";
   const moved = unwrap(await supabasePublic.from("slug_redirects").select("new_slug").eq("entity_type", redirectType).eq("old_slug", slug).limit(1), "slug redirect");
-  if (!moved[0]) return null;
+  if (!moved[0]) {
+    // Last, the name in another language: an address copied from the Spanish site still opens in English.
+    const other = unwrap(await supabasePublic.from("translations").select("entity_id").eq("entity_type", entityType).eq("slug", slug).limit(5), "resolveSlug other locale");
+    if (other.length === 0) return null;
+    let match = supabasePublic.from(table).select("id").in("id", other.map((o) => o.entity_id));
+    if (kind) match = match.eq("kind", kind);
+    return unwrap(await match.limit(1), "resolveSlug other locale target")[0]?.id ?? null;
+  }
   let target = supabasePublic.from(table).select("id").eq("slug", moved[0].new_slug);
   if (kind) target = target.eq("kind", kind);
   return unwrap(await target.limit(1), "slug redirect target")[0]?.id ?? null;

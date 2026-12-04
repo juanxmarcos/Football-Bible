@@ -51,6 +51,7 @@
     "test:compare": "tsx --test scripts/checks/compare-summary.test.ts",
     "check:claims": "node scripts/checks/claims.cjs",
     "check:lists": "node scripts/checks/lists.cjs",
+    "check:language": "node scripts/checks/language.cjs",
     "check:indexing": "node scripts/checks/indexing.cjs",
     "check:freshness": "tsx --env-file=.env.local scripts/checks/freshness.ts"
   },
