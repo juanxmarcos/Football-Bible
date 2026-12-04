@@ -77,7 +77,8 @@ export function ListBuilder({ lang, type, segment, ours, labels }: { lang: strin
       {items.length < MAX ? (
         <div className="relative">
           <input type="search" value={query} onChange={(e) => { setQuery(e.target.value); setActive(-1); }} placeholder={labels.add} aria-label={labels.add} autoComplete="off" enterKeyHint="search"
-            role="combobox" aria-expanded={showHits} aria-controls="list-builder-results" aria-autocomplete="list" aria-activedescendant={active >= 0 ? `list-builder-${active}` : undefined}
+            onFocus={(e) => { if (window.innerWidth < 640) e.currentTarget.scrollIntoView({ block: "start", behavior: "smooth" }); }}
+              role="combobox" aria-expanded={showHits} aria-controls="list-builder-results" aria-autocomplete="list" aria-activedescendant={active >= 0 ? `list-builder-${active}` : undefined}
             onKeyDown={(e) => {
               const list = hits ?? [];
               if (e.key === "Escape") { setQuery(""); setHits(null); setActive(-1); }
@@ -85,7 +86,7 @@ export function ListBuilder({ lang, type, segment, ours, labels }: { lang: strin
               if (e.key === "ArrowUp" && list.length) { e.preventDefault(); setActive(active <= 0 ? list.length - 1 : active - 1); }
               if (e.key === "Enter" && list.length) { e.preventDefault(); add(list[Math.max(active, 0)]); }
             }}
-            className="w-full rounded-full border border-border bg-surface px-4 py-2 text-base outline-none focus:border-foreground sm:text-sm" />
+            className="w-full rounded-full border border-border bg-surface px-4 py-2 text-base outline-none focus:border-foreground sm:text-sm scroll-mt-28" />
           {showHits && (
             <ul id="list-builder-results" role="listbox" className="card absolute inset-x-0 top-full z-20 mt-1 max-h-64 overflow-y-auto p-1 text-sm">
               {hits.length === 0 && <li role="status" className="px-3 py-1.5 text-muted">{labels.noResults}</li>}

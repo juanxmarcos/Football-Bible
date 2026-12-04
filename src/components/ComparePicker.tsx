@@ -50,6 +50,7 @@ export function ComparePicker({ lang, type, segment, initial, labels }: { lang: 
         {picked.length < 4 && (
           <div className="relative flex-1">
             <input type="search" value={query} onChange={(e) => { setQuery(e.target.value); setActive(-1); }} placeholder={labels.pick} aria-label={labels.pick} autoComplete="off"
+              onFocus={(e) => { if (window.innerWidth < 640) e.currentTarget.scrollIntoView({ block: "start", behavior: "smooth" }); }}
               role="combobox" aria-expanded={showHits} aria-controls="compare-picker-results" aria-autocomplete="list" aria-activedescendant={active >= 0 ? `compare-picker-${active}` : undefined}
               onKeyDown={(e) => {
                 const list = hits ?? [];
@@ -59,7 +60,7 @@ export function ComparePicker({ lang, type, segment, initial, labels }: { lang: 
                 // Enter adds the highlighted result, or the first one when nothing is highlighted.
                 if (e.key === "Enter" && list.length) { e.preventDefault(); add(list[Math.max(active, 0)]); setActive(-1); }
               }}
-              className="w-full rounded-full border border-border bg-surface px-4 py-2 text-base outline-none focus:border-foreground sm:text-sm" />
+              className="w-full rounded-full border border-border bg-surface px-4 py-2 text-base outline-none focus:border-foreground sm:text-sm scroll-mt-28" />
             {showHits && (
               <ul id="compare-picker-results" role="listbox" className="card absolute inset-x-0 top-full z-20 mt-1 max-h-64 overflow-y-auto p-1 text-sm">
                 {hits.length === 0 && <li role="status" className="px-3 py-1.5 text-muted">{labels.noResults}</li>}
