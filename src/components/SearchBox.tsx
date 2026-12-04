@@ -47,7 +47,13 @@ function SearchField({ lang, labels, autoFocus, onNavigate }: { lang: string; la
 
   const [active, setActive] = useState(-1);
   const ready = query.trim().length >= 2 && results !== null;
-  const groups = ORDER.map((type) => ({ type, hits: (ready ? results : []).filter((h) => h.type === type) })).filter((g) => g.hits.length > 0);
+  // Groups keep their usual order, except that one holding a name the query matches word for word goes first:
+  // "messi" is Lionel Messi before it is the start of "Messina".
+  const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(Boolean);
+  const asked = plain(query);
+  const fit = (name: string) => { const words = plain(name); return words.join(" ") === asked.join(" ") ? 2 : asked.length > 0 && asked.every((w) => words.includes(w)) ? 1 : 0; };
+  const groups = ORDER.map((type, order) => ({ type, order, hits: (ready ? results : []).filter((h) => h.type === type) })).filter((g) => g.hits.length > 0)
+    .map((g) => ({ ...g, fit: Math.max(...g.hits.map((h) => fit(h.name))) })).sort((x, y) => y.fit - x.fit || x.order - y.order);
   const close = () => { setOpen(false); setQuery(""); setResults(null); setActive(-1); onNavigate?.(); };
   // Arrow keys walk the results in the order they are shown; Enter opens the highlighted one.
   const flat = groups.flatMap((g) => g.hits);
