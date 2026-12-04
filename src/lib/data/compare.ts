@@ -1,6 +1,7 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { overlap, spellSpan, standing, type Overlap } from "@/lib/h2h-windows";
 import { urls } from "@/lib/urls";
+import { YOUTH_TROPHY } from "@/lib/grading/formulas";
 import type { Locale } from "@/lib/i18n";
 import { getDictionary } from "@/lib/i18n";
 import { getClub } from "./clubs";
@@ -189,7 +190,6 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
     const full = unwrap(await supabasePublic.from("entity_metrics").select("entity_id, value").eq("entity_type", type).eq("metric", "trophies_total").in("entity_id", ids), "compare trophies");
     // Youth and Olympic titles sit in the same honours lists; they are counted apart so a senior total can be read on its own.
     const listedItems = unwrap(await supabasePublic.from("entity_metrics").select("entity_id, metric, value").eq("entity_type", type).like("metric", "trophy:%").in("entity_id", ids).limit(1000), "compare honours list") as { entity_id: number; metric: string; value: number }[];
-    const YOUTH = /youth|under[- ]?\d|\bU-?\d\d\b|olympic|toulon|junior/i;
     const awards = type === "player" ? unwrap(await supabasePublic.from("person_awards").select("person_id").eq("award", "ballon_dor").in("person_id", ids), "compare awards") : [];
     for (const e of entities) {
       const i = (rows.find((x) => x.entity_id === e.id)?.inputs ?? null) as Record<string, number> | null;
@@ -204,7 +204,7 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
       const ours = counted.some((v) => v !== null) ? counted.reduce((a: number, v) => a + (v ?? 0), 0) : null;
       const listed = full.find((x) => x.entity_id === e.id)?.value;
       const total = listed === undefined ? ours : Math.max(Number(listed), ours ?? 0);
-      const youth = listed === undefined ? null : listedItems.filter((x) => x.entity_id === e.id && YOUTH.test(x.metric)).reduce((a, x) => a + Number(x.value), 0);
+      const youth = listed === undefined ? null : listedItems.filter((x) => x.entity_id === e.id && YOUTH_TROPHY.test(x.metric)).reduce((a, x) => a + Number(x.value), 0);
       e.facts = { ...e.facts, ...honoursFacts, [t.compareRows.otherTrophies]: listed === undefined || total === null ? null : total - (ours ?? 0),
         [t.compareRows.seniorTrophies]: total === null ? null : total - (youth ?? 0), [t.compareRows.youthTrophies]: youth, [t.compareRows.totalTrophies]: total };
     }

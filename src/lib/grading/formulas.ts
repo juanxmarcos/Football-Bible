@@ -5,7 +5,10 @@
  * A category's `params` column can override any number in DEFAULTS without a code change.
  */
 /** Bumped whenever a formula, weight or eligibility rule changes; stored with every published snapshot. */
-export const MODEL_VERSION = "3.5";
+export const MODEL_VERSION = "3.6";
+
+/** Names of youth, under-age and Olympic competitions in an honours list. Their titles are shown, but they are not senior trophies. */
+export const YOUTH_TROPHY = /youth|under[- ]?\d|\bU-?\d\d\b|olympic|toulon|junior|juvenil|sub-\d|primavera/i;
 
 export type Rationale = { en: string; es: string };
 export type GradeResult = { value: number | null; rationale: Rationale; inputs: Record<string, unknown> };

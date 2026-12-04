@@ -230,6 +230,10 @@ runJob("grades", "computed", async () => {
   }
 
   // Managers whose trophy list has been read, and the years of the national-team titles it names.
+  // The senior trophies in a person's honours list: the listed total less youth, under-age and Olympic titles.
+  const youthListed = new Map<string, number>();
+  for (const m of metrics) if (m.metric.startsWith("trophy:") && F.YOUTH_TROPHY.test(m.metric)) youthListed.set(`${m.entity_type}:${m.entity_id}`, (youthListed.get(`${m.entity_type}:${m.entity_id}`) ?? 0) + Number(m.value));
+  const seniorListed = (type: "player" | "manager", id: number) => { const total = metricOf(type, id, "trophies_total"); return total === null ? null : Math.max(0, total - (youthListed.get(`${type}:${id}`) ?? 0)); };
   const listedManagers = new Set(metrics.filter((m) => m.entity_type === "manager" && m.metric === "trophies_total").map((m) => m.entity_id));
   const nationalYears = new Set(metrics.filter((m) => m.entity_type === "manager" && m.metric.startsWith("trophy_year:")).map((m) => `${m.entity_id}:${m.metric.slice("trophy_year:".length)}`));
 
@@ -331,7 +335,7 @@ runJob("grades", "computed", async () => {
     const mineAwards = awardsOf(id);
     // Trophies in the player's full honours list beyond the ones counted from our own seasons.
     const otherTrophiesOf = (pid: number) => {
-      const listed = metricOf("player", pid, "trophies_total");
+      const listed = seniorListed("player", pid);
       if (listed === null) return 0;
       const ours = wonAtClubs(topLeagueSeasons) + wonAtClubs(clSeasons) + wonAtClubs(libertadoresSeasons) + wonAtClubs(secondTierSeasons) + wonAtClubs(domesticCupSeasons) + wonLate(worldSeasons) + wonLate(allSuperCupSeasons) + wonWithNation(wcSeasons, "world_cup") + wonWithNation(contSeasons, "continental");
       return Math.max(0, listed - ours);
@@ -443,7 +447,7 @@ runJob("grades", "computed", async () => {
     }
     put("manager", id, "results", F.managerResults({ ...record, expectedPpg: expectedWeight >= record.played / 2 && expectedWeight > 0 ? Math.round((100 * expectedSum) / expectedWeight) / 100 : null }, params("manager", "results")));
     put("manager", id, "prime", F.primeEra("manager_prime", primeWins, params("manager", "prime")));
-    const listedTrophies = metricOf("manager", id, "trophies_total");
+    const listedTrophies = seniorListed("manager", id);
     const countedTrophies = titles.leagueTitles + titles.clTitles + titles.elTitles + titles.domesticCups + titles.clubWorld + titles.worldCups + titles.continentalTitles;
     put("manager", id, "trophies", F.managerTrophies({ ...titles, otherTrophies: listedTrophies === null ? 0 : Math.max(0, listedTrophies - countedTrophies) }, params("manager", "trophies")));
     put("manager", id, "record", F.managerRecord({ played: record.played, won: record.won, strength: record.played ? Math.max(0.5, Math.min(1, strengthSum / record.played)) : 1, teams: managed.size }, params("manager", "record")));
