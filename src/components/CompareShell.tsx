@@ -21,10 +21,10 @@ export async function CompareShell({ locale, segment, picked, banners, children 
         ...(picked.length ? [{ name: picked.map((p) => p.name).join(` ${t.grades.vs} `), href: urls.compare(locale, segment, picked.map((p) => p.slug)) }] : []),
       ]}
         title={picked.length ? picked.map((p) => p.name).join(` ${t.grades.vs} `) : t.grades.compare} subtitle={picked.length === 0 ? t.grades.compareIntro : undefined} />
-      <nav aria-label={t.grades.compare} className="mb-4 flex flex-wrap gap-1.5">
+      <nav aria-label={t.grades.compare} className="-mx-4 mb-4 flex gap-1.5 overflow-x-auto whitespace-nowrap px-4 [scrollbar-width:none]">
         {(Object.keys(TYPE_SEGMENTS) as TypeSegment[]).map((seg) => (
           <Link key={seg} href={urls.compare(locale, seg)} aria-current={seg === segment ? "page" : undefined}
-            className={`inline-block rounded-full px-3 py-1.5 text-sm font-medium ${seg === segment ? "bg-ink text-on-ink" : "bg-surface-2 text-muted hover:text-foreground"}`}>
+            className={`inline-block shrink-0 rounded-full px-3 py-1.5 text-sm font-medium ${seg === segment ? "bg-ink text-on-ink" : "bg-surface-2 text-muted hover:text-foreground"}`}>
             {t.grades.types[TYPE_SEGMENTS[seg]]}
           </Link>
         ))}
