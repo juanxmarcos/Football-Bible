@@ -111,6 +111,14 @@ export default async function RankingsPage({ params }: Props) {
       <p className="mt-4 max-w-3xl text-xs leading-relaxed text-muted">{t.grades.rankingEligibility[entityType]} {t.grades.tiePolicy} <Link href={urls.howWeGrade(lang)} className="text-accent hover:underline">{t.nav.howWeGrade}</Link> · <Link href={urls.lists(lang, type)} className="text-accent hover:underline">{t.lists.link}</Link> · <Link href={urls.coverage(lang)} className="text-accent hover:underline">{t.common.coverageTitle}</Link></p>
       <div className="my-5"><AdSlot placement="leaderboard" locale={lang} /></div>
 
+      {/* The way from our order to the reader's own: the builder opens with these ten, ready to be moved. */}
+      {ranking.rows.length >= 3 && (
+        <p className="mb-3">
+          <Link href={`${urls.lists(lang, type)}?items=${ranking.rows.slice(0, 10).map((r) => r.slug).join(".")}`} className="inline-flex items-center gap-2 rounded-full border border-accent px-4 py-2 text-sm font-semibold text-accent hover:bg-accent hover:text-white">
+            {t.lists.fromRanking} <span aria-hidden="true">→</span>
+          </Link>
+        </p>
+      )}
       {ranking.rows.length === 0 ? (
         <p className="card p-4 text-sm text-muted">{t.grades.noResults}</p>
       ) : (

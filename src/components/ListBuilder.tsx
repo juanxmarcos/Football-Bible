@@ -2,11 +2,11 @@
 
 import { track } from "@vercel/analytics";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { SearchHit } from "@/app/api/search/route";
 
 type Item = { name: string; slug: string };
-export type ListLabels = { add: string; noResults: string; remove: string; up: string; down: string; share: string; needThree: string; full: string; startFromOurs: string; clear: string; empty: string; position: string };
+export type ListLabels = { add: string; noResults: string; remove: string; up: string; down: string; share: string; needThree: string; full: string; startFromOurs: string; clear: string; empty: string; position: string; startTitle: string; oursHint: string; startScratch: string; scratchHint: string; yourOrder: string };
 
 const MAX = 10;
 const DRAFT = "fb:list-draft";
@@ -19,6 +19,10 @@ export function ListBuilder({ lang, type, segment, ours, labels }: { lang: strin
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [active, setActive] = useState(-1);
+  const input = useRef<HTMLInputElement>(null);
+  // Counted once per visit: how the list was begun (our ranking, a blank list, someone else's list, an earlier draft).
+  const started = useRef(false);
+  const begin = (from: "ours" | "scratch" | "shared") => { if (!started.current) { started.current = true; track("list_started", { type: segment, from }); } };
 
   // Start from a list passed in the address (someone else's, to rework), otherwise from this browser's draft.
   useEffect(() => {
@@ -26,14 +30,17 @@ export function ListBuilder({ lang, type, segment, ours, labels }: { lang: strin
     const draft = () => {
       try {
         const saved = JSON.parse(window.localStorage.getItem(`${DRAFT}:${segment}`) ?? "[]");
-        if (Array.isArray(saved)) setItems(saved.filter((x) => x && typeof x.name === "string" && typeof x.slug === "string").slice(0, MAX));
+        const kept = Array.isArray(saved) ? saved.filter((x) => x && typeof x.name === "string" && typeof x.slug === "string").slice(0, MAX) : [];
+        setItems(kept);
+        // A draft picked up again is not a new start.
+        if (kept.length > 0) started.current = true;
       } catch { /* no draft */ }
       setReady(true);
     };
     if (!passed) { draft(); return; }
     fetch(`/api/list?type=${segment}&items=${encodeURIComponent(passed)}&lang=${lang}`)
       .then((r) => r.json())
-      .then((json: { entries: Item[] }) => { setItems(json.entries.slice(0, MAX)); setReady(true); })
+      .then((json: { entries: Item[] }) => { setItems(json.entries.slice(0, MAX)); setReady(true); if (json.entries.length > 0 && !started.current) { started.current = true; track("list_started", { type: segment, from: "shared" }); } })
       .catch(draft);
   }, [lang, segment]);
 
@@ -57,7 +64,7 @@ export function ListBuilder({ lang, type, segment, ours, labels }: { lang: strin
 
   const add = (hit: SearchHit) => {
     const slug = hit.href.split("/").pop()!;
-    if (items.length < MAX && !items.some((p) => p.slug === slug)) setItems([...items, { name: hit.name, slug }]);
+    if (items.length < MAX && !items.some((p) => p.slug === slug)) { setItems([...items, { name: hit.name, slug }]); begin("scratch"); }
     setQuery(""); setHits(null); setActive(-1);
   };
   const move = (index: number, by: number) => {
@@ -76,7 +83,7 @@ export function ListBuilder({ lang, type, segment, ours, labels }: { lang: strin
     <div className="card p-3 sm:p-4">
       {items.length < MAX ? (
         <div className="relative">
-          <input type="search" value={query} onChange={(e) => { setQuery(e.target.value); setActive(-1); }} placeholder={labels.add} aria-label={labels.add} autoComplete="off" enterKeyHint="search"
+          <input ref={input} type="search" value={query} onChange={(e) => { setQuery(e.target.value); setActive(-1); }} placeholder={labels.add} aria-label={labels.add} autoComplete="off" enterKeyHint="search"
             onFocus={(e) => { if (window.innerWidth < 640) e.currentTarget.scrollIntoView({ block: "start", behavior: "smooth" }); }}
               role="combobox" aria-expanded={showHits} aria-controls="list-builder-results" aria-autocomplete="list" aria-activedescendant={active >= 0 ? `list-builder-${active}` : undefined}
             onKeyDown={(e) => {
@@ -104,9 +111,27 @@ export function ListBuilder({ lang, type, segment, ours, labels }: { lang: strin
       ) : <p className="text-sm text-muted">{labels.full}</p>}
 
       {items.length === 0 ? (
-        <p className="mt-3 text-sm text-muted">{labels.empty}</p>
+        ready && (
+          <div className="mt-3">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted">{labels.startTitle}</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {ours.length > 0 && (
+                <button type="button" onClick={() => { setItems(ours.slice(0, MAX)); begin("ours"); }} className="rounded-2xl border border-border bg-surface p-3 text-left hover:border-foreground">
+                  <span className="block text-sm font-semibold">{labels.startFromOurs}</span>
+                  <span className="mt-0.5 block text-xs text-muted">{labels.oursHint}</span>
+                </button>
+              )}
+              <button type="button" onClick={() => input.current?.focus()} className="rounded-2xl border border-border bg-surface p-3 text-left hover:border-foreground">
+                <span className="block text-sm font-semibold">{labels.startScratch}</span>
+                <span className="mt-0.5 block text-xs text-muted">{labels.scratchHint}</span>
+              </button>
+            </div>
+          </div>
+        )
       ) : (
-        <ol className="mt-3 divide-y divide-border">
+        <>
+        <p className="mt-3 text-xs font-semibold uppercase tracking-widest text-accent">{labels.yourOrder}</p>
+        <ol className="mt-1 divide-y divide-border">
           {items.map((item, index) => (
             <li key={item.slug} className="flex items-center gap-2 py-1.5">
               <span className="w-6 shrink-0 text-right font-mono text-sm tabular-nums text-muted" aria-label={`${labels.position} ${index + 1}`}>{index + 1}</span>
@@ -117,11 +142,11 @@ export function ListBuilder({ lang, type, segment, ours, labels }: { lang: strin
             </li>
           ))}
         </ol>
+        </>
       )}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button type="button" disabled={items.length < 3} onClick={share} className="rounded-full bg-accent px-5 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">{labels.share}</button>
-        {items.length === 0 && ours.length > 0 && <button type="button" onClick={() => setItems(ours.slice(0, MAX))} className="rounded-full border border-border bg-surface px-3.5 py-2 text-sm font-medium hover:bg-surface-2">{labels.startFromOurs}</button>}
         {items.length > 0 && <button type="button" onClick={() => setItems([])} className="rounded-full px-3 py-2 text-sm text-muted hover:text-foreground">{labels.clear}</button>}
       </div>
       {items.length < 3 && <p className="mt-2 text-xs text-muted">{labels.needThree}</p>}

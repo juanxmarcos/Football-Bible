@@ -205,6 +205,7 @@ export default async function MatchupPage({ params }: Props) {
         </table>
       </div>
       <p className="mt-2 text-xs text-muted"><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-accent/30 align-middle" /> {t.grades.best}. <Link href={urls.howWeGrade(lang)} className="text-accent hover:underline">{t.nav.howWeGrade} →</Link></p>
+      <p className="mt-3"><Link href={`${urls.lists(lang, segment)}?items=${comparison.entities.map((e) => e.slug).join(".")}`} className="inline-flex items-center gap-2 rounded-full border border-accent px-4 py-2 text-sm font-semibold text-accent hover:bg-accent hover:text-white">{t.lists.fromComparison} <span aria-hidden="true">→</span></Link></p>
       {h2h && (
         <section className="mt-8" aria-labelledby="head-to-head">
           <h2 id="head-to-head" className="display mb-1 text-2xl">{comparison.type === "player" ? t.compareRows.sectionTeamsMeetings : t.compareRows.sectionH2h}</h2>

@@ -10,6 +10,6 @@ export async function GET(request: NextRequest) {
   const type = params.get("type") ?? "";
   const items = (params.get("items") ?? "").split(".").filter((s) => /^[a-z0-9-]{1,80}$/.test(s));
   if (!isLocale(lang) || !(type in TYPE_SEGMENTS) || items.length === 0) return NextResponse.json({ entries: [] });
-  const entries = await getListEntries(lang, TYPE_SEGMENTS[type as TypeSegment], items);
+  const { entries } = await getListEntries(lang, TYPE_SEGMENTS[type as TypeSegment], items);
   return NextResponse.json({ entries: entries.map(({ name, slug }) => ({ name, slug })) });
 }
