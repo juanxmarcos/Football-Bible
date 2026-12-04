@@ -24,6 +24,18 @@ export default async function CoveragePage({ params }: PageProps<"/[lang]/covera
   const t = getDictionary(lang);
   const [{ rows, totals }, run] = await Promise.all([getCoverage(lang), getGradeRun()]);
   const num = "px-2 py-1.5 text-right font-mono tabular-nums";
+  // The three flagship comparisons, each with what it rests on and the way to that evidence.
+  const comp = (key: string) => rows.find((r) => r.key === key);
+  const link = (key: string) => { const c = comp(key); return c ? [{ name: c.name, href: urls.competition(lang, c.slug) }] : []; };
+  const wc = comp("world-cup");
+  const flagship = [
+    { title: `Lionel Messi ${t.grades.vs} Cristiano Ronaldo`, href: urls.compare(lang, "players", ["lionel-messi", "cristiano-ronaldo"]), note: t.common.coverageFlagship.players,
+      evidence: [{ name: t.compareRows.sectionTeamsMeetings, href: `${urls.compare(lang, "players", ["lionel-messi", "cristiano-ronaldo"])}#head-to-head` }, ...link("la-liga"), ...link("champions-league")] },
+    { title: `Real Madrid ${t.grades.vs} Barcelona`, href: urls.compare(lang, "clubs", ["real-madrid", "barcelona"]), note: t.common.coverageFlagship.clubs,
+      evidence: [{ name: t.compareRows.sectionH2h, href: `${urls.compare(lang, "clubs", ["real-madrid", "barcelona"])}#head-to-head` }, ...link("la-liga"), ...link("champions-league")] },
+    ...(wc ? [{ title: `${wc.name}: 2022 ${t.grades.vs} 2026`, href: urls.editions(lang, wc.slug, "2022", "2026"), note: t.common.coverageFlagship.editions,
+      evidence: [{ name: `${wc.name} 2022`, href: urls.season(lang, wc.slug, "2022") }, { name: `${wc.name} 2026`, href: urls.season(lang, wc.slug, "2026") }] }] : []),
+  ];
   return (
     <div>
       <PageHero locale={lang} banner={getDefaultBanner("coverage")} crumbs={[{ name: t.common.home, href: urls.home(lang) }, { name: t.common.coverageTitle, href: urls.coverage(lang) }]}
@@ -35,6 +47,12 @@ export default async function CoveragePage({ params }: PageProps<"/[lang]/covera
       <dl className="mb-4 grid gap-x-6 gap-y-1.5 text-xs text-muted sm:grid-cols-2">
         {t.common.coverageKey.map(([term, meaning]) => <div key={term}><dt className="inline font-semibold text-foreground">{term}: </dt><dd className="inline">{meaning}</dd></div>)}
       </dl>
+      <section aria-labelledby="evidence-key" className="card mb-4 p-4">
+        <h2 id="evidence-key" className="mb-2 text-sm font-bold tracking-tight">{t.common.coverageEvidenceTitle}</h2>
+        <dl className="grid gap-x-6 gap-y-2 text-xs text-muted md:grid-cols-3">
+          {t.common.coverageEvidence.map(([term, meaning]) => <div key={term}><dt className="font-semibold text-foreground">{term}</dt><dd className="mt-0.5 leading-relaxed">{meaning}</dd></div>)}
+        </dl>
+      </section>
       <div className="card overflow-x-auto">
         <table className="w-full min-w-max border-collapse text-sm">
           <thead className="border-b border-border text-xs text-muted">
@@ -46,7 +64,9 @@ export default async function CoveragePage({ params }: PageProps<"/[lang]/covera
               <th scope="col" className="px-2 py-1.5 text-right font-medium">{t.common.coveragePartial}</th>
               <th scope="col" className="px-2 py-1.5 text-right font-medium">{t.common.coverageWinnersOnly}</th>
               <th scope="col" className="px-2 py-1.5 text-right font-medium">{t.common.coverageNone}</th>
+              <th scope="col" className="px-2 py-1.5 text-right font-medium">{t.common.coverageNotAwarded}</th>
               <th scope="col" className="px-2 py-1.5 text-right font-medium">{t.common.coverageMatches}</th>
+              <th scope="col" className="px-2 py-1.5 text-right font-medium">{t.common.coverageScorers}</th>
               <th scope="col" className="px-2 py-1.5 text-right font-medium">{t.common.coverageVerified}</th>
             </tr>
           </thead>
@@ -60,13 +80,27 @@ export default async function CoveragePage({ params }: PageProps<"/[lang]/covera
                 <td className={num}>{r.partialSeasons > 0 ? r.partialSeasons : <span className="text-muted">–</span>}</td>
                 <td className={num}>{r.winnersOnly > 0 ? r.winnersOnly : <span className="text-muted">–</span>}</td>
                 <td className={num}>{r.noData > 0 ? r.noData : <span className="text-muted">–</span>}</td>
+                <td className={num}>{r.notAwarded > 0 ? r.notAwarded : <span className="text-muted">–</span>}</td>
                 <td className={num}>{r.matches > 0 ? formatNumber(r.matches, lang) : <span className="text-muted">–</span>}</td>
-                <td className={`${num} text-muted`}>{r.verified > 0 ? r.verified : "–"}</td>
+                <td className={num}>{r.scorerMatches > 0 ? <>{formatNumber(r.scorerMatches, lang)}<span className="block text-[11px] font-normal text-muted">{r.scorerFirst === r.scorerLast ? r.scorerFirst : `${r.scorerFirst}–${r.scorerLast}`}</span></> : <span className="text-muted">–</span>}</td>
+                <td className={`${num} text-muted`}>{r.verified > 0 ? <Link href={urls.competitionWinners(lang, r.slug)} className="underline-offset-2 hover:text-foreground hover:underline" aria-label={`${t.common.coverageWinnersLink}: ${r.name}`}>{r.verified}</Link> : "–"}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      <section aria-labelledby="flagship-evidence" className="mt-8">
+        <h2 id="flagship-evidence" className="mb-2 text-xl font-bold tracking-tight">{t.common.coverageFlagshipTitle}</h2>
+        <ul className="grid gap-3 md:grid-cols-3">
+          {flagship.map((f) => (
+            <li key={f.href} className="card p-4 text-sm">
+              <Link href={f.href} className="font-semibold hover:underline">{f.title}</Link>
+              <p className="mt-1.5 text-xs leading-relaxed text-muted">{f.note}</p>
+              <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">{f.evidence.map((e) => <Link key={e.href} href={e.href} className="text-accent hover:underline">{e.name} →</Link>)}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
       <div className="mt-8 grid gap-8 md:grid-cols-2">
         <section>
           <h2 className="mb-2 text-xl font-bold tracking-tight">{t.common.coverageLimits}</h2>

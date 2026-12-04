@@ -7,7 +7,8 @@ import { HeadToHeadPanel } from "@/components/HeadToHeadPanel";
 import { ScoreRing } from "@/components/Grades";
 import { PersonBadge, TeamBadge } from "@/components/TeamLink";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
-import { getComparison, getEntitySlugs, type CompareRow } from "@/lib/data/compare";
+import { getComparison, getEntitySlugs, type CompareRow, type H2HMatch } from "@/lib/data/compare";
+import { headline as headlineOf, keyDifferences, rowWinners } from "@/lib/compare-summary";
 import { getRanking } from "@/lib/data/grades";
 import { getNationalFlags, getTeamCrests } from "@/lib/data/shared";
 import { formatDate, formatNumber } from "@/lib/format";
@@ -44,10 +45,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (comparison.entities.length < 2) return { title: `${t.grades.compare} · ${names}`, robots: { index: false, follow: true } };
   // The description leads with the answer itself, so a search result or a shared link already says something.
   const head = comparison.grades.find((g) => g.isOverall);
-  const [a, b] = [head?.values[0], head?.values[1]];
   const [first, second] = comparison.entities;
-  const lead = comparison.entities.length === 2 && head && typeof a === "number" && typeof b === "number"
-    ? (a === b ? t.grades.answerLevel(first.name, second.name, a.toFixed(1), head.label) : a > b ? t.grades.answerAhead(first.name, a.toFixed(1), second.name, b.toFixed(1), head.label) : t.grades.answerAhead(second.name, b.toFixed(1), first.name, a.toFixed(1), head.label))
+  const top = comparison.entities.length === 2 ? headlineOf(head) : null;
+  const one = (v: number) => v.toFixed(1);
+  // Level is judged on the grades as printed, so the description never says "ahead" over two equal numbers.
+  const lead = head && top
+    ? (top.leader === null ? t.grades.answerLevel(first.name, second.name, one(top.values[0]), head.label) : top.leader === 0 ? t.grades.answerAhead(first.name, one(top.values[0]), second.name, one(top.values[1]), head.label) : t.grades.answerAhead(second.name, one(top.values[1]), first.name, one(top.values[0]), head.label))
     : null;
   // Addresses use each language's own names, so the pair is matched and linked through the same entities in both.
   const type = TYPE_SEGMENTS[segment];
@@ -60,15 +63,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const order = curated ? curated.slugs.map((slug) => comparison.entities[enSlugs.indexOf(slug)].id) : comparison.entities.map((e) => e.id);
   const meta = pageMetadata(lang, names, lead ? `${lead} ${t.grades.compareDescription(names)}`.slice(0, 300) : t.grades.compareDescription(names), { en: urls.compare("en", segment, order.map((id) => slugOf("en", id))), es: urls.compare("es", segment, order.map((id) => slugOf("es", id))) });
   return curated ? meta : { ...meta, robots: { index: false, follow: true } };
-}
-
-/** Indexes of the winning value(s) in a row, or none when the row is not a contest. */
-function winners(row: CompareRow): Set<number> {
-  const nums = row.values.map((v) => (typeof v === "number" ? v : null));
-  const present = nums.filter((v): v is number => v !== null);
-  if (!row.better || present.length < 2 || new Set(present).size === 1) return new Set();
-  const best = row.better === "high" ? Math.max(...present) : Math.min(...present);
-  return new Set(nums.flatMap((v, i) => (v === best ? [i] : [])));
 }
 
 export default async function MatchupPage({ params }: Props) {
@@ -89,7 +83,7 @@ export default async function MatchupPage({ params }: Props) {
         </th>
       </tr>
       {rows.map((row) => {
-        const best = winners(row);
+        const best = rowWinners(row);
         const max = scale(row);
         const bars = Boolean(row.better) && max > 0 && !(row.isGrade && row.isOverall);
         return (
@@ -137,17 +131,38 @@ export default async function MatchupPage({ params }: Props) {
 
   const h2h = comparison.headToHead;
   const [crests, flags] = h2h?.played ? await Promise.all([getTeamCrests(), getNationalFlags()]) : [{} as Record<number, string>, {} as Record<number, string>];
-  // How many contested rows each side leads (a tie counts for both).
-  const contested = [...comparison.grades.filter((g) => g.isOverall), ...comparison.facts].filter((r) => winners(r).size > 0);
-  const tally = comparison.entities.map((_, i) => contested.filter((r) => winners(r).has(i)).length);
-  // The answer in a sentence or two: the headline grades, the measures led, and the record between them.
-  const headline = comparison.grades.find((g) => g.isOverall);
-  const [gradeA, gradeB] = [headline?.values[0], headline?.values[1]].map((v) => (typeof v === "number" ? v : null));
+  const row = (m: H2HMatch) => {
+    const badge = (team: { id: number; kind: "club" | "national" }) => (crests[team.id] ? { src: crests[team.id], flag: false } : team.kind === "national" && flags[team.id] ? { src: `/flags/${flags[team.id]}.svg`, flag: true } : null);
+    return {
+      id: m.id, dateLabel: formatDate(m.date, lang), year: Number(m.date.slice(0, 4)), competition: m.competition, competitionKey: m.competitionSlug, season: m.season,
+      seasonHref: urls.season(lang, m.competitionSlug, m.seasonSlug), home: m.home, away: m.away, homeBadge: badge(m.homeTeam), awayBadge: badge(m.awayTeam),
+      homeScore: m.homeScore, awayScore: m.awayScore, homeSide: m.homeSide, winner: m.winner, shootout: m.shootout,
+      scored: m.scored, hasScorers: m.hasScorers, competitionHref: urls.competition(lang, m.competitionSlug),
+    };
+  };
+  // The answer in a few sentences: the headline grade, the two or three differences that matter, and the
+  // record between them on its own terms. The same rules mark the best value in each row of the table.
+  const overallRow = comparison.grades.find((g) => g.isOverall);
+  const top = n === 2 ? headlineOf(overallRow) : null;
   const [nameA, nameB] = [comparison.entities[0]?.name ?? "", comparison.entities[1]?.name ?? ""];
-  const answer = n === 2 && headline && gradeA !== null && gradeB !== null ? [
-    gradeA === gradeB ? t.grades.answerLevel(nameA, nameB, gradeA.toFixed(1), headline.label) : gradeA > gradeB ? t.grades.answerAhead(nameA, gradeA.toFixed(1), nameB, gradeB.toFixed(1), headline.label) : t.grades.answerAhead(nameB, gradeB.toFixed(1), nameA, gradeA.toFixed(1), headline.label),
-    contested.length > 0 ? (tally[0] === tally[1] ? t.grades.answerMeasuresLevel(tally[0], contested.length) : tally[0] > tally[1] ? t.grades.answerMeasures(nameA, tally[0], contested.length, tally[1]) : t.grades.answerMeasures(nameB, tally[1], contested.length, tally[0])) : "",
-    h2h && h2h.played > 0 ? t.grades.answerH2h(h2h.played, nameA, h2h.wins[0], h2h.draws, nameB, h2h.wins[1], h2h.viaTeams) : "",
+  const r = t.compareRows;
+  const factOrder = comparison.type === "player" ? [r.ballonDor, r.totalTrophies] : comparison.type === "manager" ? [r.totalTrophies, t.person.winPct] : comparison.type === "club" ? [r.totalTrophies, r.clTitles, r.leagueTitles] : [r.worldCups, r.continentalTitles];
+  const one = (v: number) => v.toFixed(1);
+  const kind = h2h?.viaTeams ? (comparison.type === "player" ? "player" as const : "manager" as const) : "teams" as const;
+  // The competitions the record covers go in the sentence itself, so it can be quoted without the table.
+  const scopeOf = (matches: H2HMatch[]) => {
+    const count = new Map<string, number>();
+    for (const m of matches) count.set(m.competition, (count.get(m.competition) ?? 0) + 1);
+    // Each with its number of matches: one cup final on record must not read as the whole cup history.
+    const names = [...count].sort((x, y) => y[1] - x[1]).map(([name, matches]) => `${name} ${matches}`);
+    return names.length > 3 ? `${names.slice(0, 3).join(", ")} ${t.grades.answerScopeMore(names.length - 3)}` : names.join(", ");
+  };
+  const answer = overallRow && top ? [
+    top.leader === null ? t.grades.answerLevel(nameA, nameB, one(top.values[0]), overallRow.label) : top.leader === 0 ? t.grades.answerAhead(nameA, one(top.values[0]), nameB, one(top.values[1]), overallRow.label) : t.grades.answerAhead(nameB, one(top.values[1]), nameA, one(top.values[0]), overallRow.label),
+    ...keyDifferences(comparison.grades, comparison.facts, factOrder).map((d) => d.isGrade
+      ? t.grades.answerDiff(d.leader === 0 ? nameA : nameB, d.label, one(d.values[d.leader]), one(d.values[1 - d.leader]))
+      : t.grades.answerFact(d.label, nameA, show(d.values[0]), nameB, show(d.values[1]))),
+    h2h && h2h.played > 0 ? t.grades.answerH2h(h2h.played, nameA, h2h.wins[0], h2h.draws, nameB, h2h.wins[1], kind, scopeOf(h2h.matches)) : "",
   ].filter(Boolean).join(" ") : null;
 
   return (
@@ -159,20 +174,10 @@ export default async function MatchupPage({ params }: Props) {
           <p className="mt-1.5 text-sm leading-relaxed sm:text-base">{answer}</p>
           <p className="mt-2 text-xs text-muted">
             {t.grades.answerSources}{" "}
-            <Link href={urls.howWeGrade(lang)} className="text-accent hover:underline">{t.nav.howWeGrade}</Link> · <Link href={urls.coverage(lang)} className="text-accent hover:underline">{t.common.coverageTitle}</Link>{h2h && h2h.played > 0 && <> · <a href="#head-to-head" className="text-accent hover:underline">{t.compareRows.sectionH2h}</a></>}
+            <Link href={urls.howWeGrade(lang)} className="text-accent hover:underline">{t.nav.howWeGrade}</Link> · <Link href={urls.coverage(lang)} className="text-accent hover:underline">{t.common.coverageTitle}</Link>{h2h && h2h.played > 0 && <> · <a href="#head-to-head" className="text-accent hover:underline">{comparison.type === "player" ? t.compareRows.sectionTeamsMeetings : t.compareRows.sectionH2h}</a></>}
           </p>
         </section>
       )}
-      {/* The count of rows each side leads, before the table and before the first ad. */}
-      <div className="card mt-4 flex flex-wrap items-stretch gap-px overflow-hidden bg-border p-0 text-center">
-        {comparison.entities.map((e, i) => (
-          <div key={e.slug} className="min-w-[6rem] flex-1 bg-surface px-3 py-3">
-            <p className="display text-3xl text-accent">{tally[i]}</p>
-            <p className="truncate text-xs text-muted">{e.name}</p>
-          </div>
-        ))}
-        <p className="w-full bg-surface px-3 py-2 text-xs text-muted">{t.grades.tallyNote(contested.length)}</p>
-      </div>
       <div className="my-5"><AdSlot placement="leaderboard" locale={lang} /></div>
       {/* On a phone the label column stays pinned and the entity columns scroll sideways; on desktop all fit. */}
       <div className="card overflow-x-auto">
@@ -202,20 +207,13 @@ export default async function MatchupPage({ params }: Props) {
       <p className="mt-2 text-xs text-muted"><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-accent/30 align-middle" /> {t.grades.best}. <Link href={urls.howWeGrade(lang)} className="text-accent hover:underline">{t.nav.howWeGrade} →</Link></p>
       {h2h && (
         <section className="mt-8" aria-labelledby="head-to-head">
-          <h2 id="head-to-head" className="display mb-1 text-2xl">{t.compareRows.sectionH2h}</h2>
-          <p className="mb-3 max-w-3xl text-xs leading-relaxed text-muted">{h2h.viaTeams ? t.compareRows.h2hPeopleNote : comparison.type === "national_team" ? t.compareRows.h2hNationalNote : t.compareRows.h2hNote}</p>
-          {h2h.played === 0 ? (
+          <h2 id="head-to-head" className="display mb-1 text-2xl">{comparison.type === "player" ? t.compareRows.sectionTeamsMeetings : t.compareRows.sectionH2h}</h2>
+          <p className="mb-3 max-w-3xl text-xs leading-relaxed text-muted">{comparison.type === "player" ? t.compareRows.h2hPeopleNote : comparison.type === "manager" ? t.compareRows.h2hManagersNote : comparison.type === "national_team" ? t.compareRows.h2hNationalNote : t.compareRows.h2hNote}</p>
+          {h2h.played === 0 && h2h.uncertain.length === 0 ? (
             <p className="card p-4 text-sm text-muted">{t.compareRows.h2hNone}</p>
           ) : (
             <HeadToHeadPanel names={[comparison.entities[0].name, comparison.entities[1].name]} labels={t.compareRows.h2hPanel}
-              rows={h2h.matches.map((m) => {
-                const badge = (team: { id: number; kind: "club" | "national" }) => (crests[team.id] ? { src: crests[team.id], flag: false } : team.kind === "national" && flags[team.id] ? { src: `/flags/${flags[team.id]}.svg`, flag: true } : null);
-                return {
-                  id: m.id, dateLabel: formatDate(m.date, lang), year: Number(m.date.slice(0, 4)), competition: m.competition, competitionKey: m.competitionSlug, season: m.season,
-                  seasonHref: urls.season(lang, m.competitionSlug, m.seasonSlug), home: m.home, away: m.away, homeBadge: badge(m.homeTeam), awayBadge: badge(m.awayTeam),
-                  homeScore: m.homeScore, awayScore: m.awayScore, homeSide: m.homeSide, winner: m.winner, shootout: m.shootout,
-                };
-              })} />
+              teams={h2h.viaTeams ? (comparison.type === "player" ? "player" : "manager") : null} rows={h2h.matches.map(row)} uncertain={h2h.uncertain.map(row)} />
           )}
         </section>
       )}
