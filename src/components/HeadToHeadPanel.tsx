@@ -17,10 +17,14 @@ export type H2HLabels = {
   allCompetitions: string; allYears: string; competition: string; years: string; covered: string; shootouts: string; showAll: string; showFewer: string;
   filtered: string; pens: string; none: string;
   recordedTeams: string; winsTeams: string; teamCaveat: string; scorerNone: string; scorerEvidence: string; scored: string; uncertainTitle: string; uncertainNote: string; sourceLink: string;
+  /** Wording for a narrowed view: "in {name}", the decade, the note that the summary above covers the whole archive, and the way back. */
+  scopeIn: string; decade: string; filteredNote: string; clear: string;
 };
 
 const FIRST = 12;
 const fill = (text: string, values: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ""));
+/** A label written "one|other" takes the first form for exactly one and the second for none or several. */
+const count = (text: string, n: number, values: Record<string, string | number> = {}) => { const [one, other = one] = text.split("|"); return fill(n === 1 ? one : other, { n, ...values }); };
 
 function Badge({ badge, name }: { badge: H2HBadge; name: string }) {
   if (!badge) return <span aria-hidden="true" className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] bg-surface-2 text-[10px] font-semibold uppercase text-muted">{name.charAt(0)}</span>;
@@ -68,9 +72,11 @@ export function HeadToHeadPanel({ names, rows, labels, teams = null, uncertain =
     goals[r.homeSide] += r.homeScore; goals[(1 - r.homeSide) as 0 | 1] += r.awayScore;
   }
   const filtered = competition !== "all" || era !== "all";
-  const activeName = [competition === "all" ? null : competitions.find((c) => c.key === competition)?.name, era === "all" ? null : `${era}s`].filter(Boolean).join(", ");
+  const activeName = [competition === "all" ? null : competitions.find((c) => c.key === competition)?.name, era === "all" ? null : fill(labels.decade, { d: era })].filter(Boolean).join(", ");
   const visible = open ? shown : shown.slice(0, FIRST);
   const chip = (active: boolean) => `rounded-full px-3 py-1.5 text-xs font-medium ${active ? "bg-ink text-on-ink" : "bg-surface-2 text-muted hover:text-foreground"}`;
+
+  const clear = filtered ? <button type="button" onClick={() => { setCompetition("all"); setEra("all"); }} className="font-medium text-accent underline-offset-2 hover:underline">{labels.clear}</button> : null;
 
   const table = (list: H2HRow[]) => (
       <div className="card mt-4 overflow-x-auto">
@@ -119,19 +125,21 @@ export function HeadToHeadPanel({ names, rows, labels, teams = null, uncertain =
             {labels.years}
             <select value={era} onChange={(e) => setEra(e.target.value)} className="rounded-full border border-border bg-surface px-2.5 py-1.5 text-xs text-foreground">
               <option value="all">{labels.allYears}</option>
-              {decades.map((d) => <option key={d} value={d}>{d}s</option>)}
+              {decades.map((d) => <option key={d} value={d}>{fill(labels.decade, { d })}</option>)}
             </select>
           </label>
         )}
       </div>
 
       {shown.length === 0 ? (
-        <p className="card p-4 text-sm text-muted">{labels.none}</p>
+        <p className="card p-4 text-sm text-muted" aria-live="polite" data-h2h-count="0">{fill(labels.none, { name: activeName })} {clear}</p>
       ) : (
         <>
           <div className="card overflow-hidden">
-            <p className="border-b border-border px-3 py-2 text-center text-xs text-muted" aria-live="polite">
-              <span className="font-semibold text-foreground">{fill(teams ? labels.recordedTeams : labels.recorded, { n: shown.length })}</span>{filtered && <> · {fill(labels.filtered, { name: activeName })}</>}
+            <p className="border-b border-border px-3 py-2 text-center text-xs text-muted" aria-live="polite" data-h2h-count={shown.length}>
+              <span className="font-semibold text-foreground">{count(teams ? labels.recordedTeams : labels.recorded, shown.length)}</span>{filtered && <> <span className="font-semibold text-accent">{fill(labels.scopeIn, { name: activeName })}</span></>}
+              {/* The short answer at the top of the page speaks of the whole archive; a narrowed view says so. */}
+              {filtered && <span className="mt-0.5 block">{count(labels.filteredNote, rows.length)} {clear}</span>}
             </p>
             <div className="grid grid-cols-3 text-center">
               {[{ label: fill(teams === "player" ? labels.winsTeams : labels.wins, { name: names[0] }), value: wins[0], lead: wins[0] > wins[1] }, { label: labels.draws, value: draws, lead: false }, { label: fill(teams === "player" ? labels.winsTeams : labels.wins, { name: names[1] }), value: wins[1], lead: wins[1] > wins[0] }].map((cell, i) => (
@@ -152,7 +160,7 @@ export function HeadToHeadPanel({ names, rows, labels, teams = null, uncertain =
               <div className="px-2 py-2.5"><dt className="text-xs text-muted">{labels.matches}</dt><dd className="font-mono font-semibold tabular-nums">{shown.length}</dd></div>
               <div className="px-2 py-2.5"><dt className="text-xs text-muted">{labels.goals}</dt><dd className="font-mono font-semibold tabular-nums">{goals[1]}</dd></div>
             </dl>
-            {shootouts > 0 && <p className="border-t border-border px-3 py-2 text-center text-xs text-muted">{fill(labels.shootouts, { n: shootouts })}</p>}
+            {shootouts > 0 && <p className="border-t border-border px-3 py-2 text-center text-xs text-muted">{count(labels.shootouts, shootouts)}</p>}
             {teams === "player" && <p className="border-t border-border px-3 py-2 text-center text-xs text-muted">{scoredA + scoredB === 0 ? labels.scorerNone : fill(labels.scorerEvidence, { held: withScorers, n: shown.length, a: names[0], x: scoredA, b: names[1], y: scoredB, z: scoredBoth })}</p>}
           </div>
 

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
 const { chromium } = require('playwright');
 // Every kind of page must open as itself in the other language and come back to where it started.
 const base = process.argv[2] || process.env.SITE_URL || 'https://football-bible.vercel.app';

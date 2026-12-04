@@ -1,5 +1,6 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { overlap, spellSpan, standing, type Overlap } from "@/lib/h2h-windows";
+import { urls } from "@/lib/urls";
 import type { Locale } from "@/lib/i18n";
 import { getDictionary } from "@/lib/i18n";
 import { getClub } from "./clubs";
@@ -10,7 +11,7 @@ import { getPersonBanner, getTeamBanner, getTeamPhotoBanner, getTranslations, un
 import { supabasePublic } from "@/lib/supabase/public";
 
 /** One row of the comparison: a label and one value per entity. `better` says which direction wins the highlight. */
-export type CompareRow = { label: string; /** Grades only: one that stands beside the headline grade, or a part of such a grade. */ standalone?: boolean; partOfStandalone?: boolean; /** Section of the table the row belongs to. */ group?: "profile" | "honours" | "h2h" | "output"; values: (string | number | null)[]; /** What the numbers in the row cover, shown under the label. */ scope?: string; /** The sides do not rest on comparable samples, so no winner is marked. */ unequal?: boolean; better: "high" | "low" | null; isGrade?: boolean; isOverall?: boolean };
+export type CompareRow = { label: string; /** Grades only: one that stands beside the headline grade, or a part of such a grade. */ standalone?: boolean; partOfStandalone?: boolean; /** Section of the table the row belongs to. */ group?: "profile" | "honours" | "h2h" | "output"; values: (string | number | null)[]; /** What the numbers in the row cover, shown under the label. */ scope?: string; /** Where the figures come from, in a few words, when that limits what they can claim. */ source?: string; /** Per side: the page section or list that backs the number. */ evidence?: ({ href: string; label: string } | null)[]; /** The sides do not rest on comparable samples, so no winner is marked. */ unequal?: boolean; better: "high" | "low" | null; isGrade?: boolean; isOverall?: boolean };
 const DOMESTIC_CUPS = new Set(["fa-cup", "efl-cup", "copa-del-rey", "coppa-italia", "dfb-pokal", "coupe-de-france", "taca-de-portugal", "knvb-cup", "copa-do-brasil"]);
 
 export type Comparison = { type: EntityType; entities: { id: number; name: string; slug: string; subtitle: string | null; photo: string | null; banner: Banner | null }[]; facts: CompareRow[]; grades: CompareRow[]; labels: GradeLabel[]; /** Only when exactly two are compared. */ headToHead: HeadToHead | null };
@@ -109,7 +110,7 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
   const t = getDictionary(locale);
   const { categories, labels } = await getGradeConfig(locale);
   const cats = categories.filter((c) => c.entityType === type);
-  type Loaded = { id: number; name: string; slug: string; subtitle: string | null; photo?: string | null; photoRef?: { url: string; credit: string | null; sourceUrl: string | null } | null; /** Players: the competitions their recent statistics come from. */ recentIn?: string[]; facts: Record<string, string | number | null> };
+  type Loaded = { id: number; name: string; slug: string; subtitle: string | null; photo?: string | null; photoRef?: { url: string; credit: string | null; sourceUrl: string | null } | null; /** Clubs: the competitions behind "other trophies". National teams: the address of the World Cup winners page. */ otherNames?: string[]; worldCupSlug?: string; /** Players: the competitions their recent statistics come from. */ recentIn?: string[]; facts: Record<string, string | number | null> };
 
   const loaded: (Loaded | null)[] = await Promise.all(slugs.map(async (slug): Promise<Loaded | null> => {
     if (type === "club") {
@@ -117,12 +118,14 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
       if (!c) return null;
       const count = (test: (c: { key?: string; kind?: string }) => boolean) => c.titles.filter((r) => test(r.competition)).reduce((a, r) => a + r.won.length, 0);
       const is = (key: string) => (x: { key?: string }) => x.key === key;
-      return { id: c.id, name: c.name, slug: c.slug, subtitle: c.country, facts: {
+      const listedKeys = new Set(["champions-league", "europa-league", "club-world-cup", "intercontinental-cup"]);
+      const other = (x: { key?: string; kind?: string }) => x.kind !== "league" && !DOMESTIC_CUPS.has(x.key ?? "") && !listedKeys.has(x.key ?? "");
+      return { id: c.id, name: c.name, slug: c.slug, subtitle: c.country, otherNames: c.titles.filter((r) => other(r.competition) && r.won.length > 0).map((r) => r.competition.name), facts: {
         [t.common.country]: c.country, [t.common.founded]: c.foundedYear, [t.common.stadium]: c.stadium?.name ?? null, [t.common.capacity]: c.stadium?.capacity ?? null,
         [t.compareRows.leagueTitles]: count((x) => x.kind === "league"), [t.compareRows.domesticCups]: count((x) => DOMESTIC_CUPS.has(x.key ?? "")),
         [t.compareRows.clTitles]: count(is("champions-league")), [t.compareRows.elTitles]: count(is("europa-league")),
         [t.compareRows.clubWorldCups]: count(is("club-world-cup")), [t.compareRows.intercontinental]: count(is("intercontinental-cup")),
-        [t.compareRows.totalTrophies]: count(() => true),
+        [t.compareRows.otherTrophies]: count(other), [t.compareRows.totalTrophies]: count(() => true),
         [t.club.socialFollowers]: c.figures.social_followers?.value ?? null, [t.club.avgAttendance]: c.figures.avg_attendance?.value ?? null, [t.club.valuation]: c.figures.valuation_eur?.value ?? null,
       } };
     }
@@ -132,7 +135,7 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
       const titles = (test: (s: string) => boolean) => n.titles.filter((r) => test(r.competition.slug)).reduce((a, r) => a + r.won.length, 0);
       const isWc = (s: string) => s === "world-cup" || s === "copa-mundial";
       const latest = n.tournaments.find((x) => isWc(x.competition.slug));
-      return { id: n.id, name: n.name, slug: n.slug, subtitle: n.confederation, facts: {
+      return { id: n.id, name: n.name, slug: n.slug, subtitle: n.confederation, worldCupSlug: n.titles.find((r) => isWc(r.competition.slug))?.competition.slug ?? latest?.competition.slug, otherNames: n.titles.filter((r) => !isWc(r.competition.slug) && r.won.length > 0).map((r) => r.competition.name), facts: {
         [t.national.confederation]: n.confederation, [t.compareRows.worldCups]: titles(isWc), [t.compareRows.continentalTitles]: titles((s) => !isWc(s)),
         [t.compareRows.lastWorldCup]: latest?.result ? t.national.results[latest.result] ?? latest.result : null,
       } };
@@ -184,6 +187,9 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
     const rows = category ? unwrap(await supabasePublic.from("grades").select("entity_id, inputs").eq("entity_type", type).eq("category_id", category.id).in("entity_id", ids), "compare honours") : [];
     // The full count of team trophies from each player's own honours list, which includes competitions we hold no matches for.
     const full = unwrap(await supabasePublic.from("entity_metrics").select("entity_id, value").eq("entity_type", type).eq("metric", "trophies_total").in("entity_id", ids), "compare trophies");
+    // Youth and Olympic titles sit in the same honours lists; they are counted apart so a senior total can be read on its own.
+    const listedItems = unwrap(await supabasePublic.from("entity_metrics").select("entity_id, metric, value").eq("entity_type", type).like("metric", "trophy:%").in("entity_id", ids).limit(1000), "compare honours list") as { entity_id: number; metric: string; value: number }[];
+    const YOUTH = /youth|under[- ]?\d|\bU-?\d\d\b|olympic|toulon|junior/i;
     const awards = type === "player" ? unwrap(await supabasePublic.from("person_awards").select("person_id").eq("award", "ballon_dor").in("person_id", ids), "compare awards") : [];
     for (const e of entities) {
       const i = (rows.find((x) => x.entity_id === e.id)?.inputs ?? null) as Record<string, number> | null;
@@ -198,7 +204,9 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
       const ours = counted.some((v) => v !== null) ? counted.reduce((a: number, v) => a + (v ?? 0), 0) : null;
       const listed = full.find((x) => x.entity_id === e.id)?.value;
       const total = listed === undefined ? ours : Math.max(Number(listed), ours ?? 0);
-      e.facts = { ...e.facts, ...honoursFacts, [t.compareRows.otherTrophies]: listed === undefined || total === null ? null : total - (ours ?? 0), [t.compareRows.totalTrophies]: total };
+      const youth = listed === undefined ? null : listedItems.filter((x) => x.entity_id === e.id && YOUTH.test(x.metric)).reduce((a, x) => a + Number(x.value), 0);
+      e.facts = { ...e.facts, ...honoursFacts, [t.compareRows.otherTrophies]: listed === undefined || total === null ? null : total - (ours ?? 0),
+        [t.compareRows.seniorTrophies]: total === null ? null : total - (youth ?? 0), [t.compareRows.youthTrophies]: youth, [t.compareRows.totalTrophies]: total };
     }
   }
 
@@ -207,7 +215,7 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
 
   const lowerWins = new Set<string>();
   const r = t.compareRows;
-  const honours = new Set([r.leagueTitles, r.domesticCups, r.clTitles, r.elTitles, r.clubWorldCups, r.intercontinental, r.totalTrophies, r.worldCups, r.continentalTitles, r.ballonDor, r.superCups, r.otherTrophies]);
+  const honours = new Set([r.leagueTitles, r.domesticCups, r.clTitles, r.elTitles, r.clubWorldCups, r.intercontinental, r.totalTrophies, r.worldCups, r.continentalTitles, r.ballonDor, r.superCups, r.otherTrophies, r.seniorTrophies, r.youthTrophies]);
   const headToHead = new Set([r.winsAgainst, r.drawsAgainst]);
   const output = new Set([r.clubApps, r.clubGoals, r.continentalGoals, r.allGoals, r.careerGoals, r.leagueGoals, r.intlGoals, r.recentApps, r.recentGoals, r.recentAssists, r.recentContributions, r.recentPerMatch]);
   const neutral = new Set([t.common.founded, t.compareRows.clubApps, t.compareRows.recentApps, t.person.age, t.person.height, t.compareRows.teamsManaged, t.compareRows.drawsAgainst]);
@@ -219,6 +227,28 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
     [r.recentApps, sc.recent], [r.recentGoals, sc.recent], [r.recentAssists, sc.recent], [r.recentContributions, sc.recent], [r.recentPerMatch, sc.recent],
     [r.matches, sc.managerMatches], [t.person.winPct, sc.managerMatches], [r.winsAgainst, sc.managerMatches],
   ]);
+  const person = type === "player" || type === "manager";
+  const anyYouth = entities.some((e) => Number(e.facts[r.youthTrophies] ?? 0) > 0);
+  if (person) { scopes.set(r.seniorTrophies, sc.seniorOnly); scopes.set(r.youthTrophies, sc.youthOnly); scopes.set(r.totalTrophies, anyYouth ? sc.withYouth : sc.allTeamTrophies); scopes.set(r.otherTrophies, sc.otherListed); }
+  // "Continental titles" names the tournaments it counts, so a Confederations Cup is not read as a continental championship.
+  if (type === "national_team") { const names = [...new Set(entities.flatMap((e) => e.otherNames ?? []))]; if (names.length) scopes.set(r.continentalTitles, names.slice(0, 4).join(", ") + (names.length > 4 ? "…" : "")); }
+  if (type === "club") { const names = [...new Set(entities.flatMap((e) => e.otherNames ?? []))]; if (names.length) scopes.set(r.otherTrophies, names.slice(0, 4).join(", ") + (names.length > 4 ? "…" : "")); }
+  // Where each figure comes from, said beside it when the source is secondary or the record partial.
+  const src = t.compareRows.sources;
+  // Rows counted from our own season records need no caveat here: the note at the head of the section says how they are counted.
+  const sources = new Map<string, string>(
+    person ? [[r.otherTrophies, src.honoursList], [r.seniorTrophies, src.honoursList], [r.youthTrophies, src.honoursList], [r.totalTrophies, src.honoursList], [r.ballonDor, src.awards],
+      [r.leagueApps, src.wikidata], [r.leagueGoals, src.wikidata], [t.person.caps, src.wikidata], [r.intlGoals, src.wikidata], [r.clubApps, src.careerTable], [r.clubGoals, src.careerTable], [r.continentalGoals, src.careerTable], [r.allGoals, src.careerPlusWikidata]]
+    : type === "club" ? [[r.totalTrophies, src.seasons]] : [[r.worldCups, src.fifa], [r.continentalTitles, src.fifa]]);
+  // The list or section behind the headline numbers, one link per side.
+  const ev = t.compareRows.evidence;
+  const profile = (e: Loaded, anchor: string) => `${urls.entity(locale, type, e.slug)}#${anchor}`;
+  const evidenceOf = new Map<string, (e: Loaded) => { href: string; label: string } | null>(
+    person ? [...[r.totalTrophies, r.seniorTrophies].map((l) => [l, (e: Loaded) => ({ href: profile(e, "honours"), label: ev.honoursList })] as [string, (e: Loaded) => { href: string; label: string }]),
+      ...(type === "player" ? [r.allGoals, r.clubGoals, r.leagueGoals].map((l) => [l, (e: Loaded) => ({ href: profile(e, "club-career"), label: ev.careerTable })] as [string, (e: Loaded) => { href: string; label: string }]) : []),
+      ...(type === "player" ? [[r.intlGoals, (e: Loaded) => ({ href: profile(e, "international"), label: ev.international })] as [string, (e: Loaded) => { href: string; label: string }]] : [])]
+    : type === "club" ? [r.totalTrophies, r.leagueTitles, r.clTitles].map((l) => [l, (e: Loaded) => ({ href: profile(e, "honours"), label: ev.titles })] as [string, (e: Loaded) => { href: string; label: string }])
+    : [[r.worldCups, (e: Loaded) => (e.worldCupSlug ? { href: urls.competitionWinners(locale, e.worldCupSlug), label: ev.winners } : { href: profile(e, "honours"), label: ev.titles })], [r.continentalTitles, (e: Loaded) => ({ href: profile(e, "honours"), label: ev.titles })]]);
   const sampleRow = new Map<string, string>([[r.recentGoals, r.recentApps], [r.recentAssists, r.recentApps], [r.recentContributions, r.recentApps], [r.recentPerMatch, r.recentApps], [t.person.winPct, r.matches]]);
   const facts: CompareRow[] = Object.keys(entities[0].facts).map((label) => {
     const values = entities.map((e) => e.facts[label] ?? null);
@@ -231,11 +261,14 @@ export async function getComparison(locale: Locale, type: EntityType, slugs: str
     const recentRow = sampleRow.get(label) === r.recentApps;
     const otherCompetitions = recentRow && new Set(entities.map((e) => (e.recentIn ?? []).join("|"))).size > 1;
     const unequal = sampleRow.has(label) && (otherCompetitions || samples.length < entities.length || Math.min(...samples) < 20 || Math.min(...samples) * 2 < Math.max(...samples));
-    return { label, values, group, scope: scopes.get(label), unequal: unequal || undefined, better: !numeric || neutral.has(label) || unequal ? null : lowerWins.has(label) ? "low" : "high" };
+    const link = evidenceOf.get(label);
+    return { label, values, group, scope: scopes.get(label), source: sources.get(label), evidence: link ? entities.map((e, i) => (values[i] === null ? null : link(e))) : undefined, unequal: unequal || undefined, better: !numeric || neutral.has(label) || unequal ? null : lowerWins.has(label) ? "low" : "high" };
   });
 
   // A goals-and-assists row nobody has a figure for is left out.
-  const shown = facts.filter((f) => (f.group !== "output" && f.label !== r.otherTrophies) || f.values.some((v) => v !== null));
+  const shown = facts.filter((f) => (f.group !== "output" && f.label !== r.otherTrophies && f.label !== r.seniorTrophies && f.label !== r.youthTrophies) || f.values.some((v) => v !== null))
+    // The split into senior and youth titles is shown only where it changes something.
+    .filter((f) => (f.label !== r.seniorTrophies && f.label !== r.youthTrophies) || anyYouth);
   const all = await Promise.all(entities.map((e) => getEntityGrades(locale, type, e.id)));
   // A side-by-side of careers: what a player might become, and how his current season is going, are left to the profiles.
   const leftOut = type === "player" ? new Set(["potential", "form"]) : type === "manager" ? new Set(["current"]) : new Set<string>();
