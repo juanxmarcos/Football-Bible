@@ -5,15 +5,19 @@ import { ComparePicker } from "@/components/ComparePicker";
 import { CompareActions, SavedComparisons } from "@/components/SavedComparisons";
 import { getDictionary, type Locale } from "@/lib/i18n";
 import { getRanking } from "@/lib/data/grades";
+import { getFeaturedComparisons } from "@/lib/data/featured";
 import { TYPE_SEGMENTS, urls, type TypeSegment } from "@/lib/urls";
 
 /** Heading, type tabs, picker and suggested match-ups shared by the compare pages. */
 export async function CompareShell({ locale, segment, picked, banners, children }: { locale: Locale; segment: TypeSegment; picked: { name: string; slug: string }[]; banners?: (Banner | null)[]; children?: React.ReactNode }) {
   const t = getDictionary(locale);
   const type = TYPE_SEGMENTS[segment];
-  // Suggestions: neighbours at the top of the rankings.
-  const top = picked.length === 0 ? (await getRanking(locale, type, "overall", null, 8))?.rows ?? [] : [];
-  const pairs = [[0, 1], [2, 3], [0, 2], [4, 5], [1, 3], [6, 7]].filter(([a, b]) => top[a] && top[b]).map(([a, b]) => [top[a], top[b]]);
+    const top = picked.length === 0 ? (await getRanking(locale, type, "overall", null, 8))?.rows ?? [] : [];
+  const neighbours = [[0, 1], [2, 3], [0, 2], [4, 5], [1, 3], [6, 7]].filter(([a, b]) => top[a] && top[b]).map(([a, b]) => [top[a], top[b]] as { name: string; slug: string }[]);
+  // The hand-picked match-ups of this kind come first; neighbours at the top of the ranking fill the rest.
+  const featured = picked.length === 0 ? (await getFeaturedComparisons(locale)).pairs.filter((p) => p.type === type).map((p) => p.sides.map((e) => ({ name: e.name, slug: e.slug }))) : [];
+  const same = (x: { slug: string }[], y: { slug: string }[]) => x.every((e) => y.some((o) => o.slug === e.slug));
+  const pairs = [...featured, ...neighbours.filter((n) => !featured.some((f) => same(f, n)))].slice(0, 6);
   return (
     <div>
       <PageHero locale={locale} banner={getDefaultBanner(`compare-${segment}`)} banners={banners} crumbs={[

@@ -83,7 +83,7 @@ export default async function CoveragePage({ params }: PageProps<"/[lang]/covera
                 <td className={num}>{r.notAwarded > 0 ? r.notAwarded : <span className="text-muted">–</span>}</td>
                 <td className={num}>{r.matches > 0 ? formatNumber(r.matches, lang) : <span className="text-muted">–</span>}</td>
                 <td className={num}>{r.scorerMatches > 0 ? <>{formatNumber(r.scorerMatches, lang)}<span className="block text-[11px] font-normal text-muted">{r.scorerFirst === r.scorerLast ? r.scorerFirst : `${r.scorerFirst}–${r.scorerLast}`}</span></> : <span className="text-muted">–</span>}</td>
-                <td className={`${num} text-muted`}>{r.verified > 0 ? <Link href={urls.competitionWinners(lang, r.slug)} className="underline-offset-2 hover:text-foreground hover:underline" aria-label={`${t.common.coverageWinnersLink}: ${r.name}`}>{r.verified}</Link> : "–"}</td>
+                <td className={`${num} text-muted`}>{r.verified > 0 ? <Link href={urls.competitionWinners(lang, r.slug)} className="-my-1.5 inline-block min-w-8 px-1.5 py-1.5 underline decoration-dotted underline-offset-2 hover:text-foreground" aria-label={`${t.common.coverageWinnersLink}: ${r.name}`}>{r.verified}</Link> : "–"}</td>
               </tr>
             ))}
           </tbody>

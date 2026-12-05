@@ -2,6 +2,7 @@ import Link from "next/link";
 import { siteConfig } from "../../site.config";
 import { AdSlot } from "@/components/AdSlot";
 import { JsonLd } from "@/components/Breadcrumbs";
+import { YOUTH_TROPHY } from "@/lib/grading/formulas";
 import { ExpandableSeasons } from "@/components/ExpandableSeasons";
 import { Flag } from "@/components/Flag";
 import { PageHero, type Banner } from "@/components/PageHero";
@@ -127,9 +128,12 @@ export function PersonPage({ person, role, locale, grades, banner }: { person: P
   const statColumns = [{ key: "apps", label: t.person.apps }, { key: "goals", label: t.person.goals, strong: true }, { key: "assists", label: t.person.assists }];
   const sum = (rows: { appearances: number | null; goals: number | null; assists: number | null }[], key: "appearances" | "goals" | "assists") => (rows.some((r) => r[key] !== null) ? rows.reduce((a, r) => a + (r[key] ?? 0), 0) : null);
   // The full list of team trophies: as a player on the player page, as a manager on the manager page.
+  const youthTitles = (person.honours?.items ?? []).filter((h) => YOUTH_TROPHY.test(h.name)).reduce((sum, h) => sum + h.count, 0);
   const honoursSection = person.honours && (
       <section aria-labelledby="honours">
         <h2 id="honours" className="mb-2 text-xl font-bold tracking-tight">{t.person.honours} <span className="font-mono text-base font-semibold text-accent">{person.honours.total}</span></h2>
+        {/* The grade counts senior trophies only, so the split is said where the list is. */}
+        {youthTitles > 0 && <p className="mb-2 text-xs text-muted">{t.person.honoursSplit(person.honours.total - youthTitles, youthTitles)}</p>}
         <ul className="card grid gap-x-6 gap-y-0 p-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
           {person.honours.items.map((h) => (
             <li key={h.name} className="flex items-baseline justify-between gap-3 border-b border-border py-1.5 last:border-0">

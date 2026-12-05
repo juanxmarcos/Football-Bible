@@ -52,13 +52,14 @@ export function PageHero({ banner, banners, crumbs, badge, title, subtitle, asid
         </div>
       ) : <Backdrop banner={banner} />}
       {crumbs && <Breadcrumbs items={crumbs} tone="dark" />}
-      <div className="flex min-h-[9rem] items-end gap-3 pb-1 sm:min-h-[12rem] sm:gap-5">
+      {/* On a phone the grade ring and its button sit in a row under the name, so the name keeps the full width. */}
+      <div className="flex min-h-[9rem] flex-wrap items-end gap-3 pb-1 sm:min-h-[12rem] sm:flex-nowrap sm:gap-5">
         {badge && <span className="shrink-0 rounded-2xl bg-white/95 p-1.5 shadow-lg sm:p-2">{badge}</span>}
         <div className="min-w-0 flex-1">
-          <h1 className="display text-3xl [text-shadow:0_2px_12px_rgb(0_0_0/0.5)] sm:text-5xl lg:text-6xl">{title}</h1>
+          <h1 className="display break-words text-3xl [text-shadow:0_2px_12px_rgb(0_0_0/0.5)] sm:text-5xl lg:text-6xl">{title}</h1>
           {subtitle && <p className="mt-1.5 text-sm text-white/85 [text-shadow:0_1px_6px_rgb(0_0_0/0.6)] sm:text-base">{subtitle}</p>}
         </div>
-        {aside}
+        {aside && <div className="flex w-full shrink-0 sm:w-auto [&>span]:flex-row [&>span]:items-center sm:[&>span]:flex-col">{aside}</div>}
       </div>
       {children}
       {banners && banners.some((b) => b && !b.blur) && (
