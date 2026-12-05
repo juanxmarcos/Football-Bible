@@ -10,7 +10,8 @@ import { urls } from "@/lib/urls";
 
 type Props = PageProps<"/[lang]/search">;
 type Kind = "club" | "national_team" | "player" | "manager" | "competition";
-const ORDER: Kind[] = ["player", "club", "national_team", "manager", "competition"];
+// The same order as the search box in the header: teams before people.
+const ORDER: Kind[] = ["club", "national_team", "player", "manager", "competition"];
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang } = await params;

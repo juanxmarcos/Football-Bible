@@ -107,8 +107,6 @@ export default async function RankingsPage({ params }: Props) {
         )}
       </div>
 
-      {/* Who is in the table and what it is ranked on, with the way to check both. */}
-      <p className="mt-4 max-w-3xl text-xs leading-relaxed text-muted">{t.grades.rankingEligibility[entityType]} {t.grades.tiePolicy} <Link href={urls.howWeGrade(lang)} className="text-accent hover:underline">{t.nav.howWeGrade}</Link> · <Link href={urls.lists(lang, type)} className="text-accent hover:underline">{t.lists.link}</Link> · <Link href={urls.coverage(lang)} className="text-accent hover:underline">{t.common.coverageTitle}</Link></p>
       <div className="my-5"><AdSlot placement="leaderboard" locale={lang} /></div>
 
       {/* The way from our order to the reader's own: the builder opens with these ten, ready to be moved. */}
@@ -158,6 +156,8 @@ export default async function RankingsPage({ params }: Props) {
         </div>
       )}
       <p className="mt-2 text-xs text-muted">{sortCat.description} <Link href={urls.howWeGrade(lang)} className="text-accent hover:underline">{t.nav.howWeGrade} →</Link></p>
+      {/* Who is in the table and what it is ranked on, with the way to check both. Under the table, so the ranking itself is the first thing on a phone. */}
+      <p className="mt-2 max-w-3xl text-xs leading-relaxed text-muted">{t.grades.rankingEligibility[entityType]} {t.grades.tiePolicy} <Link href={urls.howWeGrade(lang)} className="text-accent hover:underline">{t.nav.howWeGrade}</Link> · <Link href={urls.lists(lang, type)} className="text-accent hover:underline">{t.lists.link}</Link> · <Link href={urls.coverage(lang)} className="text-accent hover:underline">{t.common.coverageTitle}</Link></p>
     </div>
   );
 }

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AdSlot } from "@/components/AdSlot";
 import { PageHero } from "@/components/PageHero";
-import { getCompetitionBanner } from "@/lib/data/shared";
+import { getDefaultBanner } from "@/lib/data/shared";
 import { StandingsTable } from "@/components/StandingsTable";
 import { TeamLink } from "@/components/TeamLink";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
@@ -80,9 +80,10 @@ export default async function SeasonPage({ params }: Props) {
   const played = [...rounds].filter(([, list]) => list.some((m) => m.finished)).reverse();
   const upcoming = [...rounds].filter(([, list]) => list.every((m) => !m.finished));
 
+  // One edition gets a neutral backdrop: the competition's own photo may show a different year's final.
   return (
     <div>
-      <PageHero locale={lang} banner={await getCompetitionBanner(competition.id, competition.slug)} crumbs={[
+      <PageHero locale={lang} banner={getDefaultBanner(`season-${competition.slug}`)} crumbs={[
         { name: t.common.home, href: urls.home(lang) },
         { name: t.nav.competitions, href: urls.competitions(lang) },
         { name: competition.name, href: urls.competition(lang, competition.slug) },
