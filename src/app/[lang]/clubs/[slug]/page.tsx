@@ -32,7 +32,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!isLocale(lang)) return {};
   const club = await getClub(lang, slug);
   if (!club) return {};
-  return pageMetadata(lang, club.name, getDictionary(lang).club.description(club.name), { en: urls.club("en", club.slug), es: urls.club("es", club.slug) });
+  return pageMetadata(lang, club.name, getDictionary(lang).club.description(club.name), { en: urls.club("en", club.slug), es: urls.club("es", club.slug) }, false);
 }
 
 export default async function ClubPage({ params }: Props) {

@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const person = await getPerson(lang, slug, "player");
   if (!person) return {};
   const team = person.currentTeam?.name ?? null;
-  return pageMetadata(lang, person.name, getDictionary(lang).person.playerDescription(person.name, team), { en: urls.player("en", person.slug), es: urls.player("es", person.slug) });
+  return pageMetadata(lang, person.name, getDictionary(lang).person.playerDescription(person.name, team), { en: urls.player("en", person.slug), es: urls.player("es", person.slug) }, false);
 }
 
 export default async function PlayerPage({ params }: Props) {

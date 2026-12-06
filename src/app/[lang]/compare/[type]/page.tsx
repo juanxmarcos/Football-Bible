@@ -15,7 +15,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang, type } = await params;
   if (!isLocale(lang) || !(type in TYPE_SEGMENTS)) return {};
   const t = getDictionary(lang);
-  return pageMetadata(lang, `${t.grades.compare} · ${t.grades.types[TYPE_SEGMENTS[type as TypeSegment]]}`, t.grades.compareIntro, { en: urls.compare("en", type), es: urls.compare("es", type) });
+  return pageMetadata(lang, `${t.grades.compare} · ${t.grades.types[TYPE_SEGMENTS[type as TypeSegment]]}`, t.grades.compareTypeDescription(t.grades.types[TYPE_SEGMENTS[type as TypeSegment]]), { en: urls.compare("en", type), es: urls.compare("es", type) });
 }
 
 export default async function CompareTypePage({ params }: Props) {

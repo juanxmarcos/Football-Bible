@@ -27,7 +27,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!isLocale(lang)) return {};
   const team = await getNationalTeam(lang, slug);
   if (!team) return {};
-  return pageMetadata(lang, team.name, getDictionary(lang).national.description(team.name), { en: urls.nationalTeam("en", team.slugs.en), es: urls.nationalTeam("es", team.slugs.es) });
+  return pageMetadata(lang, team.name, getDictionary(lang).national.description(team.name), { en: urls.nationalTeam("en", team.slugs.en), es: urls.nationalTeam("es", team.slugs.es) }, false);
 }
 
 export default async function NationalTeamPage({ params }: Props) {

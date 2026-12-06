@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { siteConfig } from "../../../../site.config";
 import { PageHero } from "@/components/PageHero";
 import { getDefaultBanner } from "@/lib/data/shared";
 import { CompetitionGroups } from "@/components/CompetitionGroups";
@@ -13,7 +12,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/competitio
   const { lang } = await params;
   if (!isLocale(lang)) return {};
   const t = getDictionary(lang);
-  return pageMetadata(lang, t.nav.competitions, siteConfig.description[lang], { en: urls.competitions("en"), es: urls.competitions("es") });
+  return pageMetadata(lang, t.nav.competitions, t.grades.competitionsDescription, { en: urls.competitions("en"), es: urls.competitions("es") });
 }
 
 export default async function CompetitionsPage({ params }: PageProps<"/[lang]/competitions">) {

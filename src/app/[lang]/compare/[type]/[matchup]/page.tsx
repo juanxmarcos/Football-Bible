@@ -61,7 +61,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const enSlugs = comparison.entities.map((e) => slugOf("en", e.id));
   const curated = comparison.entities.length === 2 && enSlugs[0] !== enSlugs[1] ? FEATURED_COMPARISONS.find((f) => f.type === type && f.slugs.includes(enSlugs[0]) && f.slugs.includes(enSlugs[1])) : undefined;
   const order = curated ? curated.slugs.map((slug) => comparison.entities[enSlugs.indexOf(slug)].id) : comparison.entities.map((e) => e.id);
-  const meta = pageMetadata(lang, names, lead ? `${lead} ${t.grades.compareDescription(names)}`.slice(0, 300) : t.grades.compareDescription(names), { en: urls.compare("en", segment, order.map((id) => slugOf("en", id))), es: urls.compare("es", segment, order.map((id) => slugOf("es", id))) });
+  const meta = pageMetadata(lang, names, lead ? `${lead} ${t.grades.compareDescription(names)}`.slice(0, 300) : t.grades.compareDescription(names), { en: urls.compare("en", segment, order.map((id) => slugOf("en", id))), es: urls.compare("es", segment, order.map((id) => slugOf("es", id))) }, false);
   return curated ? meta : { ...meta, robots: { index: false, follow: true } };
 }
 

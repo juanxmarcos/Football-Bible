@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const person = await getPerson(lang, slug, "manager");
   if (!person) return {};
   const team = person.currentManagedTeam?.name ?? null;
-  return pageMetadata(lang, person.name, getDictionary(lang).person.managerDescription(person.name, team), { en: urls.manager("en", person.slug), es: urls.manager("es", person.slug) });
+  return pageMetadata(lang, person.name, getDictionary(lang).person.managerDescription(person.name, team), { en: urls.manager("en", person.slug), es: urls.manager("es", person.slug) }, false);
 }
 
 export default async function ManagerPage({ params }: Props) {

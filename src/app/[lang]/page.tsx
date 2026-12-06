@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { siteConfig } from "../../../site.config";
 import { AdSlot } from "@/components/AdSlot";
+import { JsonLd } from "@/components/Breadcrumbs";
 import { CompetitionGroups, CompetitionLogo } from "@/components/CompetitionGroups";
 import { TopGraded } from "@/components/TopGraded";
 import { getFeaturedComparisons } from "@/lib/data/featured";
@@ -30,6 +31,9 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
 
   return (
     <div className="space-y-8">
+      {/* Tells search engines the site's name and that it can be searched from its own address. */}
+      <JsonLd data={{ "@context": "https://schema.org", "@type": "WebSite", name: siteConfig.name, url: `${siteConfig.url}${urls.home(lang)}`, inLanguage: lang, description: siteConfig.description[lang],
+        potentialAction: { "@type": "SearchAction", target: { "@type": "EntryPoint", urlTemplate: `${siteConfig.url}/${lang}/search?q={search_term_string}` }, "query-input": "required name=search_term_string" } }} />
       {/* Dark hero panel: headline on the left, intro on the right, then a scrolling row of competitions. */}
       <section className="relative isolate overflow-hidden rounded-3xl bg-ink px-5 py-8 text-on-ink sm:px-10 sm:py-12">
         {banner && (
