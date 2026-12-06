@@ -7,6 +7,9 @@ import { urls } from "@/lib/urls";
 
 /** Colour for a grade, chosen by its label's tone. */
 const TONES: Record<string, string> = { elite: "var(--grade-elite)", strong: "var(--grade-strong)", average: "var(--grade-average)", weak: "var(--grade-weak)", neutral: "var(--muted)" };
+/** The same tones for numbers set as text on the page's own surface: darker in the light theme, so they pass as small text. */
+const TEXT_TONES: Record<string, string> = { elite: "var(--grade-elite-text)", strong: "var(--grade-strong-text)", average: "var(--grade-average-text)", weak: "var(--grade-weak-text)", neutral: "var(--muted)" };
+export const toneText = (label: GradeLabel | null) => TEXT_TONES[label?.tone ?? "neutral"] ?? TEXT_TONES.neutral;
 export const toneColor = (label: GradeLabel | null) => TONES[label?.tone ?? "neutral"] ?? TONES.neutral;
 
 /** Dark circular badge with the grade inside and a ring filled in proportion to it. */
@@ -80,7 +83,7 @@ export async function GradePanel({ grades, locale }: { grades: EntityGrades | nu
             {measure !== "career" && aggregate && (
               <div className="flex items-baseline justify-between gap-3 bg-surface-2 px-4 py-2">
                 <h3 className="text-xs font-semibold uppercase tracking-widest text-muted">{aggregate.name}</h3>
-                <p className="shrink-0 font-mono text-base font-bold tabular-nums" style={{ color: toneColor(headline) }}>{aggregate.value === null ? "–" : aggregate.value.toFixed(1)}</p>
+                <p className="shrink-0 font-mono text-base font-bold tabular-nums" style={{ color: toneText(headline) }}>{aggregate.value === null ? "–" : aggregate.value.toFixed(1)}</p>
               </div>
             )}
             <ul className="divide-y divide-border">
@@ -94,9 +97,9 @@ export async function GradePanel({ grades, locale }: { grades: EntityGrades | nu
                     {!single && (
                       <>
                         <div className="flex items-baseline justify-between gap-3">
-                          <h4 className="text-sm font-semibold">{g.name}{share !== null && <span className="ml-1.5 font-mono text-[11px] font-normal text-muted">{share}%</span>} {g.isOverride && <span className="ml-1 rounded-full bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted">{t.grades.manual}</span>}</h4>
+                          <h3 className="text-sm font-semibold">{g.name}{share !== null && <span className="ml-1.5 font-mono text-[11px] font-normal text-muted">{share}%</span>} {g.isOverride && <span className="ml-1 rounded-full bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted">{t.grades.manual}</span>}</h3>
                           <p className="shrink-0 text-sm">
-                            <span className="font-mono text-base font-bold tabular-nums" style={{ color: toneColor(label) }}>{g.value === null ? "–" : g.value.toFixed(1)}</span>
+                            <span className="font-mono text-base font-bold tabular-nums" style={{ color: toneText(label) }}>{g.value === null ? "–" : g.value.toFixed(1)}</span>
                             {label && <span className="ml-1.5 text-xs text-muted">{label.label}</span>}
                           </p>
                         </div>
@@ -110,7 +113,7 @@ export async function GradePanel({ grades, locale }: { grades: EntityGrades | nu
                       <p className="mt-1.5 text-[11px]"><span className="rounded-full bg-surface-2 px-2 py-0.5 font-medium">{t.grades.basisLabel}: {t.grades.basis[g.basis as keyof typeof t.grades.basis]}</span> <Link href={`${urls.howWeGrade(locale)}#formula-${g.formulaKey}`} className="ml-1 text-accent hover:underline">{t.grades.howCalculated}</Link></p>
                     )}
                     {g.rationale && <p className={`${single ? "" : "mt-1.5 "}text-xs leading-relaxed text-muted`}>{g.rationale}</p>}
-                    {g.basis === "estimate" && <p className="mt-1 text-xs leading-relaxed text-amber-400">{t.grades.estimateNote}</p>}
+                    {g.basis === "estimate" && <p className="mt-1 text-xs leading-relaxed text-amber-700 dark:text-amber-400">{t.grades.estimateNote}</p>}
                   </li>
                 );
               })}

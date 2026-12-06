@@ -51,7 +51,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
             <label className="sr-only" htmlFor="hero-search">{t.search.label}</label>
             <input id="hero-search" name="q" type="search" required minLength={2} placeholder={t.search.placeholder} autoComplete="off" enterKeyHint="search"
               className="min-w-0 flex-1 bg-transparent px-3 py-2 text-base text-on-ink outline-none placeholder:text-on-ink-muted" />
-            <button type="submit" className="shrink-0 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-white">{t.search.label}</button>
+            <button type="submit" className="shrink-0 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-on-accent">{t.search.label}</button>
           </form>
           {flagship && (
             <Link href={urls.compare(lang, segmentOf(flagship.type), flagship.sides.map((x) => x.slug))} className="flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-ink-border bg-ink-surface/80 px-4 py-2.5 backdrop-blur-sm hover:border-on-ink-muted">

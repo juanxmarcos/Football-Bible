@@ -57,7 +57,7 @@ export default async function ReportCorrectionPage({ params, searchParams }: Pro
         </label>
         {/* Not for people: left empty by readers, filled in by automated submissions. */}
         <label className="hidden" aria-hidden="true">Website<input name="website" tabIndex={-1} autoComplete="off" /></label>
-        <button type="submit" className="rounded-full bg-accent px-5 py-2 text-sm font-semibold text-black">{t.common.reportSend}</button>
+        <button type="submit" className="rounded-full bg-accent px-5 py-2 text-sm font-semibold text-on-accent">{t.common.reportSend}</button>
       </form>
     </div>
   );

@@ -112,7 +112,7 @@ export default async function RankingsPage({ params }: Props) {
       {/* The way from our order to the reader's own: the builder opens with these ten, ready to be moved. */}
       {ranking.rows.length >= 3 && (
         <p className="mb-3">
-          <Link href={`${urls.lists(lang, type)}?items=${ranking.rows.slice(0, 10).map((r) => r.slug).join(".")}`} className="inline-flex items-center gap-2 rounded-full border border-accent px-4 py-2 text-sm font-semibold text-accent hover:bg-accent hover:text-white">
+          <Link href={`${urls.lists(lang, type)}?items=${ranking.rows.slice(0, 10).map((r) => r.slug).join(".")}`} className="inline-flex items-center gap-2 rounded-full border border-accent px-4 py-2 text-sm font-semibold text-accent hover:bg-accent hover:text-on-accent">
             {t.lists.fromRanking} <span aria-hidden="true">→</span>
           </Link>
         </p>

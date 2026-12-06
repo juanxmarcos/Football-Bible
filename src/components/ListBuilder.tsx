@@ -146,7 +146,7 @@ export function ListBuilder({ lang, type, segment, ours, labels }: { lang: strin
       )}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button type="button" disabled={items.length < 3} onClick={share} className="rounded-full bg-accent px-5 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">{labels.share}</button>
+        <button type="button" disabled={items.length < 3} onClick={share} className="rounded-full bg-accent px-5 py-2 text-sm font-semibold text-on-accent disabled:cursor-not-allowed disabled:opacity-40">{labels.share}</button>
         {items.length > 0 && <button type="button" onClick={() => setItems([])} className="rounded-full px-3 py-2 text-sm text-muted hover:text-foreground">{labels.clear}</button>}
       </div>
       {items.length < 3 && <p className="mt-2 text-xs text-muted">{labels.needThree}</p>}

@@ -118,7 +118,7 @@ export function HeadToHeadPanel({ names, rows, labels, teams = null, uncertain =
       <div className="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label={labels.competition}>
         <button type="button" aria-pressed={competition === "all"} onClick={() => setCompetition("all")} className={chip(competition === "all")}>{labels.allCompetitions}</button>
         {competitions.length > 1 && competitions.map((c) => (
-          <button key={c.key} type="button" aria-pressed={competition === c.key} onClick={() => setCompetition(c.key)} className={chip(competition === c.key)}>{c.name} <span className="opacity-70">{c.count}</span></button>
+          <button key={c.key} type="button" aria-pressed={competition === c.key} onClick={() => setCompetition(c.key)} className={chip(competition === c.key)}>{c.name} <span className="font-mono tabular-nums">{c.count}</span></button>
         ))}
         {decades.length > 1 && (
           <label className="ml-auto flex items-center gap-1.5 text-xs text-muted">
@@ -149,7 +149,7 @@ export function HeadToHeadPanel({ names, rows, labels, teams = null, uncertain =
                 </div>
               ))}
             </div>
-            {teams === "player" && <p className="border-t border-border px-3 py-2 text-center text-xs font-medium text-amber-400">{labels.teamCaveat}</p>}
+            {teams === "player" && <p className="border-t border-border px-3 py-2 text-center text-xs font-medium text-amber-700 dark:text-amber-400">{labels.teamCaveat}</p>}
             <div className="flex h-2 w-full" aria-hidden="true">
               <span className="bg-accent" style={{ width: `${(100 * wins[0]) / shown.length}%` }} />
               <span className="bg-muted/40" style={{ width: `${(100 * draws) / shown.length}%` }} />

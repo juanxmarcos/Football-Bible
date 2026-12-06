@@ -77,7 +77,7 @@ export function ComparePicker({ lang, type, segment, initial, labels }: { lang: 
           </div>
         )}
         <button type="button" disabled={picked.length < 2} onClick={() => { track("comparison_built", { type: segment, size: picked.length }); router.push(`/${lang}/compare/${segment}/${picked.map((p) => p.slug).join("-vs-")}`); }}
-          className="rounded-full bg-accent px-5 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">
+          className="rounded-full bg-accent px-5 py-2 text-sm font-semibold text-on-accent disabled:cursor-not-allowed disabled:opacity-40">
           {labels.compareNow}
         </button>
       </div>

@@ -52,6 +52,7 @@
     "check:claims": "node scripts/checks/claims.cjs",
     "check:lists": "node scripts/checks/lists.cjs",
     "check:language": "node scripts/checks/language.cjs",
+    "check:accessibility": "node scripts/checks/accessibility.cjs",
     "check:indexing": "node scripts/checks/indexing.cjs",
     "check:freshness": "tsx --env-file=.env.local scripts/checks/freshness.ts"
   },
@@ -69,6 +70,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "axe-core": "^4.14.1",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "flag-icons": "7.6.0",

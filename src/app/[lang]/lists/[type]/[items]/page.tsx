@@ -75,7 +75,7 @@ export default async function SharedListPage({ params }: Props) {
         <p className="mt-2 text-xs text-muted">{t.lists.gradeNote} <Link href={urls.howWeGrade(lang)} className="text-accent hover:underline">{t.nav.howWeGrade} →</Link></p>
         <CompareActions title={title} path={path} event="list" viewEvent="list_viewed" labels={{ share: t.grades.share, copied: t.grades.linkCopied, copy: t.lists.copy, save: t.lists.keep, saved: t.grades.savedLabel }} />
         <div className="mt-6 flex flex-wrap gap-2 text-sm">
-          <Link href={`${urls.lists(lang, segment)}?items=${entries.map((e) => e.slug).join(".")}`} className="rounded-full bg-accent px-4 py-2 font-semibold text-white">{t.lists.rework}</Link>
+          <Link href={`${urls.lists(lang, segment)}?items=${entries.map((e) => e.slug).join(".")}`} className="rounded-full bg-accent px-4 py-2 font-semibold text-on-accent">{t.lists.rework}</Link>
           <Link href={urls.lists(lang, segment)} className="rounded-full border border-border bg-surface px-4 py-2 font-medium hover:bg-surface-2">{t.lists.makeYours}</Link>
           <Link href={urls.compare(lang, segment, entries.slice(0, 2).map((e) => e.slug))} className="rounded-full border border-border bg-surface px-4 py-2 font-medium hover:bg-surface-2">{t.listsPage.compareTop(entries[0].name, entries[1].name)}</Link>
         </div>

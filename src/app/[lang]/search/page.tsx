@@ -29,7 +29,7 @@ async function Results({ searchParams, locale }: { searchParams: Props["searchPa
   const form = (
     <form action={urls.search(locale)} className="mb-4 flex gap-2">
       <input type="search" name="q" defaultValue={q} placeholder={t.search.placeholder} aria-label={t.search.label} autoFocus={!q} className="min-w-0 flex-1 rounded-full border border-border bg-surface px-4 py-2.5 text-base outline-none focus:border-foreground" />
-      <button type="submit" className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-black">{t.search.label}</button>
+      <button type="submit" className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-on-accent">{t.search.label}</button>
     </form>
   );
   if (q.length < 2) return <>{form}<p className="card p-4 text-sm text-muted">{t.searchPage.emptyIntro}</p></>;

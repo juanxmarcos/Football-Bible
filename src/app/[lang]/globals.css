@@ -8,7 +8,9 @@
   --foreground: #0a0a0a;
   --muted: #6b6b6b;
   --border: #e8e8e6;
-  --accent: #059669;
+  /* Dark enough to read as small text on the page background (5.3:1) and to carry white text (5.5:1). */
+  --accent: #047857;
+  --on-accent: #ffffff;
   --accent-2: #f59e0b;
   --ink: #0a0a0a;
   --ink-surface: #171717;
@@ -21,6 +23,11 @@
   --grade-strong: #65a30d;
   --grade-average: #d97706;
   --grade-weak: #dc2626;
+  /* The same grades as text on the page surface: dark enough for small numbers on white and on the grey panels. */
+  --grade-elite-text: #047857;
+  --grade-strong-text: #3f6212;
+  --grade-average-text: #b45309;
+  --grade-weak-text: #b91c1c;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -32,6 +39,7 @@
     --muted: #a3a3a3;
     --border: #262626;
     --accent: #34d399;
+    --on-accent: #04130c;
     --accent-2: #fbbf24;
     --ink: #000000;
     --ink-surface: #141414;
@@ -41,6 +49,10 @@
     --grade-strong: #a3e635;
     --grade-average: #fbbf24;
     --grade-weak: #f87171;
+    --grade-elite-text: #34d399;
+    --grade-strong-text: #a3e635;
+    --grade-average-text: #fbbf24;
+    --grade-weak-text: #f87171;
   }
 }
 
@@ -52,6 +64,7 @@
   --color-muted: var(--muted);
   --color-border: var(--border);
   --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
   --color-accent-2: var(--accent-2);
   --color-ink: var(--ink);
   --color-ink-surface: var(--ink-surface);
@@ -99,3 +112,10 @@ body {
 /* A row that scrolls sideways by touch, trackpad or shift-wheel without drawing a scroll bar under it. */
 .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* A link inside running text is underlined, so it is not told apart by colour alone. */
+:where(p, li, dd) > a.text-accent, :where(p, li, dd) > span > a.text-accent {
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}

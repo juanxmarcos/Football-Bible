@@ -76,7 +76,7 @@ export function CompareActions({ title, path, labels, event = "comparison", view
     <div className="mt-4 flex flex-wrap gap-2">
       {labels.copy ? (
         <>
-          <button type="button" onClick={copy} className={copied ? `${button} border-accent text-accent` : "rounded-full bg-accent px-4 py-1.5 text-sm font-semibold text-white"}>{copied ? `✓ ${labels.copied}` : labels.copy}</button>
+          <button type="button" onClick={copy} className={copied ? `${button} border-accent text-accent` : "rounded-full bg-accent px-4 py-1.5 text-sm font-semibold text-on-accent"}>{copied ? `✓ ${labels.copied}` : labels.copy}</button>
           <span role="status" aria-live="polite" className="sr-only">{copied ? labels.copied : ""}</span>
           {canShare && <button type="button" onClick={share} className={button}>{labels.share}</button>}
         </>

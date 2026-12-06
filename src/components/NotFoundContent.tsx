@@ -23,7 +23,7 @@ export function NotFoundContent() {
       <p className="mt-3 text-sm leading-relaxed text-muted sm:text-base">{t.body}</p>
       <form action={`/${lang}/search`} role="search" className="mt-6 flex gap-2">
         <input type="search" name="q" required minLength={2} aria-label={t.search} placeholder={t.placeholder} className="min-w-0 flex-1 rounded-full border border-border bg-surface px-4 py-2.5 text-sm" />
-        <button type="submit" className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-black">{t.search}</button>
+        <button type="submit" className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-on-accent">{t.search}</button>
       </form>
       <ul className="mt-6 flex flex-wrap justify-center gap-2 text-sm font-medium">
         {links.map(([href, label]) => <li key={href}><Link href={href} className="inline-block rounded-full border border-border bg-surface px-4 py-2 hover:bg-surface-2">{label}</Link></li>)}
