@@ -412,6 +412,10 @@ runJob("open-archive", "github-datasets", async () => {
     const { data: nationsLeague } = await db().from("competitions").select("id").eq("slug", "nations-league").maybeSingle();
     const cycles = new Map((nationsLeague ? ((await db().from("seasons").select("id, slug").eq("competition_id", nationsLeague.id)).data ?? []) as { id: number; slug: string }[] : []).map((x) => [x.slug, x.id]));
     const cycleOf = (date: string) => cycles.get(date < "2019-07-01" ? "2018-19" : date < "2022-01-01" ? "2020-21" : date < "2024-07-01" ? "2022-23" : date < "2026-08-01" ? "2024-25" : "2026-27");
+    // The CONCACAF Championship (1963-1989) is the Gold Cup's earlier name: its matches go to those editions.
+    const { data: goldCup } = await db().from("competitions").select("id").eq("slug", "gold-cup").maybeSingle();
+    const goldEditions = new Map((goldCup ? ((await db().from("seasons").select("id, slug").eq("competition_id", goldCup.id)).data ?? []) as { id: number; slug: string }[] : []).map((x) => [x.slug, x.id]));
+    const ownEdition = (r: Record<string, string>) => (r.tournament === "UEFA Nations League" ? cycleOf(r.date) : r.tournament === "CONCACAF Championship" && ["1963", "1965", "1967", "1969", "1971", "1985", "1989"].includes(r.date.slice(0, 4)) ? goldEditions.get(r.date.slice(0, 4)) : undefined);
     for (const bucket of BUCKETS) {
       await upsert("competitions", [{ slug: bucket.slug, name: bucket.name, kind: "international", team_kind: "national", sort_order: bucket.sort, format_summary: "Results only." }], "slug");
       const { data: competition } = await db().from("competitions").select("id").eq("slug", bucket.slug).single();
@@ -423,7 +427,7 @@ runJob("open-archive", "github-datasets", async () => {
       const rows = mine.map((r) => {
         const winner = shootoutWinner.get(`${r.date}|${r.home_team}|${r.away_team}`);
         return {
-          season_id: (r.tournament === "UEFA Nations League" ? cycleOf(r.date) : undefined) ?? seasonId.get(Number(r.date.slice(0, 4)))!, stage_id: null, round: r.tournament === "Friendly" || (r.tournament === "UEFA Nations League" && cycleOf(r.date)) ? null : r.tournament, match_date: r.date, home_team_id: known(r.home_team)!, away_team_id: known(r.away_team)!, status: "finished",
+          season_id: ownEdition(r) ?? seasonId.get(Number(r.date.slice(0, 4)))!, stage_id: null, round: r.tournament === "Friendly" || ownEdition(r) ? null : r.tournament, match_date: r.date, home_team_id: known(r.home_team)!, away_team_id: known(r.away_team)!, status: "finished",
           home_score: Number(r.home_score), away_score: Number(r.away_score), home_pens: winner ? (winner === r.home_team ? 1 : 0) : null, away_pens: winner ? (winner === r.home_team ? 0 : 1) : null,
           venue: r.city ? `${r.city}, ${r.country}` : null, source: SOURCE, source_key: `oa/${bucket.slug}/${r.date}/${slugify(r.home_team)}-${slugify(r.away_team)}`,
         };
@@ -486,6 +490,42 @@ runJob("open-archive", "github-datasets", async () => {
           matches: rows.filter((r) => Number(r.Season) === year).map((r) => ({ date: r.Date, home: `${r.home} (${code})`, away: `${r.visitor} (${code})`, score: [num(r.hgoal)!, num(r.vgoal)!] as Pair, ht: pair(r.HT), stage: null, kind: null })),
         }, true);
       }
+    }
+  }
+
+  // ---------- Brazilian league 2003-2022: every match with its date, from adaoduque/Brasileirao_Dataset ----------
+  //   npm run import:open-archive -- --only=brasileirao
+  if (only === "brasileirao") {
+    const NAMES: Record<string, string> = {
+      "America-MG": "América", "America-RN": "América de Natal", "Athletico-PR": "CA Paranaense", "Atletico-GO": "AC Goianiense", "Atletico-MG": "CA Mineiro", Avai: "Avaí FC", Bahia: "EC Bahia", Barueri: "Grêmio Barueri",
+      "Botafogo-RJ": "Botafogo FR", Bragantino: "RB Bragantino", Brasiliense: "Brasiliense Futebol Clube", CSA: "Centro Sportivo Alagoano", Ceara: "Ceará SC", Chapecoense: "Chapecoense", Corinthians: "SC Corinthians Paulista",
+      Coritiba: "Coritiba", Criciuma: "Criciúma EC", Cruzeiro: "Cruzeiro EC", Cuiaba: "Cuiabá EC", Figueirense: "Figueirense Futebol Clube", Flamengo: "CR Flamengo", Fluminense: "Fluminense", Fortaleza: "Fortaleza EC", Goias: "Goiás EC",
+      Gremio: "Grêmio FBPA", "Gremio Prudente": "Grêmio Barueri", Guarani: "Guarani Futebol Clube", Internacional: "SC Internacional", Ipatinga: "Ipatinga Futebol Clube", Joinville: "Joinville Esporte Clube", Juventude: "EC Juventude",
+      Nautico: "Clube Náutico Capibaribe", Palmeiras: "SE Palmeiras", Parana: "Paraná Clube", Paysandu: "Paysandu Sport Club", "Ponte Preta": "Associação Atlética Ponte Preta", Portuguesa: "Associação Portuguesa de Desportos",
+      "Santa Cruz": "Santa Cruz Futebol Clube", "Santo Andre": "Esporte Clube Santo André", Santos: "Santos", "Sao Caetano": "Associação Desportiva São Caetano", "Sao Paulo": "São Paulo", Sport: "SC Recife", Vasco: "CR Vasco da Gama", Vitoria: "EC Vitória",
+    };
+    const brazil = countries.find((c) => c.name === "Brazil")!;
+    const rows = (await csv("adaoduque/Brasileirao_Dataset/master/campeonato-brasileiro-full.csv")).filter((r) => NAMES[r.mandante] && NAMES[r.visitante] && num(r.mandante_Placar) !== null && num(r.visitante_Placar) !== null);
+    // Clubs are matched by the exact name we hold; one we do not hold gets a basic page under its full name.
+    for (const full of new Set(Object.values(NAMES))) {
+      let club = teams.find((t) => t.kind === "club" && t.country_id === brazil.id && t.name === full);
+      if (!club && !process.argv.includes("--dry-run")) {
+        const { data, error } = await db().from("teams").insert({ kind: "club", slug: slugify(full), name: full, official_name: full, country_id: brazil.id, detail_level: "basic", source: SOURCE }).select("id").single();
+        if (error) throw new Error(`insert club ${full}: ${error.message}`);
+        club = { id: data.id as number, kind: "club", name: full, slug: slugify(full), country_id: brazil.id };
+        teams.push(club); stats.clubs = (stats.clubs ?? 0) + 1;
+      }
+      if (club) clubBySource.set(`${full} (BRA)`, club.id);
+    }
+    const iso = (d: string) => `${d.slice(6, 10)}-${d.slice(3, 5)}-${d.slice(0, 2)}`;
+    // The 2020 season ran into February 2021.
+    const seasonOf = (r: Record<string, string>) => { const y = Number(r.data.slice(6, 10)), m = Number(r.data.slice(3, 5)); return y === 2021 && m <= 2 ? 2020 : y; };
+    for (const year of [...new Set(rows.map(seasonOf))].sort().filter((y) => y >= Math.max(FROM, 2003) && y <= 2022)) {
+      await importEdition({
+        competition: "brasileirao", slug: String(year), label: String(year), startYear: year, endYear: year, format: "league", winPoints: 3,
+        matches: rows.filter((r) => seasonOf(r) === year).map((r) => ({ date: iso(r.data), home: `${NAMES[r.mandante]} (BRA)`, away: `${NAMES[r.visitante]} (BRA)`, score: [num(r.mandante_Placar)!, num(r.visitante_Placar)!] as Pair, stage: null, kind: null, venue: r.arena?.trim() || null })),
+      }, true);
+      console.log(`open-archive: brasileirao ${year}`);
     }
   }
 
