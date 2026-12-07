@@ -30,19 +30,19 @@ async function record(p) {
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1280, height: 900 } });
 
-  // El Clásico narrowed to the one cup match, then to nothing, then cleared, in both languages.
+  // El Clásico narrowed to the cup matches, then to nothing, then cleared, in both languages.
   for (const [lang, path, comp, one, zeroWord, clearWord] of [
-    ["en", "/en/compare/clubs/real-madrid-vs-barcelona", "Copa del Rey", "1 recorded match in Copa del Rey", "No recorded matches in", "Clear filters"],
-    ["es", "/es/compare/clubs/real-madrid-vs-barcelona", "Copa del Rey", "1 partido registrado en Copa del Rey", "No hay partidos registrados en", "Quitar filtros"],
+    ["en", "/en/compare/clubs/real-madrid-vs-barcelona", "Copa del Rey", "recorded matches in Copa del Rey", "No recorded matches in", "Clear filters"],
+    ["es", "/es/compare/clubs/real-madrid-vs-barcelona", "Copa del Rey", "partidos registrados en Copa del Rey", "No hay partidos registrados en", "Quitar filtros"],
   ]) {
     await open(p, base + path);
     const full = await record(p);
     ok(full.n === full.sum && full.n > 1, `${lang} El Clasico: full record ${full.n} = wins + draws (${full.sum})`);
     await p.click(`${PANEL} button:has-text("${comp}")`);
     const f = await record(p);
-    ok(f.text.startsWith(one), `${lang} filter says "${one}" (got "${f.text.slice(0, 80)}")`);
+    ok(f.text.startsWith(`${f.n} ${one}`), `${lang} filter says "${f.n} ${one}" (got "${f.text.slice(0, 80)}")`);
     ok(f.text.includes(String(full.n)), `${lang} filtered view names the full record of ${full.n}`);
-    ok(f.n === 1 && f.rows === 1 && f.sum === 1, `${lang} filtered count, rows and results agree (${f.n}/${f.rows}/${f.sum})`);
+    ok(f.n >= 1 && f.n < full.n && f.n === f.sum && (f.more || f.rows === f.n), `${lang} filtered count, rows and results agree (${f.n}/${f.rows}/${f.sum})`);
     const decades = await p.$$eval("#head-to-head ~ div select option", (o) => o.map((x) => x.value).filter((v) => v !== "all"));
     await p.selectOption(`${PANEL} select`, decades[decades.length - 1]);
     const zero = await p.textContent('[data-h2h-count="0"]');

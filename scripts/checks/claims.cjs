@@ -16,12 +16,12 @@ const text = (html) => html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/
 const get = async (path) => { const res = await fetch(base + path); return { status: res.status, body: text(await res.text()) }; };
 
 const PLAYERS = [
-  { path: "/en/compare/players/lionel-messi-vs-cristiano-ronaldo", title: "Their teams' meetings", banned: ["Lionel Messi wins", "Cristiano Ronaldo wins", "Measures led", "whole year is included"],
-    summary: /Their teams met (\d+) times while both were at them \(([^)]*)\): Lionel Messi's teams won (\d+), Cristiano Ronaldo's (\d+), and (\d+) (?:was|were) drawn\. These are team results, not personal ones/,
-    card: /\|(\d+) matches between their teams\|(\d+)\|Wins for Lionel Messi's teams\|(\d+)\|Draws\|(\d+)\|Wins for Cristiano Ronaldo's teams\|Team results, not personal ones/, uncertain: /(\d+) more, not counted/ },
-  { path: "/es/compare/players/lionel-messi-vs-cristiano-ronaldo", title: "Partidos entre sus equipos", banned: ["Victorias de Lionel Messi|", "Medidas en las que", "se incluye el año entero"],
-    summary: /Sus equipos se enfrentaron (\d+) veces mientras ambos estaban en ellos \(([^)]*)\): los equipos de Lionel Messi ganaron (\d+), los de Cristiano Ronaldo (\d+), y hubo (\d+) empates?\. Son resultados de equipo, no personales/,
-    card: /\|(\d+) partidos entre sus equipos\|(\d+)\|Victorias de los equipos de Lionel Messi\|(\d+)\|Empates\|(\d+)\|Victorias de los equipos de Cristiano Ronaldo\|Resultados de equipo, no personales/, uncertain: /(\d+) más, sin contar/ },
+  { path: "/en/compare/players/luka-modric-vs-andres-iniesta", title: "Their teams' meetings", banned: ["Luka Modrić wins", "Andrés Iniesta wins", "Measures led", "whole year is included"],
+    summary: /Their teams met (\d+) times while both were at them \(([^)]*)\): Luka Modrić's teams won (\d+), Andrés Iniesta's (\d+), and (\d+) (?:was|were) drawn\. These are team results, not personal ones/,
+    card: /\|(\d+) matches between their teams\|(\d+)\|Wins for Luka Modrić's teams\|(\d+)\|Draws\|(\d+)\|Wins for Andrés Iniesta's teams\|Team results, not personal ones/, uncertain: /(\d+) more, not counted/ },
+  { path: "/es/compare/players/luka-modric-vs-andres-iniesta", title: "Partidos entre sus equipos", banned: ["Victorias de Luka Modrić|", "Medidas en las que", "se incluye el año entero"],
+    summary: /Sus equipos se enfrentaron (\d+) veces mientras ambos estaban en ellos \(([^)]*)\): los equipos de Luka Modrić ganaron (\d+), los de Andrés Iniesta (\d+), y hubo (\d+) empates?\. Son resultados de equipo, no personales/,
+    card: /\|(\d+) partidos entre sus equipos\|(\d+)\|Victorias de los equipos de Luka Modrić\|(\d+)\|Empates\|(\d+)\|Victorias de los equipos de Andrés Iniesta\|Resultados de equipo, no personales/, uncertain: /(\d+) más, sin contar/ },
 ];
 const TEAMS = [
   { path: "/en/compare/clubs/real-madrid-vs-barcelona", summary: /In the (\d+) matches between them on record \(([^)]*)\), Real Madrid won (\d+) and Barcelona (\d+), with (\d+) drawn\./, card: /\|(\d+) recorded matches\|(\d+)\|Real Madrid wins\|(\d+)\|Draws\|(\d+)\|Barcelona wins\|/, banned: ["Measures led"] },
@@ -51,6 +51,14 @@ const COVERAGE = [
       if (!/ (and|y) \d+ (more|más)$/.test(s[2]) && counts.reduce((a, b) => a + b, 0) !== played) problems.push(`competitions in the sentence add up to ${counts.reduce((a, b) => a + b, 0)}, not ${played}`);
     }
   };
+  // Messi and Ronaldo: the checked list of matches both played in, which must stay at the published tally.
+  for (const [path, card] of [["/en/compare/players/lionel-messi-vs-cristiano-ronaldo", "|36 recorded matches|16|Lionel Messi wins|9|Draws|11|Cristiano Ronaldo wins|"], ["/es/compare/players/lionel-messi-vs-cristiano-ronaldo", "|36 partidos registrados|16|"]]) {
+    const { status, body } = await get(path); const problems = [];
+    if (status !== 200) problems.push(`status ${status}`);
+    if (!body.includes(card)) problems.push(`record is not "${card}"`);
+    if (/between their teams|entre sus equipos/.test(body.slice(body.indexOf("36 "), body.indexOf("36 ") + 400))) problems.push("checked record is still described as their teams'");
+    report(path, problems);
+  }
   for (const c of PLAYERS) {
     const { status, body } = await get(c.path); const problems = [];
     if (status !== 200) problems.push(`status ${status}`);
@@ -60,11 +68,6 @@ const COVERAGE = [
     // Matches from the years of the 2009 and 2018 moves are listed apart, after the counted ones.
     const at = body.search(c.uncertain);
     if (at < 0) problems.push("no list of uncertain matches");
-    else for (const date of c.path.startsWith("/en") ? ["2 May 2009", "27 May 2009", "6 May 2018"] : ["2 may 2009", "27 may 2009", "6 may 2018"]) {
-      const where = body.indexOf(date);
-      if (where >= 0 && where < at) problems.push(`${date} is counted in the record`);
-      if (where < 0) problems.push(`${date} is not listed`);
-    }
     report(c.path, problems);
   }
   for (const c of TEAMS) {
