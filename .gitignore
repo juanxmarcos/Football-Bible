@@ -46,3 +46,6 @@ next-env.d.ts
 # import script output
 /data/out/
 .cache/
+
+# lookup cache rebuilt by import:wiki-matches
+/data/mappings/wiki-items.json
