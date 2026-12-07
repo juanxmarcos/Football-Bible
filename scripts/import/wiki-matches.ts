@@ -157,7 +157,7 @@ function parseTeam(raw: string): { title: string | null; label: string } {
   return { title: null, label: v.replace(/\{\{[^}]*\}\}/g, "").trim() };
 }
 const pairOf = (raw: string | undefined): [number, number] | null => {
-  const m = clean(raw ?? "").replace(/\[\[[^\]|]*\|/g, "").match(/(\d+)\s*[–—−-]\s*(\d+)/);
+  const m = clean(raw ?? "").replace(/\{\{\s*score link\s*\|([^}]*)\}\}/gi, (_, inner: string) => inner.split("|").find((x) => /^\s*\d+\s*[–—−-]\s*\d+\s*$/.test(x)) ?? "").replace(/\[\[[^\]|]*\|/g, "").match(/(\d+)\s*[–—−-]\s*(\d+)/);
   return m ? [Number(m[1]), Number(m[2])] : null;
 };
 const IGNORED_HEADINGS = /^(match(es)?( details| summary)?|details|summary|road to the final|background|venue|teams|qualified teams|officials|format|results?|overview|fixtures?|bracket|report|first leg|second leg|replay|notes|references)$/i;
@@ -165,7 +165,7 @@ const IGNORED_HEADINGS = /^(match(es)?( details| summary)?|details|summary|road 
 function boxes(text: string, defaultRound: string): Box[] {
   const out: Box[] = [];
   const headings = [...text.matchAll(/^(={2,5})\s*(.+?)\s*\1\s*$/gm)].map((h) => ({ at: h.index!, name: h[2].replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1").replace(/'''?/g, "").trim() }));
-  const starts = [...text.matchAll(/\{\{\s*foot ?ball ?box[^|}\n]*/gi)];
+  const starts = [...text.matchAll(/\{\{\s*(?:#invoke:\s*)?foot ?ball ?box[^|}\n]*/gi)];
   for (const s of starts) {
     let depth = 0, end = -1;
     for (let i = s.index!; i < text.length - 1; i++) {
