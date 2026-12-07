@@ -47,6 +47,7 @@
     "import:stadium-images": "tsx --env-file=.env.local scripts/import/stadium-images.ts",
     "import:fd": "tsx --env-file=.env.local scripts/import/footballdata.ts",
     "import:history": "tsx --env-file=.env.local scripts/import/history.ts",
+    "import:wiki-matches": "tsx --env-file=.env.local scripts/import/wiki-matches.ts",
     "import:archive": "tsx --env-file=.env.local scripts/import/tournament-archive.ts",
     "test:compare": "tsx --test scripts/checks/compare-summary.test.ts",
     "check:claims": "node scripts/checks/claims.cjs",

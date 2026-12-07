@@ -1,0 +1,244 @@
+/**
+ * Match results for cups no open dataset covers, read from the match boxes of each edition's article on the
+ * English Wikipedia (CC BY-SA): date, teams, score, extra time and penalties. Teams are matched through
+ * Wikidata, so a club is never guessed from its name alone when it has a Wikidata item.
+ * Editions that already hold matches from another source are left alone. Safe to run again.
+ * Usage: npm run import:wiki-matches -- --only=supercopa-de-espana [--from=1982] [--to=2026] [--dry-run]
+ */
+import { db, runJob, selectAll, upsert } from "./lib/db";
+import { fetchWithRetry } from "./lib/http";
+import { slugify } from "./lib/slug";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const SOURCE = "wikipedia";
+const API = "https://en.wikipedia.org/w/api.php";
+const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=")[1];
+const ONLY = arg("only"), FROM = Number(arg("from") ?? 0), TO = Number(arg("to") ?? 9999);
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const yy = (year: number) => String(year % 100).padStart(2, "0");
+
+type Season = { id: number; slug: string; start_year: number; end_year: number; winner_team_id: number | null; runner_up_team_id: number | null; detail_level: string };
+type Config = {
+  /** Article titles to try for an edition, most likely first. */
+  titles: (s: Season) => string[];
+  /** Every match of the edition is in the article, so the edition can be marked complete. */
+  complete: boolean;
+  /** Round name when the article has one match and no round heading. */
+  defaultRound: string;
+  /** Country for clubs created from these articles; without it unknown clubs are skipped. */
+  countryId?: number;
+};
+const span = (s: Season) => `${s.start_year}–${yy(s.end_year)}`;
+const CONFIG: Record<string, Config> = {
+  "supercopa-de-espana": { complete: true, defaultRound: "Final", titles: (s) => [`${s.start_year - 1}–${yy(s.start_year)} Supercopa de España`, `${s.start_year} Supercopa de España`] },
+  "uefa-super-cup": { complete: true, defaultRound: "Final", titles: (s) => [`${s.start_year} UEFA Super Cup`, `${s.start_year} European Super Cup`] },
+  "community-shield": { complete: true, defaultRound: "Final", titles: (s) => [`${s.start_year} FA Community Shield`, `${s.start_year} FA Charity Shield`] },
+  "supercoppa-italiana": { complete: true, defaultRound: "Final", titles: (s) => [`${s.start_year} Supercoppa Italiana`, `${span(s)} Supercoppa Italiana`, `${s.start_year - 1}–${yy(s.start_year)} Supercoppa Italiana`] },
+  "trophee-des-champions": { complete: true, defaultRound: "Final", titles: (s) => [`${s.start_year} Trophée des Champions`, `${s.start_year} Challenge des Champions`] },
+  "intercontinental-cup": { complete: true, defaultRound: "Final", titles: (s) => [`${s.start_year} Intercontinental Cup`] },
+  "club-world-cup": { complete: true, defaultRound: "Final", titles: (s) => [`${s.start_year} FIFA Club World Cup`, `${s.start_year} FIFA Club World Championship`] },
+  "copa-del-rey": { complete: false, defaultRound: "Final", countryId: 2, titles: (s) => (s.start_year === s.end_year ? [`${s.start_year} Copa del Rey`, `${s.start_year} Copa del Generalísimo`, `${s.start_year} Copa del Presidente de la República`] : [`${span(s)} Copa del Rey`, `${span(s)} Copa del Generalísimo`]) },
+  "coppa-italia": { complete: false, defaultRound: "Final", countryId: 3, titles: (s) => (s.start_year === s.end_year ? [`${s.start_year} Coppa Italia`] : [`${span(s)} Coppa Italia`]) },
+  "coupe-de-france": { complete: false, defaultRound: "Final", countryId: 5, titles: (s) => [`${span(s)} Coupe de France`] },
+  "dfb-pokal": { complete: false, defaultRound: "Final", countryId: 4, titles: (s) => [`${span(s)} DFB-Pokal`] },
+  "taca-de-portugal": { complete: false, defaultRound: "Final", countryId: 185, titles: (s) => [`${span(s)} Taça de Portugal`] },
+  "knvb-cup": { complete: false, defaultRound: "Final", countryId: 123, titles: (s) => [`${span(s)} KNVB Cup`] },
+  "cup-winners-cup": { complete: false, defaultRound: "Final", titles: (s) => [`${span(s)} European Cup Winners' Cup`, `${span(s)} UEFA Cup Winners' Cup`] },
+  "europa-league": { complete: false, defaultRound: "Final", titles: (s) => [`${span(s)} UEFA Europa League knockout phase`, `${span(s)} UEFA Europa League knockout stage`, `${span(s)} UEFA Cup knockout stage`, `${span(s)} UEFA Cup`] },
+};
+
+let lastCall = 0, lastRaw = 0;
+/** One request at a time, spaced out, as Wikimedia asks of automated clients. */
+async function api(params: Record<string, string>): Promise<Record<string, unknown>> {
+  for (let attempt = 1; ; attempt++) {
+    const wait = lastCall + 3000 - Date.now();
+    if (wait > 0) await sleep(wait);
+    lastCall = Date.now();
+    const response = await fetchWithRetry(`${API}?${new URLSearchParams({ format: "json", formatversion: "2", maxlag: "5", ...params })}`);
+    const text = await response.text();
+    try { const json = JSON.parse(text); if (!json.error || json.error.code !== "maxlag") return json; } catch { /* a plain-text "too many requests" notice */ }
+    if (attempt >= 6) throw new Error(`Wikipedia would not answer for ${JSON.stringify(params).slice(0, 120)}`);
+    await sleep(5000 * attempt);
+  }
+}
+/** The source of an article, following a redirect; null when there is no such article. */
+async function wikitext(title: string, hops = 0): Promise<string | null> {
+  const wait = lastRaw + 1100 - Date.now();
+  if (wait > 0) await sleep(wait);
+  lastRaw = Date.now();
+  let text: string;
+  try { text = await (await fetchWithRetry(`https://en.wikipedia.org/w/index.php?title=${encodeURIComponent(title.replace(/ /g, "_"))}&action=raw`)).text(); } catch (error) { if (/^404/.test((error as Error).message)) return null; throw error; }
+  const redirect = text.match(/^#REDIRECT\s*\[\[([^\]|#]+)/i);
+  return redirect && hops < 3 ? wikitext(redirect[1].trim(), hops + 1) : text;
+}
+const CACHE = join(process.cwd(), "data", "mappings", "wiki-items.json");
+const known: Record<string, string> = existsSync(CACHE) ? JSON.parse(readFileSync(CACHE, "utf8")) : {};
+/** Wikidata items of articles, following redirects. */
+async function itemsOf(all: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>(all.filter((t) => known[t]).map((t) => [t, known[t]]));
+  const titles = all.filter((t) => !known[t]);
+  for (let i = 0; i < titles.length; i += 50) {
+    const batch = titles.slice(i, i + 50);
+    const json = (await api({ action: "query", prop: "pageprops", ppprop: "wikibase_item", redirects: "1", titles: batch.join("|") })) as { query?: { normalized?: { from: string; to: string }[]; redirects?: { from: string; to: string }[]; pages?: { title: string; pageprops?: { wikibase_item?: string } }[] } };
+    const item = new Map((json.query?.pages ?? []).map((p) => [p.title, p.pageprops?.wikibase_item]));
+    const step = new Map([...(json.query?.normalized ?? []), ...(json.query?.redirects ?? [])].map((r) => [r.from, r.to]));
+    for (const t of batch) {
+      let end = t;
+      for (let hop = 0; hop < 4 && step.has(end); hop++) end = step.get(end)!;
+      const q = item.get(end);
+      if (q) { out.set(t, q); known[t] = q; }
+    }
+  }
+  if (titles.length) writeFileSync(CACHE, JSON.stringify(known, null, 1));
+  return out;
+}
+
+type Box = { date: string | null; home: { title: string | null; label: string }; away: { title: string | null; label: string }; score: [number, number] | null; aet: boolean; pens: [number, number] | null; round: string; leg: number | null; venue: string | null };
+
+/** Splits template source at the bars that separate its parameters, leaving nested templates and links whole. */
+function params(body: string): Map<string, string> {
+  const parts: string[] = [];
+  let depth = 0, current = "";
+  for (let i = 0; i < body.length; i++) {
+    const two = body.slice(i, i + 2);
+    if (two === "{{" || two === "[[") { depth++; current += two; i++; } else if (two === "}}" || two === "]]") { depth--; current += two; i++; } else if (body[i] === "|" && depth === 0) { parts.push(current); current = ""; } else current += body[i];
+  }
+  parts.push(current);
+  const out = new Map<string, string>();
+  for (const p of parts.slice(1)) { const eq = p.indexOf("="); if (eq > 0) out.set(p.slice(0, eq).trim().toLowerCase(), p.slice(eq + 1).trim()); }
+  return out;
+}
+const clean = (v: string) => v.replace(/<!--[\s\S]*?-->/g, "").replace(/<ref[^>]*\/>/g, "").replace(/<ref[\s\S]*?<\/ref>/g, "").replace(/'''?/g, "").replace(/&ndash;|&minus;|&mdash;/g, "–").replace(/&nbsp;/g, " ").trim();
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+function parseDate(raw: string): string | null {
+  const v = clean(raw);
+  const iso = (y: number, m: number, d: number) => (y > 1850 && m >= 1 && m <= 12 && d >= 1 && d <= 31 ? `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` : null);
+  const tpl = v.match(/\{\{\s*(?:start ?date|dts|date)[^|}]*\|\s*(\d{4})\s*\|\s*(\d{1,2})\s*\|\s*(\d{1,2})/i);
+  if (tpl) return iso(Number(tpl[1]), Number(tpl[2]), Number(tpl[3]));
+  const dmy = v.match(/(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/);
+  if (dmy && MONTHS.includes(dmy[2].toLowerCase())) return iso(Number(dmy[3]), MONTHS.indexOf(dmy[2].toLowerCase()) + 1, Number(dmy[1]));
+  const mdy = v.match(/([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})/);
+  if (mdy && MONTHS.includes(mdy[1].toLowerCase())) return iso(Number(mdy[3]), MONTHS.indexOf(mdy[1].toLowerCase()) + 1, Number(mdy[2]));
+  const plain = v.match(/(\d{4})-(\d{2})-(\d{2})/);
+  return plain ? iso(Number(plain[1]), Number(plain[2]), Number(plain[3])) : null;
+}
+function parseTeam(raw: string): { title: string | null; label: string } {
+  const v = clean(raw);
+  const link = v.match(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/);
+  if (link) return { title: link[1].trim().replace(/_/g, " "), label: (link[2] ?? link[1]).trim() };
+  return { title: null, label: v.replace(/\{\{[^}]*\}\}/g, "").trim() };
+}
+const pairOf = (raw: string | undefined): [number, number] | null => {
+  const m = clean(raw ?? "").replace(/\[\[[^\]|]*\|/g, "").match(/(\d+)\s*[–—-]\s*(\d+)/);
+  return m ? [Number(m[1]), Number(m[2])] : null;
+};
+const IGNORED_HEADINGS = /^(match(es)?( details| summary)?|details|summary|road to the final|background|venue|teams|qualified teams|officials|format|results?|overview|fixtures?|bracket|report|first leg|second leg|replay|notes|references)$/i;
+
+function boxes(text: string, defaultRound: string): Box[] {
+  const out: Box[] = [];
+  const headings = [...text.matchAll(/^(={2,5})\s*(.+?)\s*\1\s*$/gm)].map((h) => ({ at: h.index!, name: h[2].replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1").replace(/'''?/g, "").trim() }));
+  const starts = [...text.matchAll(/\{\{\s*foot ?ball ?box[^|}\n]*/gi)];
+  for (const s of starts) {
+    let depth = 0, end = -1;
+    for (let i = s.index!; i < text.length - 1; i++) {
+      const two = text.slice(i, i + 2);
+      if (two === "{{") { depth++; i++; } else if (two === "}}") { depth--; i++; if (depth === 0) { end = i + 1; break; } }
+    }
+    if (end < 0) continue;
+    const p = params(text.slice(s.index! + 2, end - 2));
+    if (!p.has("team1") || !p.has("team2")) continue;
+    const before = headings.filter((h) => h.at < s.index!);
+    const leg = /second leg/i.test(before.at(-1)?.name ?? "") ? 2 : /first leg/i.test(before.at(-1)?.name ?? "") ? 1 : null;
+    const named = clean(p.get("round") ?? "").replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1");
+    const round = named || [...before].reverse().find((h) => !IGNORED_HEADINGS.test(h.name))?.name || defaultRound;
+    const scoreRaw = p.get("score") ?? "";
+    out.push({
+      date: parseDate(p.get("date") ?? ""), home: parseTeam(p.get("team1")!), away: parseTeam(p.get("team2")!), score: pairOf(scoreRaw),
+      aet: /^(y|yes|true|1)/i.test(clean(p.get("aet") ?? "")) || /a\.e\.t|\{\{\s*aet/i.test(scoreRaw), pens: pairOf(p.get("penaltyscore")),
+      round: /^(match(es)?|details)$/i.test(round) ? defaultRound : round.slice(0, 80), leg, venue: clean(p.get("stadium") ?? "").replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1").replace(/\{\{[^}]*\}\}/g, "").trim().slice(0, 120) || null,
+    });
+  }
+  return out;
+}
+
+runJob("wiki-matches", SOURCE, async () => {
+  const stats = { editions: 0, matches: 0, noArticle: 0, skippedHeld: 0, unmatchedTeams: 0, clubsCreated: 0, winnerMismatch: 0 };
+  const teams = await selectAll<{ id: number; kind: string; slug: string; name: string; wikidata_id: string | null; country_id: number | null }>("teams", "id, kind, slug, name, wikidata_id, country_id");
+  const byItem = new Map(teams.filter((t) => t.kind === "club" && t.wikidata_id).map((t) => [t.wikidata_id!, t.id]));
+  const slugs = new Set(teams.filter((t) => t.kind === "club").map((t) => t.slug));
+
+  for (const [slug, config] of Object.entries(CONFIG)) {
+    if (!ONLY || !ONLY.split(",").includes(slug)) continue;
+    const { data: competition } = await db().from("competitions").select("id").eq("slug", slug).single();
+    if (!competition) continue;
+    const seasons = ((await db().from("seasons").select("id, slug, start_year, end_year, winner_team_id, runner_up_team_id, detail_level").eq("competition_id", competition.id).order("start_year")).data ?? []) as Season[];
+    for (const season of seasons) {
+      if (season.start_year < FROM || season.start_year > TO) continue;
+      const { count: held } = await db().from("matches").select("id", { count: "exact", head: true }).eq("season_id", season.id).neq("source", SOURCE);
+      if (held) { stats.skippedHeld++; continue; }
+      let found: Box[] = [], used = "";
+      for (const title of config.titles(season)) {
+        const text = await wikitext(title);
+        if (!text) continue;
+        // A two-year title must really be about this edition: the first candidate for a super cup can be the year before.
+        found = boxes(text, config.defaultRound).filter((b) => b.date && b.score && Number(b.date.slice(0, 4)) >= season.start_year - 1 && Number(b.date.slice(0, 4)) <= season.end_year + 1);
+        if (found.length) { used = title; break; }
+      }
+      if (!found.length) { stats.noArticle++; console.log(`${slug} ${season.slug}: no match boxes found`); continue; }
+
+      const items = await itemsOf([...new Set(found.flatMap((b) => [b.home.title, b.away.title]).filter((t): t is string => Boolean(t)))]);
+      const teamId = async (side: { title: string | null; label: string }): Promise<number | null> => {
+        const q = side.title ? items.get(side.title) : undefined;
+        if (q && byItem.has(q)) return byItem.get(q)!;
+        if (!q || !config.countryId) return null;
+        // A club we hold without a Wikidata item, under the same name in the same country.
+        const same = teams.find((t) => t.kind === "club" && !t.wikidata_id && t.country_id === config.countryId && (slugify(t.name) === slugify(side.label) || slugify(t.name) === slugify(side.title!)));
+        if (same) { if (!process.argv.includes("--dry-run")) await db().from("teams").update({ wikidata_id: q }).eq("id", same.id); same.wikidata_id = q; byItem.set(q, same.id); return same.id; }
+        if (process.argv.includes("--dry-run")) { stats.clubsCreated++; byItem.set(q, -stats.clubsCreated); return byItem.get(q)!; }
+        let teamSlug = slugify(side.label);
+        if (!teamSlug || slugs.has(teamSlug)) teamSlug = `${teamSlug || "club"}-${q.toLowerCase()}`;
+        const { data, error } = await db().from("teams").insert({ kind: "club", slug: teamSlug, name: side.label, official_name: side.title, country_id: config.countryId, detail_level: "basic", gradable: false, wikidata_id: q, source: SOURCE }).select("id").single();
+        if (error) throw new Error(`insert club ${side.label}: ${error.message}`);
+        slugs.add(teamSlug); byItem.set(q, data.id as number); stats.clubsCreated++;
+        return data.id as number;
+      };
+
+      const rows: Record<string, unknown>[] = [];
+      let unmatched = 0;
+      for (const b of found) {
+        const home = await teamId(b.home), away = await teamId(b.away);
+        if (home === null || away === null) { unmatched++; console.log(`  ${slug} ${season.slug}: no team for ${home === null ? b.home.label : b.away.label}`); continue; }
+        rows.push({
+          season_id: season.id, round: b.round, leg: b.leg, match_date: b.date, home_team_id: home, away_team_id: away, status: "finished", home_score: b.score![0], away_score: b.score![1],
+          home_score_et: b.aet ? b.score![0] : null, away_score_et: b.aet ? b.score![1] : null, home_pens: b.pens?.[0] ?? null, away_pens: b.pens?.[1] ?? null, venue: b.venue, source: SOURCE, source_key: `wp/${slug}/${season.slug}/${b.date}/${home}-${away}`,
+        });
+      }
+      stats.unmatchedTeams += unmatched;
+      const unique = [...new Map(rows.map((r) => [r.source_key as string, r])).values()];
+      if (!unique.length) continue;
+
+      // The last match decides the edition: it must involve the recorded winner, or the article is the wrong one.
+      const last = [...unique].sort((a, b) => String(a.match_date).localeCompare(String(b.match_date))).at(-1)!;
+      if (season.winner_team_id && last.home_team_id !== season.winner_team_id && last.away_team_id !== season.winner_team_id) { stats.winnerMismatch++; console.log(`${slug} ${season.slug}: last match in "${used}" does not involve the recorded winner; left out`); continue; }
+
+      const stageNames = [...new Set(unique.map((r) => r.round as string))];
+      await upsert("stages", stageNames.map((name, i) => ({ season_id: season.id, slug: slugify(name), name, kind: /group/i.test(name) ? "group" : "knockout", sort_order: i + 1 })), "season_id,slug");
+      const { data: stageRows } = process.argv.includes("--dry-run") ? { data: [] as { id: number; slug: string }[] } : await db().from("stages").select("id, slug").eq("season_id", season.id);
+      for (const r of unique) r.stage_id = (stageRows ?? []).find((s) => s.slug === slugify(r.round as string))?.id ?? null;
+      stats.matches += await upsert("matches", unique, "source,source_key");
+      stats.editions++;
+
+      const dates = unique.map((r) => String(r.match_date)).sort();
+      const patch: Record<string, unknown> = { start_date: dates[0], end_date: dates.at(-1) };
+      if (config.complete && unmatched === 0) patch.detail_level = "full";
+      if (season.winner_team_id && !season.runner_up_team_id) {
+        const other = last.home_team_id === season.winner_team_id ? last.away_team_id : last.home_team_id;
+        if (/final/i.test(String(last.round)) || stageNames.length === 1) patch.runner_up_team_id = other;
+      }
+      if (!process.argv.includes("--dry-run")) await db().from("seasons").update(patch).eq("id", season.id);
+      console.log(`${slug} ${season.slug}: ${unique.length} matches from "${used}"${unmatched ? `, ${unmatched} left out` : ""}`);
+    }
+  }
+  return stats;
+});

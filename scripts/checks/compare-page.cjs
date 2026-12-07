@@ -55,8 +55,8 @@ async function record(p) {
   // Every competition filter on a national-team and a player comparison: count, results and rows agree.
   for (const [path, word] of [
     ["/en/compare/national-teams/brazil-vs-argentina", "recorded matches"],
-    ["/es/compare/players/lionel-messi-vs-cristiano-ronaldo", "entre sus equipos"],
-    ["/en/compare/players/lionel-messi-vs-cristiano-ronaldo", "between their teams"],
+    ["/es/compare/players/lionel-messi-vs-cristiano-ronaldo", "partidos registrados"],
+    ["/en/compare/players/lionel-messi-vs-cristiano-ronaldo", "recorded matches"],
   ]) {
     await open(p, base + path);
     const full = await record(p);

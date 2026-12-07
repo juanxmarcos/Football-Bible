@@ -252,8 +252,8 @@ export default async function MatchupPage({ params }: Props) {
       <p className="mt-3"><Link href={`${urls.lists(lang, segment)}?items=${comparison.entities.map((e) => e.slug).join(".")}`} className="inline-flex items-center gap-2 rounded-full border border-accent px-4 py-2 text-sm font-semibold text-accent hover:bg-accent hover:text-on-accent">{t.lists.fromComparison} <span aria-hidden="true">→</span></Link></p>
       {h2h && (
         <section className="mt-8" aria-labelledby="head-to-head">
-          <h2 id="head-to-head" tabIndex={-1} className="display mb-1 scroll-mt-32 text-2xl">{comparison.type === "player" ? t.compareRows.sectionTeamsMeetings : t.compareRows.sectionH2h}</h2>
-          <p className="mb-3 max-w-3xl text-xs leading-relaxed text-muted">{comparison.type === "player" ? t.compareRows.h2hPeopleNote : comparison.type === "manager" ? t.compareRows.h2hManagersNote : comparison.type === "national_team" ? t.compareRows.h2hNationalNote : t.compareRows.h2hNote}</p>
+          <h2 id="head-to-head" tabIndex={-1} className="display mb-1 scroll-mt-32 text-2xl">{comparison.type === "player" && !h2h.verified ? t.compareRows.sectionTeamsMeetings : t.compareRows.sectionH2h}</h2>
+          <p className="mb-3 max-w-3xl text-xs leading-relaxed text-muted" data-h2h-verified={h2h.verified ? h2h.verified.listed : undefined}>{h2h.verified ? <>{t.compareRows.h2hVerifiedNote(h2h.verified.listed, h2h.played, formatDate(h2h.verified.checked, lang))} <a href={h2h.verified.source.url} rel="noopener" className="text-accent underline underline-offset-2">{h2h.verified.source.name}</a></> : comparison.type === "player" ? t.compareRows.h2hPeopleNote : comparison.type === "manager" ? t.compareRows.h2hManagersNote : comparison.type === "national_team" ? t.compareRows.h2hNationalNote : t.compareRows.h2hNote}</p>
           {h2h.played === 0 && h2h.uncertain.length === 0 ? (
             <p className="card p-4 text-sm text-muted">{t.compareRows.h2hNone}</p>
           ) : (
