@@ -96,7 +96,28 @@ async function itemsOf(all: string[]): Promise<Map<string, string>> {
   return out;
 }
 
-type Box = { date: string | null; home: { title: string | null; label: string }; away: { title: string | null; label: string }; score: [number, number] | null; aet: boolean; pens: [number, number] | null; round: string; leg: number | null; venue: string | null };
+type Scorer = { home: boolean; title: string | null; name: string; minute: number | null; added: number | null; kind: "goal" | "penalty" | "own_goal" };
+/** Scorers of one side, as the match box lists them: a name, then {{goal|minute|note|minute|note…}}. */
+function scorers(raw: string | undefined, home: boolean): Scorer[] {
+  const out: Scorer[] = [];
+  for (const entry of clean(raw ?? "").split(/<br\s*\/?>|\n\*|\{\{\s*(?:ubl|unbulleted list|plainlist)\s*\|/i)) {
+    const tpl = entry.match(/\{\{\s*goal\s*\|([^}]*)\}\}/i);
+    if (!tpl) continue;
+    const who = parseTeam(entry.slice(0, tpl.index));
+    const name = who.label.replace(/^[\s*|]+|[\s*|]+$/g, "").trim();
+    if (!name || name.length > 60) continue;
+    const parts = tpl[1].split("|").map((x) => x.trim());
+    for (let i = 0; i < parts.length; i += 2) {
+      const m = parts[i].match(/^(\d+)(?:\+(\d+))?/);
+      if (!m) continue;
+      const note = (parts[i + 1] ?? "").toLowerCase();
+      out.push({ home, title: who.title, name, minute: Number(m[1]), added: m[2] ? Number(m[2]) : null, kind: /o\.?g/.test(note) ? "own_goal" : /pen/.test(note) ? "penalty" : "goal" });
+    }
+  }
+  return out;
+}
+
+type Box = { goals: Scorer[]; date: string | null; home: { title: string | null; label: string }; away: { title: string | null; label: string }; score: [number, number] | null; aet: boolean; pens: [number, number] | null; round: string; leg: number | null; venue: string | null };
 
 /** Splits template source at the bars that separate its parameters, leaving nested templates and links whole. */
 function params(body: string): Map<string, string> {
@@ -156,6 +177,7 @@ function boxes(text: string, defaultRound: string): Box[] {
     const round = named || [...before].reverse().find((h) => !IGNORED_HEADINGS.test(h.name))?.name || defaultRound;
     const scoreRaw = p.get("score") ?? "";
     out.push({
+      goals: [...scorers(p.get("goals1"), true), ...scorers(p.get("goals2"), false)],
       date: parseDate(p.get("date") ?? ""), home: parseTeam(p.get("team1")!), away: parseTeam(p.get("team2")!), score: pairOf(scoreRaw),
       aet: /^(y|yes|true|1)/i.test(clean(p.get("aet") ?? "")) || /a\.e\.t|\{\{\s*aet/i.test(scoreRaw), pens: pairOf(p.get("penaltyscore")),
       round: /^(match(es)?|details)$/i.test(round) ? defaultRound : round.slice(0, 80), leg, venue: clean(p.get("stadium") ?? "").replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1").replace(/\{\{[^}]*\}\}/g, "").trim().slice(0, 120) || null,
@@ -165,9 +187,10 @@ function boxes(text: string, defaultRound: string): Box[] {
 }
 
 runJob("wiki-matches", SOURCE, async () => {
-  const stats = { editions: 0, matches: 0, noArticle: 0, skippedHeld: 0, unmatchedTeams: 0, clubsCreated: 0, winnerMismatch: 0 };
+  const stats = { goals: 0, goalsLinked: 0, editions: 0, matches: 0, noArticle: 0, skippedHeld: 0, unmatchedTeams: 0, clubsCreated: 0, winnerMismatch: 0 };
   const teams = await selectAll<{ id: number; kind: string; slug: string; name: string; wikidata_id: string | null; country_id: number | null }>("teams", "id, kind, slug, name, wikidata_id, country_id");
   const byItem = new Map(teams.filter((t) => t.kind === "club" && t.wikidata_id).map((t) => [t.wikidata_id!, t.id]));
+  const personByArticle = new Map((await selectAll<{ id: number; wikipedia_en: string | null }>("people", "id, wikipedia_en")).filter((p) => p.wikipedia_en).map((p) => [p.wikipedia_en!.replace(/_/g, " "), p.id]));
   const slugs = new Set(teams.filter((t) => t.kind === "club").map((t) => t.slug));
 
   for (const [slug, config] of Object.entries(CONFIG)) {
@@ -223,10 +246,14 @@ runJob("wiki-matches", SOURCE, async () => {
       };
 
       const rows: Record<string, unknown>[] = [];
+      const goalsOf = new Map<string, { team: number; g: Scorer }[]>();
       let unmatched = 0;
       for (const b of found) {
         const home = await teamId(b.home), away = await teamId(b.away);
         if (home === null || away === null) { unmatched++; console.log(`  ${slug} ${season.slug}: no team for ${home === null ? b.home.label : b.away.label}`); continue; }
+        const key = `wp/${slug}/${season.slug}/${b.date}/${home}-${away}`;
+        // A box whose scorers do not add up to its score is left without scorers, never with a partial list.
+        if (b.goals.length === b.score![0] + b.score![1] && b.goals.filter((g) => g.home).length === b.score![0]) goalsOf.set(key, b.goals.map((g) => ({ team: g.home ? home : away, g })));
         rows.push({
           season_id: season.id, round: b.round, leg: b.leg, match_date: b.date, home_team_id: home, away_team_id: away, status: "finished", home_score: b.score![0], away_score: b.score![1],
           home_score_et: b.aet ? b.score![0] : null, away_score_et: b.aet ? b.score![1] : null, home_pens: b.pens?.[0] ?? null, away_pens: b.pens?.[1] ?? null, venue: b.venue, source: SOURCE, source_key: `wp/${slug}/${season.slug}/${b.date}/${home}-${away}`,
@@ -246,6 +273,15 @@ runJob("wiki-matches", SOURCE, async () => {
       for (const r of unique) r.stage_id = (stageRows ?? []).find((s) => s.slug === slugify(r.round as string))?.id ?? null;
       stats.matches += await upsert("matches", unique, "source,source_key");
       stats.editions++;
+      // Scorers, for matches that have none yet. Players are matched by the article their name links to.
+      if (goalsOf.size && !process.argv.includes("--dry-run")) {
+        const stored = ((await db().from("matches").select("id, source_key").eq("season_id", season.id).eq("source", SOURCE).limit(2000)).data ?? []) as { id: number; source_key: string }[];
+        const has = new Set<number>();
+        for (let i = 0; i < stored.length; i += 150) for (const g of ((await db().from("match_goals").select("match_id").in("match_id", stored.slice(i, i + 150).map((m) => m.id)).limit(5000)).data ?? []) as { match_id: number }[]) has.add(g.match_id);
+        const goalRows = stored.filter((m) => !has.has(m.id) && goalsOf.has(m.source_key)).flatMap((m) => goalsOf.get(m.source_key)!.map(({ team, g }) => ({ match_id: m.id, team_id: team, person_id: (g.title && personByArticle.get(g.title)) ?? null, player_name: g.name, minute: g.minute, added_minute: g.added, kind: g.kind })));
+        for (let i = 0; i < goalRows.length; i += 500) { const { error } = await db().from("match_goals").insert(goalRows.slice(i, i + 500)); if (error) throw new Error(`match_goals: ${error.message}`); }
+        stats.goals += goalRows.length; stats.goalsLinked += goalRows.filter((r) => r.person_id).length;
+      }
 
       const dates = unique.map((r) => String(r.match_date)).sort();
       const patch: Record<string, unknown> = { start_date: dates[0], end_date: dates.at(-1) };
