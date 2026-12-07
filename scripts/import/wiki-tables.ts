@@ -95,7 +95,11 @@ runJob("wiki-tables", SOURCE, async () => {
         if (!text) continue;
         found = tables(text);
         const raw = ["winners", "champions", "champion", "winner"].map((k) => text.match(new RegExp(`^\\s*\\|\\s*${k}\\s*=[ \\t]*(\\S.*)$`, "mi"))?.[1]).find(Boolean);
-        named = raw ? parseTeam(clean(raw)).title : null;
+        // Older articles leave the box empty and say it in a sentence: "[[Club]] won the championship", "won by [[Club]]".
+        const prose = clean(text);
+        const said = prose.match(/\[\[([^\]|#]+)(?:\|[^\]]*)?\]\] (?:won|were crowned|became|retained|claimed|secured) (?:the |their |its |a )?(?:[\w-]+ )?(?:[\w-]+ )?(?:championship|title|league|champions)/i)?.[1]
+          ?? prose.match(/(?:championship|title|league) was won by \[\[([^\]|#]+)/i)?.[1];
+        named = raw ? parseTeam(clean(raw)).title : said?.trim() ?? null;
         break;
       }
       if (!found) { stats.noArticle++; console.log(`${slug} ${season.slug}: no article`); continue; }
@@ -121,7 +125,12 @@ runJob("wiki-tables", SOURCE, async () => {
           let teamSlug = slugify(row.label);
           if (!teamSlug || slugs.has(teamSlug)) teamSlug = `${teamSlug || "club"}-${q.toLowerCase()}`;
           const { data: made, error } = await db().from("teams").insert({ kind: "club", slug: teamSlug, name: row.label, official_name: row.title, country_id: countryId, detail_level: "basic", gradable: false, wikidata_id: q, source: SOURCE }).select("id").single();
-          if (error) throw new Error(`insert club ${row.label}: ${error.message}`);
+          if (error) {
+            // Added by another import since this one started, or held as something other than a club.
+            const { data: there } = await db().from("teams").select("id, kind").eq("wikidata_id", q).maybeSingle();
+            if (there?.kind === "club") { byItem.set(q, there.id as number); ids.push(there.id as number); continue; }
+            ids.push(null); continue;
+          }
           slugs.add(teamSlug); byItem.set(q, made.id as number); stats.clubsCreated++; ids.push(made.id as number);
         }
         const missing = table.rows.filter((_, i) => ids[i] === null);
