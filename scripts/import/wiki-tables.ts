@@ -3,6 +3,7 @@
  * Each season's Wikipedia article (CC BY-SA) carries the table as a "Sports table"; this reads it, matches the
  * clubs by their Wikidata items and stores the table. A table is kept only when its top club is the champion
  * already on record for that season, so a group table or a lower division is never mistaken for the final one.
+ * Italy before 1929 is left out: its titles were settled by regional rounds and a national final, not one table.
  * Seasons that already have a table are left alone. Safe to run again.
  * Usage: npm run import:wiki-tables -- [--only=primeira-liga] [--from=1934] [--to=1993] [--dry-run]
  */
@@ -19,7 +20,6 @@ const TITLES: Record<string, (s: Season) => string[]> = {
   "primeira-liga": (s) => span(s).flatMap((y) => [`${y} Primeira Divisão`, `${y} Campeonato da Liga`, `${y} Primeira Liga`]),
   brasileirao: (s) => [`${s.start_year} Campeonato Brasileiro Série A`, `${s.start_year} Torneio Roberto Gomes Pedrosa`, `${s.start_year} Campeonato Nacional de Clubes`, `${s.start_year} Copa Brasil`],
   eredivisie: (s) => span(s).flatMap((y) => [`${y} Netherlands Football League Championship`, `${y} Eredivisie`]),
-  "serie-a": (s) => span(s).flatMap((y) => [`${y} Serie A`, `${y} Divisione Nazionale`, `${y} Prima Divisione`, `${y} Prima Categoria`]),
   "ligue-1": (s) => span(s).flatMap((y) => [`${y} French Division 1`, `${y} Ligue 1`]),
 };
 /** Headings under which an article with several tables keeps the one that decided the title. */
@@ -103,7 +103,14 @@ runJob("wiki-tables", SOURCE, async () => {
         }
         const missing = table.rows.filter((_, i) => ids[i] === null);
         if (missing.length || new Set(ids).size !== ids.length) { stats.unmatchedTeams += missing.length; console.log(`${slug} ${season.slug}: left out, clubs not identified: ${missing.map((r) => r.label).join(", ") || "a club listed twice"}`); written = true; break; }
-        const rows = table.rows.map((r, i) => ({ season_id: season.id, stage_id: null, team_id: ids[i], position: i + 1, played: r.won + r.drawn + r.lost, won: r.won, drawn: r.drawn, lost: r.lost, goals_for: r.gf, goals_against: r.ga, points: r.points, points_deducted: r.deducted, source: SOURCE }));
+        // A play-off or final-phase table is kept under that name, so it is not shown as a whole-season league table.
+        let stageId: number | null = null;
+        if (/play-?off|phase|round|group|stage|competition/i.test(table.heading) && !DRY) {
+          const { data: stage, error } = await db().from("stages").upsert({ season_id: season.id, slug: slugify(table.heading), name: table.heading, kind: "group", sort_order: 1 }, { onConflict: "season_id,slug" }).select("id").single();
+          if (error) throw new Error(`stage ${slug} ${season.slug}: ${error.message}`);
+          stageId = stage.id as number;
+        }
+        const rows = table.rows.map((r, i) => ({ season_id: season.id, stage_id: stageId, team_id: ids[i], position: i + 1, played: r.won + r.drawn + r.lost, won: r.won, drawn: r.drawn, lost: r.lost, goals_for: r.gf, goals_against: r.ga, points: r.points, points_deducted: r.deducted, source: SOURCE }));
         if (!DRY) {
           const { error } = await db().from("standings").insert(rows);
           if (error) throw new Error(`standings ${slug} ${season.slug}: ${error.message}`);
