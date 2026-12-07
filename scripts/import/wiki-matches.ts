@@ -242,7 +242,10 @@ runJob("wiki-matches", SOURCE, async () => {
         if (same) { if (!process.argv.includes("--dry-run")) await db().from("teams").update({ wikidata_id: q }).eq("id", same.id); same.wikidata_id = q; byItem.set(q, same.id); return same.id; }
         if (process.argv.includes("--dry-run")) { stats.clubsCreated++; byItem.set(q, -stats.clubsCreated); return byItem.get(q)!; }
         let teamSlug = slugify(side.label);
-        if (!teamSlug || slugs.has(teamSlug)) teamSlug = `${teamSlug || "club"}-${q.toLowerCase()}`;
+        // A club added by another import since this one started: the same name and no Wikidata item yet means the same club.
+        const { data: there } = await db().from("teams").select("id, name, wikidata_id").eq("kind", "club").eq("slug", teamSlug || "-").maybeSingle();
+        if (there && !there.wikidata_id && slugify(there.name as string) === teamSlug) { await db().from("teams").update({ wikidata_id: q }).eq("id", there.id); byItem.set(q, there.id as number); slugs.add(teamSlug); return there.id as number; }
+        if (!teamSlug || slugs.has(teamSlug) || there) teamSlug = `${teamSlug || "club"}-${q.toLowerCase()}`;
         const { data, error } = await db().from("teams").insert({ kind: "club", slug: teamSlug, name: side.label, official_name: side.title, country_id: config.countryId ?? null, detail_level: "basic", gradable: false, wikidata_id: q, source: SOURCE }).select("id").single();
         if (error) throw new Error(`insert club ${side.label}: ${error.message}`);
         slugs.add(teamSlug); byItem.set(q, data.id as number); stats.clubsCreated++;
@@ -271,7 +274,7 @@ runJob("wiki-matches", SOURCE, async () => {
       const last = [...unique].sort((a, b) => String(a.match_date).localeCompare(String(b.match_date))).at(-1)!;
       if (season.winner_team_id && last.home_team_id !== season.winner_team_id && last.away_team_id !== season.winner_team_id) { stats.winnerMismatch++; console.log(`${slug} ${season.slug}: last match in "${used}" does not involve the recorded winner; left out`); continue; }
 
-      const stageNames = [...new Set(unique.map((r) => r.round as string))];
+      const stageNames = [...new Map(unique.map((r) => [slugify(r.round as string), r.round as string])).values()];
       await upsert("stages", stageNames.map((name, i) => ({ season_id: season.id, slug: slugify(name), name, kind: /group/i.test(name) ? "group" : "knockout", sort_order: i + 1 })), "season_id,slug");
       const { data: stageRows } = process.argv.includes("--dry-run") ? { data: [] as { id: number; slug: string }[] } : await db().from("stages").select("id, slug").eq("season_id", season.id);
       for (const r of unique) r.stage_id = (stageRows ?? []).find((s) => s.slug === slugify(r.round as string))?.id ?? null;
