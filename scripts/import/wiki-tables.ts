@@ -14,14 +14,23 @@ import { clean, itemsOf, params, parseTeam, wikitext } from "./lib/wikibox";
 const SOURCE = "wikipedia";
 const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=")[1];
 const ONLY = arg("only")?.split(","), FROM = Number(arg("from") ?? 0), TO = Number(arg("to") ?? 9999), DRY = process.argv.includes("--dry-run");
-type Season = { id: number; slug: string; start_year: number; end_year: number; winner_team_id: number | null; runner_up_team_id: number | null };
+type Season = { id: number; slug: string; start_year: number; end_year: number; winner_team_id: number | null; runner_up_team_id: number | null; fresh?: boolean };
 const span = (s: Season) => [`${s.start_year}–${String(s.end_year).slice(2)}`, ...(s.end_year % 100 === 0 ? [`${s.start_year}–${s.end_year}`] : [])];
 const TITLES: Record<string, (s: Season) => string[]> = {
   "primeira-liga": (s) => span(s).flatMap((y) => [`${y} Primeira Divisão`, `${y} Campeonato da Liga`, `${y} Primeira Liga`]),
   brasileirao: (s) => [`${s.start_year} Campeonato Brasileiro Série A`, `${s.start_year} Torneio Roberto Gomes Pedrosa`, `${s.start_year} Campeonato Nacional de Clubes`, `${s.start_year} Copa Brasil`],
   eredivisie: (s) => span(s).flatMap((y) => [`${y} Netherlands Football League Championship`, `${y} Eredivisie`]),
+  "scottish-premiership": (s) => span(s).flatMap((y) => [`${y} Scottish Premier Division`, `${y} Scottish Division One`, `${y} Scottish Football League`]),
+  "belgian-pro-league": (s) => span(s).flatMap((y) => [`${y} Belgian First Division`]),
+  "super-lig": (s) => span(s).flatMap((y) => [`${y} 1.Lig`, `${y} Milli Lig`, `${y} Süper Lig`]),
+  "super-league-greece": (s) => span(s).flatMap((y) => [`${y} Alpha Ethniki`]),
   "ligue-1": (s) => span(s).flatMap((y) => [`${y} French Division 1`, `${y} Ligue 1`]),
 };
+/**
+ * Leagues whose earlier seasons we do not hold at all: first and last starting year to add. A season is added
+ * only when the champion named in the article's summary box is the club at the top of its one league table.
+ */
+const ADD: Record<string, [number, number]> = { "scottish-premiership": [1890, 1993], "belgian-pro-league": [1895, 1994], "super-lig": [1959, 1993], "super-league-greece": [1959, 1993] };
 /** Headings under which an article with several tables keeps the one that decided the title. */
 const FINAL = /^(final (standings|table|classification|round|stage|group|phase)|league (table|standings)|table|standings|overall (table|standings)|(national )?championship (play-?offs?|round|group|stage)|champions'? (competition|play-?off|group)|classification|aggregate table)$/i;
 
@@ -57,7 +66,7 @@ function tables(text: string): { heading: string; rows: Row[] }[] {
 }
 
 runJob("wiki-tables", SOURCE, async () => {
-  const stats = { seasons: 0, tables: 0, rows: 0, runnersUp: 0, noArticle: 0, noTable: 0, notChampion: 0, unmatchedTeams: 0, clubsCreated: 0 };
+  const stats = { added: 0, seasons: 0, tables: 0, rows: 0, runnersUp: 0, noArticle: 0, noTable: 0, notChampion: 0, unmatchedTeams: 0, clubsCreated: 0 };
   const teams = await selectAll<{ id: number; kind: string; slug: string; name: string; wikidata_id: string | null; country_id: number | null }>("teams", "id, kind, slug, name, wikidata_id, country_id");
   const byItem = new Map(teams.filter((t) => t.kind === "club" && t.wikidata_id).map((t) => [t.wikidata_id!, t.id]));
   const slugs = new Set(teams.filter((t) => t.kind === "club").map((t) => t.slug));
@@ -68,15 +77,26 @@ runJob("wiki-tables", SOURCE, async () => {
     if (!competition) continue;
     const countryId = competition.country_id as number | null;
     const { data } = await db().from("seasons").select("id, slug, start_year, end_year, winner_team_id, runner_up_team_id").eq("competition_id", competition.id).gte("start_year", FROM).lte("start_year", TO).order("start_year");
-    for (const season of (data ?? []) as Season[]) {
-      if (!season.winner_team_id) continue;
-      const { count } = await db().from("standings").select("team_id", { count: "exact", head: true }).eq("season_id", season.id);
-      if (count) continue;
+    const held = (data ?? []) as Season[];
+    const [addFrom, addTo] = ADD[slug] ?? [1, 0];
+    for (let y = Math.max(addFrom, FROM); y <= Math.min(addTo, TO); y++) if (!held.some((h) => h.start_year === y)) held.push({ id: 0, slug: `${y}-${String((y + 1) % 100).padStart(2, "0")}`, start_year: y, end_year: y + 1, winner_team_id: null, runner_up_team_id: null, fresh: true });
+    held.sort((a, b) => a.start_year - b.start_year);
+    for (const season of held) {
+      if (!season.winner_team_id && !season.fresh) continue;
+      if (!season.fresh) {
+        const { count } = await db().from("standings").select("team_id", { count: "exact", head: true }).eq("season_id", season.id);
+        if (count) continue;
+      }
       stats.seasons++;
       let found: { heading: string; rows: Row[] }[] | null = null;
+      let named: string | null = null;
       for (const title of titles(season)) {
         const text = await wikitext(title);
-        if (text) { found = tables(text); break; }
+        if (!text) continue;
+        found = tables(text);
+        const raw = ["winners", "champions", "champion", "winner"].map((k) => text.match(new RegExp(`^\\s*\\|\\s*${k}\\s*=[ \\t]*(\\S.*)$`, "mi"))?.[1]).find(Boolean);
+        named = raw ? parseTeam(clean(raw)).title : null;
+        break;
       }
       if (!found) { stats.noArticle++; console.log(`${slug} ${season.slug}: no article`); continue; }
       const candidates = found.length === 1 ? found : found.filter((t) => FINAL.test(t.heading)).reverse();
@@ -86,7 +106,10 @@ runJob("wiki-tables", SOURCE, async () => {
       for (const table of candidates) {
         const items = await itemsOf([...new Set(table.rows.map((r) => r.title).filter((t): t is string => Boolean(t)))]);
         const top = table.rows[0].title ? items.get(table.rows[0].title) : undefined;
-        if (!top || byItem.get(top) !== season.winner_team_id) continue;
+        if (season.fresh) {
+          const champion = named ? (await itemsOf([named])).get(named) : undefined;
+          if (!top || top !== champion || /play-?off|phase|round|group|stage|competition/i.test(table.heading)) continue;
+        } else if (!top || byItem.get(top) !== season.winner_team_id) continue;
         const ids: (number | null)[] = [];
         for (const row of table.rows) {
           const q = row.title ? items.get(row.title) : undefined;
@@ -103,6 +126,11 @@ runJob("wiki-tables", SOURCE, async () => {
         }
         const missing = table.rows.filter((_, i) => ids[i] === null);
         if (missing.length || new Set(ids).size !== ids.length) { stats.unmatchedTeams += missing.length; console.log(`${slug} ${season.slug}: left out, clubs not identified: ${missing.map((r) => r.label).join(", ") || "a club listed twice"}`); written = true; break; }
+        if (season.fresh && !DRY) {
+          const { data: made, error } = await db().from("seasons").insert({ competition_id: competition.id, slug: season.slug, label: `${season.start_year}/${String(season.end_year % 100).padStart(2, "0")}`, start_year: season.start_year, end_year: season.end_year, is_current: false, format: "league", detail_level: "summary", winner_team_id: ids[0], runner_up_team_id: ids[1], third_team_id: ids[2], source: SOURCE }).select("id").single();
+          if (error) throw new Error(`season ${slug} ${season.slug}: ${error.message}`);
+          season.id = made.id as number; season.runner_up_team_id = ids[1]; stats.added++;
+        }
         // A play-off or final-phase table is kept under that name, so it is not shown as a whole-season league table.
         let stageId: number | null = null;
         if (/play-?off|phase|round|group|stage|competition/i.test(table.heading) && !DRY) {
