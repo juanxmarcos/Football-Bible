@@ -44,12 +44,15 @@ async function record(p) {
     ok(f.text.includes(String(full.n)), `${lang} filtered view names the full record of ${full.n}`);
     ok(f.n >= 1 && f.n < full.n && f.n === f.sum && (f.more || f.rows === f.n), `${lang} filtered count, rows and results agree (${f.n}/${f.rows}/${f.sum})`);
     const decades = await p.$$eval("#head-to-head ~ div select option", (o) => o.map((x) => x.value).filter((v) => v !== "all"));
-    await p.selectOption(`${PANEL} select`, decades[decades.length - 1]);
+    // The Supercopa began in 1982, so the earliest decade on record has none of its matches.
+    const superCup = "Supercopa de España";
+    await p.click(`${PANEL} button:has-text("${superCup}")`);
+    await p.selectOption(`${PANEL} select`, [...decades].sort((x, y) => parseInt(x, 10) - parseInt(y, 10))[0]);
     const zero = await p.textContent('[data-h2h-count="0"]');
-    ok(zero.includes(zeroWord) && zero.includes(comp), `${lang} empty combination names its scope ("${zero.trim().slice(0, 70)}")`);
+    ok(zero.includes(zeroWord) && zero.includes(superCup), `${lang} empty combination names its scope ("${zero.trim().slice(0, 70)}")`);
     await p.click(`button:has-text("${clearWord}")`);
     const back = await record(p);
-    ok(back.n === full.n && !back.text.includes(comp), `${lang} clearing filters restores all ${full.n}`);
+    ok(back.n === full.n && !back.text.includes(comp) && !back.text.includes(superCup), `${lang} clearing filters restores all ${full.n}`);
   }
 
   // Every competition filter on a national-team and a player comparison: count, results and rows agree.
