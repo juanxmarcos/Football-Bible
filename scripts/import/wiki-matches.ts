@@ -26,26 +26,28 @@ type Config = {
   complete: boolean;
   /** Round name when the article has one match and no round heading. */
   defaultRound: string;
+  /** Articles about the final alone, read when the edition's own article leaves the final out. */
+  finals?: (s: Season) => string[];
   /** Country for clubs created from these articles; without it unknown clubs are skipped. */
   countryId?: number;
 };
 const span = (s: Season) => `${s.start_year}–${yy(s.end_year)}`;
 const CONFIG: Record<string, Config> = {
-  "supercopa-de-espana": { complete: true, defaultRound: "Final", titles: (s) => [`${s.start_year - 1}–${yy(s.start_year)} Supercopa de España`, `${s.start_year} Supercopa de España`] },
+  "supercopa-de-espana": { complete: true, defaultRound: "Final", finals: (s) => [`${s.start_year} Supercopa de España final`, `${s.start_year} Supercopa de España Final`], titles: (s) => [`${s.start_year - 1}–${yy(s.start_year)} Supercopa de España`, `${s.start_year} Supercopa de España`] },
   "uefa-super-cup": { complete: true, defaultRound: "Final", titles: (s) => [`${s.start_year} UEFA Super Cup`, `${s.start_year} European Super Cup`] },
   "community-shield": { complete: true, defaultRound: "Final", titles: (s) => [`${s.start_year} FA Community Shield`, `${s.start_year} FA Charity Shield`] },
   "supercoppa-italiana": { complete: true, defaultRound: "Final", titles: (s) => [`${s.start_year} Supercoppa Italiana`, `${span(s)} Supercoppa Italiana`, `${s.start_year - 1}–${yy(s.start_year)} Supercoppa Italiana`] },
   "trophee-des-champions": { complete: true, defaultRound: "Final", titles: (s) => [`${s.start_year} Trophée des Champions`, `${s.start_year} Challenge des Champions`] },
   "intercontinental-cup": { complete: true, defaultRound: "Final", titles: (s) => [`${s.start_year} Intercontinental Cup`] },
-  "club-world-cup": { complete: true, defaultRound: "Final", titles: (s) => [`${s.start_year} FIFA Club World Cup`, `${s.start_year} FIFA Club World Championship`] },
-  "copa-del-rey": { complete: false, defaultRound: "Final", countryId: 2, titles: (s) => (s.start_year === s.end_year ? [`${s.start_year} Copa del Rey`, `${s.start_year} Copa del Generalísimo`, `${s.start_year} Copa del Presidente de la República`] : [`${span(s)} Copa del Rey`, `${span(s)} Copa del Generalísimo`]) },
-  "coppa-italia": { complete: false, defaultRound: "Final", countryId: 3, titles: (s) => (s.start_year === s.end_year ? [`${s.start_year} Coppa Italia`] : [`${span(s)} Coppa Italia`]) },
-  "coupe-de-france": { complete: false, defaultRound: "Final", countryId: 5, titles: (s) => [`${span(s)} Coupe de France`] },
-  "dfb-pokal": { complete: false, defaultRound: "Final", countryId: 4, titles: (s) => [`${span(s)} DFB-Pokal`] },
-  "taca-de-portugal": { complete: false, defaultRound: "Final", countryId: 185, titles: (s) => [`${span(s)} Taça de Portugal`] },
-  "knvb-cup": { complete: false, defaultRound: "Final", countryId: 123, titles: (s) => [`${span(s)} KNVB Cup`] },
-  "cup-winners-cup": { complete: false, defaultRound: "Final", titles: (s) => [`${span(s)} European Cup Winners' Cup`, `${span(s)} UEFA Cup Winners' Cup`] },
-  "europa-league": { complete: false, defaultRound: "Final", titles: (s) => [`${span(s)} UEFA Europa League knockout phase`, `${span(s)} UEFA Europa League knockout stage`, `${span(s)} UEFA Cup knockout stage`, `${span(s)} UEFA Cup`] },
+  "club-world-cup": { complete: true, defaultRound: "Final", finals: (s) => [`${s.start_year} FIFA Club World Cup final`, `${s.start_year} FIFA Club World Cup Final`], titles: (s) => [`${s.start_year} FIFA Club World Cup`, `${s.start_year} FIFA Club World Championship`] },
+  "copa-del-rey": { complete: false, defaultRound: "Final", countryId: 2, finals: (s) => [`${s.end_year} Copa del Rey final`, `${s.end_year} Copa del Rey Final`, `${s.end_year} Copa del Generalísimo final`, `${s.end_year} Copa del Generalísimo Final`], titles: (s) => (s.start_year === s.end_year ? [`${s.start_year} Copa del Rey`, `${s.start_year} Copa del Generalísimo`, `${s.start_year} Copa del Presidente de la República`] : [`${span(s)} Copa del Rey`, `${span(s)} Copa del Generalísimo`]) },
+  "coppa-italia": { complete: false, defaultRound: "Final", countryId: 3, finals: (s) => [`${s.end_year} Coppa Italia final`, `${s.end_year} Coppa Italia Final`], titles: (s) => (s.start_year === s.end_year ? [`${s.start_year} Coppa Italia`] : [`${span(s)} Coppa Italia`]) },
+  "coupe-de-france": { complete: false, defaultRound: "Final", countryId: 5, finals: (s) => [`${s.end_year} Coupe de France final`, `${s.end_year} Coupe de France Final`], titles: (s) => [`${span(s)} Coupe de France`] },
+  "dfb-pokal": { complete: false, defaultRound: "Final", countryId: 4, finals: (s) => [`${s.end_year} DFB-Pokal final`, `${s.end_year} DFB-Pokal Final`], titles: (s) => [`${span(s)} DFB-Pokal`] },
+  "taca-de-portugal": { complete: false, defaultRound: "Final", countryId: 185, finals: (s) => [`${s.end_year} Taça de Portugal final`, `${s.end_year} Taça de Portugal Final`], titles: (s) => [`${span(s)} Taça de Portugal`] },
+  "knvb-cup": { complete: false, defaultRound: "Final", countryId: 123, finals: (s) => [`${s.end_year} KNVB Cup final`, `${s.end_year} KNVB Cup Final`], titles: (s) => [`${span(s)} KNVB Cup`] },
+  "cup-winners-cup": { complete: false, defaultRound: "Final", finals: (s) => [`${s.end_year} European Cup Winners' Cup final`, `${s.end_year} European Cup Winners' Cup Final`, `${s.end_year} UEFA Cup Winners' Cup final`, `${s.end_year} UEFA Cup Winners' Cup Final`], titles: (s) => [`${span(s)} European Cup Winners' Cup`, `${span(s)} UEFA Cup Winners' Cup`] },
+  "europa-league": { complete: false, defaultRound: "Final", finals: (s) => [`${s.end_year} UEFA Europa League final`, `${s.end_year} UEFA Europa League Final`, `${s.end_year} UEFA Cup final`, `${s.end_year} UEFA Cup Final`], titles: (s) => [`${span(s)} UEFA Europa League knockout phase`, `${span(s)} UEFA Europa League knockout stage`, `${span(s)} UEFA Cup knockout stage`, `${span(s)} UEFA Cup`] },
 };
 
 let lastCall = 0, lastRaw = 0;
@@ -130,7 +132,7 @@ function parseTeam(raw: string): { title: string | null; label: string } {
   return { title: null, label: v.replace(/\{\{[^}]*\}\}/g, "").trim() };
 }
 const pairOf = (raw: string | undefined): [number, number] | null => {
-  const m = clean(raw ?? "").replace(/\[\[[^\]|]*\|/g, "").match(/(\d+)\s*[–—-]\s*(\d+)/);
+  const m = clean(raw ?? "").replace(/\[\[[^\]|]*\|/g, "").match(/(\d+)\s*[–—−-]\s*(\d+)/);
   return m ? [Number(m[1]), Number(m[2])] : null;
 };
 const IGNORED_HEADINGS = /^(match(es)?( details| summary)?|details|summary|road to the final|background|venue|teams|qualified teams|officials|format|results?|overview|fixtures?|bracket|report|first leg|second leg|replay|notes|references)$/i;
@@ -150,7 +152,7 @@ function boxes(text: string, defaultRound: string): Box[] {
     if (!p.has("team1") || !p.has("team2")) continue;
     const before = headings.filter((h) => h.at < s.index!);
     const leg = /second leg/i.test(before.at(-1)?.name ?? "") ? 2 : /first leg/i.test(before.at(-1)?.name ?? "") ? 1 : null;
-    const named = clean(p.get("round") ?? "").replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1");
+    const named = clean(p.get("round") ?? "").replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1").replace(/^(match|game|tie)\s*\d+.*$/i, "");
     const round = named || [...before].reverse().find((h) => !IGNORED_HEADINGS.test(h.name))?.name || defaultRound;
     const scoreRaw = p.get("score") ?? "";
     out.push({
@@ -177,13 +179,29 @@ runJob("wiki-matches", SOURCE, async () => {
       if (season.start_year < FROM || season.start_year > TO) continue;
       const { count: held } = await db().from("matches").select("id", { count: "exact", head: true }).eq("season_id", season.id).neq("source", SOURCE);
       if (held) { stats.skippedHeld++; continue; }
-      let found: Box[] = [], used = "";
+      let found: Box[] = [], used = "", page = "";
       for (const title of config.titles(season)) {
         const text = await wikitext(title);
         if (!text) continue;
         // A two-year title must really be about this edition: the first candidate for a super cup can be the year before.
         found = boxes(text, config.defaultRound).filter((b) => b.date && b.score && Number(b.date.slice(0, 4)) >= season.start_year - 1 && Number(b.date.slice(0, 4)) <= season.end_year + 1);
-        if (found.length) { used = title; break; }
+        if (found.length) { used = title; page = text; break; }
+      }
+      // The final often has an article of its own and is left out of the edition's: read it when the winner is not in the last match held.
+      const inRange = (b: Box) => Boolean(b.date && b.score && Number(b.date.slice(0, 4)) >= season.start_year - 1 && Number(b.date.slice(0, 4)) <= season.end_year + 1);
+      const lastOf = (list: Box[]) => [...list].sort((a, b) => a.date!.localeCompare(b.date!)).at(-1);
+      const winnerItem = teams.find((t) => t.id === season.winner_team_id)?.wikidata_id;
+      if (config.finals && winnerItem) {
+        const probe = found.length ? await itemsOf([lastOf(found)!.home.title, lastOf(found)!.away.title].filter((t): t is string => Boolean(t))) : new Map<string, string>();
+        if (![...probe.values()].includes(winnerItem) || !found.some((b) => /^finals?$/i.test(b.round))) {
+          // An article placed whole inside this one ("{{:2014 Copa del Rey final}}") names the final's article exactly.
+          const placed = [...page.matchAll(/\{\{:([^}|]*final[^}|]*)\}\}/gi)].map((m) => m[1].trim());
+          for (const title of [...placed, ...config.finals(season)]) {
+            const text = await wikitext(title);
+            const extra = text ? boxes(text, "Final").filter(inRange).map((b) => ({ ...b, round: "Final" })) : [];
+            if (extra.length) { found = [...found, ...extra]; used = used ? `${used} + ${title}` : title; break; }
+          }
+        }
       }
       if (!found.length) { stats.noArticle++; console.log(`${slug} ${season.slug}: no match boxes found`); continue; }
 
