@@ -60,7 +60,7 @@ const CLUB_COUNTRIES: Record<string, string> = {
   RUS: "russia", UKR: "ukraine", TUR: "turkey", GRE: "greece", SUI: "switzerland", AUT: "austria", CZE: "czech republic", CRO: "croatia", SRB: "serbia", ROU: "romania", ROM: "romania", BLR: "belarus",
   CYP: "cyprus", ISR: "israel", KAZ: "kazakhstan", SWE: "sweden", DEN: "denmark", NOR: "norway", POL: "poland", BUL: "bulgaria", HUN: "hungary", SVN: "slovenia", SVK: "slovakia", SLO: "slovenia",
   AZE: "azerbaijan", MDA: "moldova", IRL: "ireland", FIN: "finland", ISL: "iceland", BIH: "bosnia and herzegovina", MKD: "north macedonia", ALB: "albania", MON: "monaco", SCG: "serbia",
-  YUG: "serbia", LVA: "latvia", LTU: "lithuania", EST: "estonia", GEO: "georgia", ARM: "armenia", LUX: "luxembourg", MLT: "malta", MNE: "montenegro", KOS: "kosovo",
+  USA: "united states", YUG: "serbia", LVA: "latvia", LTU: "lithuania", EST: "estonia", GEO: "georgia", ARM: "armenia", LUX: "luxembourg", MLT: "malta", MNE: "montenegro", KOS: "kosovo",
 };
 const CLUB_LANGUAGES = ["en", "de", "fr", "es", "it", "pt", "nl", "tr", "cs", "sk", "nb", "da", "sv", "pl", "el", "uk", "hr", "sr", "az", "hu", "ro", "ru"];
 const UK = new Set(["england", "scotland", "wales", "northern-ireland"]);
@@ -481,7 +481,8 @@ runJob("open-archive", "github-datasets", async () => {
   if (!only || only === "leagues") {
     const onlyLeague = process.argv.find((x) => x.startsWith("--league="))?.split("=")[1];
     const LEAGUE_FILES = [["england", "premier-league", "ENG", 1981], ["spain", "la-liga", "ESP", 1995], ["italy", "serie-a", "ITA", 1994], ["germany", "bundesliga", "GER", 1995], ["france", "ligue-1", "FRA", 1994],
-      ["holland", "eredivisie", "NED", 1995], ["portugal", "primeira-liga", "POR", 1995]] as const;
+      ["holland", "eredivisie", "NED", 1995], ["portugal", "primeira-liga", "POR", 1995],
+      ["scotland", "scottish-premiership", "SCO", 1994], ["belgium", "belgian-pro-league", "BEL", 1995], ["turkey", "super-lig", "TUR", 1987], ["greece", "super-league-greece", "GRE", 1992]] as const;
     for (const [file, slug, code, threeFrom] of LEAGUE_FILES.filter((l) => !onlyLeague || l[1] === onlyLeague)) {
       const rows = (await csv(`jalapic/engsoccerdata/master/data-raw/${file}.csv`)).filter((r) => Number(r.Season) >= FROM && String(r.tier) === "1" && (!r.round || r.round === "league" || r.round === "NA") && num(r.hgoal) !== null);
       for (const year of [...new Set(rows.map((r) => Number(r.Season)))].sort()) {
@@ -490,6 +491,24 @@ runJob("open-archive", "github-datasets", async () => {
           matches: rows.filter((r) => Number(r.Season) === year).map((r) => ({ date: r.Date, home: `${r.home} (${code})`, away: `${r.visitor} (${code})`, score: [num(r.hgoal)!, num(r.vgoal)!] as Pair, ht: pair(r.HT), stage: null, kind: null })),
         }, true);
       }
+    }
+  }
+
+  // ---------- Major League Soccer 2000-2016: regular season and play-offs ----------
+  //   npm run import:open-archive -- --only=mls
+  // Seasons before 2000 settled drawn matches by a shoot-out worth one point; they are left out until a table can say so.
+  if (only === "mls") {
+    const ROUNDS: Record<string, string> = { play_in: "Play-in round", conf_semi: "Conference semi-finals", conf_final: "Conference finals", mls_final: "Final" };
+    const rows = (await csv("jalapic/engsoccerdata/master/data-raw/mls.csv")).filter((r) => Number(r.Season) >= Math.max(FROM, 2000) && num(r.hgoal) !== null && (r.round === "regular" || ROUNDS[r.round]));
+    const both = (x: string, y: string): Pair | undefined => (num(x) !== null && num(y) !== null ? [num(x)!, num(y)!] : undefined);
+    for (const year of [...new Set(rows.map((r) => Number(r.Season)))].sort()) {
+      await importEdition({
+        competition: "mls", slug: String(year), label: String(year), startYear: year, endYear: year, format: "groups_knockout", winPoints: 3,
+        matches: rows.filter((r) => Number(r.Season) === year).map((r) => ({ date: r.Date, home: `${r.home} (USA)`, away: `${r.visitor} (USA)`, score: [num(r.hgoal)!, num(r.vgoal)!] as Pair,
+          et: r.round === "regular" ? undefined : both(r.hgoalaet, r.vgoalaet), pens: r.round === "regular" ? undefined : both(r.hpen, r.vpen),
+          stage: r.round === "regular" ? "Regular season" : ROUNDS[r.round], kind: r.round === "regular" ? ("group" as const) : ("knockout" as const) })),
+      }, true);
+      console.log(`open-archive: mls ${year}`);
     }
   }
 

@@ -1248,14 +1248,19 @@
     "Zenit St. Petersburg": "Q29108"
   },
   "scotland": {
+    "Aberdeen": "Q187326",
     "Aberdeen FC": "Q187326",
     "Celtic": "Q19593",
     "Celtic FC": "Q19593",
     "Dundee": "Q335483",
     "Dundee United": "Q192873",
+    "Falkirk": "Q219241",
     "Heart of Midlothian": "Q202093",
+    "Hearts": "Q202093",
+    "Hibernian": "Q192597",
     "Hibernian FC": "Q192597",
     "Kilmarnock": "Q210961",
+    "Motherwell": "Q216523",
     "Rangers": "Q19597",
     "Rangers FC": "Q19597"
   },
