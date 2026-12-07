@@ -88,7 +88,7 @@ export default async function MatchupPage({ params }: Props) {
         const bars = Boolean(row.better) && max > 0 && !(row.isGrade && row.isOverall);
         return (
           <tr key={row.label} className="border-b border-border last:border-0">
-            <th scope="row" className="sticky left-0 z-10 w-28 bg-surface px-3 py-2.5 text-left text-xs font-medium text-muted shadow-[1px_0_0_var(--border)] sm:w-52 sm:text-sm">{row.label}{row.scope && <span className="mt-0.5 block text-[10px] font-normal leading-snug sm:text-[11px]">{row.scope}</span>}{row.source && <span className="mt-0.5 block text-[10px] font-normal italic leading-snug sm:text-[11px]">{row.source}</span>}{row.unequal && <span className="mt-0.5 block text-[10px] font-normal leading-snug text-amber-700 dark:text-amber-400 sm:text-[11px]">{t.compareRows.unequalSample}</span>}</th>
+            <th scope="row" className="sticky left-0 z-10 w-28 bg-surface px-3 py-2.5 text-left text-xs font-medium text-muted shadow-[1px_0_0_var(--border)] sm:w-52 sm:text-sm">{row.display ?? row.label}{row.scope && <span className="mt-0.5 block text-[10px] font-normal leading-snug sm:text-[11px]">{row.scope}</span>}{row.source && <span className="mt-0.5 block text-[10px] font-normal italic leading-snug sm:text-[11px]">{row.source}</span>}{row.unequal && row.group !== "recent" && <span className="mt-0.5 block text-[10px] font-normal leading-snug text-amber-700 dark:text-amber-400 sm:text-[11px]">{t.compareRows.unequalSample}</span>}</th>
             {row.values.map((v, i) => (
               <td key={i} className="px-3 py-2.5 text-center align-middle" title={best.has(i) ? t.grades.best : undefined}>
                 {row.isGrade && row.isOverall ? <span className="inline-flex"><ScoreRing value={typeof v === "number" ? v : null} labels={comparison.labels} /></span>
@@ -185,7 +185,7 @@ export default async function MatchupPage({ params }: Props) {
   // Jump links, only to sections that are on the page.
   const jumps = [
     { href: "#grades", label: t.grades.jump.grades, on: comparison.grades.length > 0 }, { href: "#honours", label: t.grades.jump.honours, on: facts("honours").length > 0 },
-    { href: "#goals", label: t.grades.jump.goals, on: facts("output").length > 0 }, { href: "#profile", label: t.grades.jump.profile, on: facts("profile").length > 0 },
+    { href: "#goals", label: t.grades.jump.goals, on: facts("output").length > 0 || facts("recent").length > 0 }, { href: "#profile", label: t.grades.jump.profile, on: facts("profile").length > 0 },
     { href: "#head-to-head", label: t.grades.jump.meetings, on: Boolean(h2h) }, { href: "#rests-on", label: t.grades.jump.sources, on: true },
   ].filter((j) => j.on);
 
@@ -244,6 +244,7 @@ export default async function MatchupPage({ params }: Props) {
           {section("grades", t.grades.overall, comparison.grades)}
           {section("honours", t.compareRows.sectionHonours, facts("honours"), comparison.type === "player" || comparison.type === "manager" ? t.compareRows.honoursNote : undefined)}
           {section("goals", t.compareRows.sectionOutput, facts("output"), t.compareRows.outputNote)}
+          {section("recent", t.compareRows.sectionRecent, facts("recent"), `${t.compareRows.recentNote}${facts("recent").some((x) => x.unequal) ? ` ${t.compareRows.recentUnequal}` : ""}`)}
           {section("profile", t.compareRows.sectionProfile, facts("profile"))}
         </table>
       </div>

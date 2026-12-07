@@ -5,12 +5,13 @@ import { getDictionary, type Locale } from "@/lib/i18n";
 export type Banner = { url: string; credit: string | null; sourceUrl: string | null; caption?: string | null; blur?: boolean };
 
 /**
- * Banners in our own storage have an 800px version beside them (banners/sm/), so a phone need not download
+ * Banners and stadium photographs in our own storage have an 800px version beside them (banners/sm/, stadiums/sm/), so a phone need not download
  * the 1600px one. Other addresses are left as they are.
  */
 export function phoneVersion(url: string, across = 1): { srcSet?: string; sizes?: string } {
-  if (!url.includes("/storage/v1/object/public/photos/banners/") || url.includes("/banners/sm/")) return {};
-  return { srcSet: `${url.replace("/banners/", "/banners/sm/")} 800w, ${url} 1600w`, sizes: across > 1 ? `${Math.round(100 / across)}vw` : "100vw" };
+  const folder = url.match(/\/storage\/v1\/object\/public\/photos\/(banners|stadiums)\/(?!sm\/)/)?.[1];
+  if (!folder) return {};
+  return { srcSet: `${url.replace(`/${folder}/`, `/${folder}/sm/`)} 800w, ${url} 1600w`, sizes: across > 1 ? `${Math.round(100 / across)}vw` : "100vw" };
 }
 
 /**

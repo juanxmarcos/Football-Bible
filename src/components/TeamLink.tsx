@@ -42,8 +42,11 @@ export async function TeamLink({ team, locale, className = "" }: { team: TeamRef
 export function PersonBadge({ name, photo, size = "lg" }: { name: string; photo: string | null | undefined; size?: "sm" | "lg" }) {
   if (!photo || !siteConfig.images.photos) return size === "sm" ? null : <Initials name={name} size="lg" />;
   const px = size === "lg" ? 64 : 24;
+  // Wikimedia serves thumbnails at set widths. A 64px badge needs the 120px one, not the 330px one stored (a quarter of the bytes); the sharpest screens get 250px.
+  const step = (width: number) => photo.replace(/\/(\d+)px-(?=[^/]+$)/, (all, w) => (Number(w) > width ? `/${width}px-` : all));
+  const thumb = size === "lg" && photo.includes("upload.wikimedia.org") && photo.includes("/thumb/");
   return (
-    <Photo src={photo} size={px} fallback={size === "sm" ? null : <Initials name={name} size="lg" />}
+    <Photo src={thumb ? step(120) : photo} srcSet={thumb ? `${step(120)} 2x, ${step(250)} 3x` : undefined} size={px} fallback={size === "sm" ? null : <Initials name={name} size="lg" />}
       className={`inline-block shrink-0 bg-surface-2 object-cover object-top ${size === "lg" ? "rounded-2xl" : "rounded-full align-[-6px]"}`} />
   );
 }

@@ -26,7 +26,7 @@ runJob("banner-copies", "copies", async () => {
     if (!response.ok) throw new Error(`${response.status} for ${url.slice(0, 80)}`);
     const source = Buffer.from(await response.arrayBuffer());
     const small = await sharp(source).resize(800, 800, { fit: "inside", withoutEnlargement: true }).webp({ quality: 70 }).toBuffer();
-    const smallUpload = await db().storage.from("photos").upload(path.replace("banners/", "banners/sm/"), small, { contentType: "image/webp", upsert: true, cacheControl: "31536000" });
+    const smallUpload = await db().storage.from("photos").upload(path.replace(/^(banners|stadiums)\//, "$1/sm/"), small, { contentType: "image/webp", upsert: true, cacheControl: "31536000" });
     if (smallUpload.error) throw new Error(`upload: ${smallUpload.error.message}`);
     if (smallOnly) return url;
     const image = await sharp(source).resize(1600, 1600, { fit: "inside", withoutEnlargement: true }).webp({ quality: 76 }).toBuffer();
@@ -38,17 +38,22 @@ runJob("banner-copies", "copies", async () => {
 
   if (smallOnly) {
     // Banners already in our storage: read our own copy and write its phone version beside it.
-    const { data: have } = await db().storage.from("photos").list("banners/sm", { limit: 10000 });
-    const done = new Set((have ?? []).map((f) => f.name));
+    // Stadium photographs made by import:stadium-images live under stadiums/ and get their phone version the same way.
+    const done = new Set<string>();
+    for (const folder of ["banners", "stadiums"]) {
+      const { data: have } = await db().storage.from("photos").list(`${folder}/sm`, { limit: 10000 });
+      for (const f of have ?? []) done.add(`${folder}/${f.name}`);
+    }
+    const pathOf = (u: string) => u.slice(publicBase.length).split("?")[0];
     const urls = new Set<string>((JSON.parse(readFileSync(GENERIC, "utf8")) as { url: string }[]).map((b) => b.url));
     for (const [table, column] of [["competitions", "banner_url"], ["teams", "banner_url"], ["stadiums", "image_url"], ["people", "banner_url"]] as const) {
       const rows = await selectAll<Record<string, unknown>>(table, `id, ${column}`);
       for (const r of rows) if (typeof r[column] === "string") urls.add(r[column] as string);
     }
-    const mine = [...urls].filter((u) => u.startsWith(`${publicBase}banners/`) && !done.has(u.split("/").pop()!));
+    const mine = [...urls].filter((u) => (u.startsWith(`${publicBase}banners/`) || u.startsWith(`${publicBase}stadiums/`)) && !pathOf(u).includes("/sm/") && !done.has(pathOf(u)));
     console.log("banner-copies: phone versions to make:", mine.length);
     for (const url of mine.slice(0, limit)) {
-      try { await copy(url, url.slice(publicBase.length)); stats.small++; } catch { stats.failed++; }
+      try { await copy(url, pathOf(url)); stats.small++; } catch (error) { stats.failed++; if (stats.failed <= 3) console.log("banner-copies:", (error as Error).message.slice(0, 100)); }
       if (stats.small % 50 === 0) console.log("banner-copies:", stats, "of", mine.length);
     }
     return stats;
