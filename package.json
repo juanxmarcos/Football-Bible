@@ -49,6 +49,8 @@
     "import:history": "tsx --env-file=.env.local scripts/import/history.ts",
     "import:wiki-matches": "tsx --env-file=.env.local scripts/import/wiki-matches.ts",
     "import:wiki-rounds": "tsx --env-file=.env.local scripts/import/wiki-rounds.ts",
+    "import:wiki-podium": "tsx --env-file=.env.local scripts/import/wiki-podium.ts",
+    "import:wiki-tables": "tsx --env-file=.env.local scripts/import/wiki-tables.ts",
     "import:archive": "tsx --env-file=.env.local scripts/import/tournament-archive.ts",
     "test:compare": "tsx --test scripts/checks/compare-summary.test.ts",
     "check:claims": "node scripts/checks/claims.cjs",
