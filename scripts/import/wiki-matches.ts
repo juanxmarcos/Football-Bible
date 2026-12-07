@@ -30,6 +30,8 @@ type Config = {
   finals?: (s: Season) => string[];
   /** Country for clubs created from these articles; without it unknown clubs are skipped. */
   countryId?: number;
+  /** International cups: clubs we do not hold are created without a country, to be filled in from Wikidata. */
+  anyCountry?: boolean;
 };
 const span = (s: Season) => `${s.start_year}–${yy(s.end_year)}`;
 const CONFIG: Record<string, Config> = {
@@ -38,16 +40,18 @@ const CONFIG: Record<string, Config> = {
   "community-shield": { complete: true, defaultRound: "Final", titles: (s) => [`${s.start_year} FA Community Shield`, `${s.start_year} FA Charity Shield`] },
   "supercoppa-italiana": { complete: true, defaultRound: "Final", titles: (s) => [`${s.start_year} Supercoppa Italiana`, `${span(s)} Supercoppa Italiana`, `${s.start_year - 1}–${yy(s.start_year)} Supercoppa Italiana`] },
   "trophee-des-champions": { complete: true, defaultRound: "Final", titles: (s) => [`${s.start_year} Trophée des Champions`, `${s.start_year} Challenge des Champions`] },
-  "intercontinental-cup": { complete: true, defaultRound: "Final", titles: (s) => [`${s.start_year} Intercontinental Cup`] },
-  "club-world-cup": { complete: true, defaultRound: "Final", finals: (s) => [`${s.start_year} FIFA Club World Cup final`, `${s.start_year} FIFA Club World Cup Final`], titles: (s) => [`${s.start_year} FIFA Club World Cup`, `${s.start_year} FIFA Club World Championship`] },
+  "intercontinental-cup": { anyCountry: true, complete: true, defaultRound: "Final", titles: (s) => [`${s.start_year} Intercontinental Cup`] },
+  "club-world-cup": { anyCountry: true, complete: true, defaultRound: "Final", finals: (s) => [`${s.start_year} FIFA Club World Cup final`, `${s.start_year} FIFA Club World Cup Final`], titles: (s) => [`${s.start_year} FIFA Club World Cup`, `${s.start_year} FIFA Club World Championship`] },
   "copa-del-rey": { complete: false, defaultRound: "Final", countryId: 2, finals: (s) => [`${s.end_year} Copa del Rey final`, `${s.end_year} Copa del Rey Final`, `${s.end_year} Copa del Generalísimo final`, `${s.end_year} Copa del Generalísimo Final`], titles: (s) => (s.start_year === s.end_year ? [`${s.start_year} Copa del Rey`, `${s.start_year} Copa del Generalísimo`, `${s.start_year} Copa del Presidente de la República`] : [`${span(s)} Copa del Rey`, `${span(s)} Copa del Generalísimo`]) },
   "coppa-italia": { complete: false, defaultRound: "Final", countryId: 3, finals: (s) => [`${s.end_year} Coppa Italia final`, `${s.end_year} Coppa Italia Final`], titles: (s) => (s.start_year === s.end_year ? [`${s.start_year} Coppa Italia`] : [`${span(s)} Coppa Italia`]) },
   "coupe-de-france": { complete: false, defaultRound: "Final", countryId: 5, finals: (s) => [`${s.end_year} Coupe de France final`, `${s.end_year} Coupe de France Final`], titles: (s) => [`${span(s)} Coupe de France`] },
   "dfb-pokal": { complete: false, defaultRound: "Final", countryId: 4, finals: (s) => [`${s.end_year} DFB-Pokal final`, `${s.end_year} DFB-Pokal Final`], titles: (s) => [`${span(s)} DFB-Pokal`] },
   "taca-de-portugal": { complete: false, defaultRound: "Final", countryId: 185, finals: (s) => [`${s.end_year} Taça de Portugal final`, `${s.end_year} Taça de Portugal Final`], titles: (s) => [`${span(s)} Taça de Portugal`] },
   "knvb-cup": { complete: false, defaultRound: "Final", countryId: 123, finals: (s) => [`${s.end_year} KNVB Cup final`, `${s.end_year} KNVB Cup Final`], titles: (s) => [`${span(s)} KNVB Cup`] },
-  "cup-winners-cup": { complete: false, defaultRound: "Final", finals: (s) => [`${s.end_year} European Cup Winners' Cup final`, `${s.end_year} European Cup Winners' Cup Final`, `${s.end_year} UEFA Cup Winners' Cup final`, `${s.end_year} UEFA Cup Winners' Cup Final`], titles: (s) => [`${span(s)} European Cup Winners' Cup`, `${span(s)} UEFA Cup Winners' Cup`] },
-  "europa-league": { complete: false, defaultRound: "Final", finals: (s) => [`${s.end_year} UEFA Europa League final`, `${s.end_year} UEFA Europa League Final`, `${s.end_year} UEFA Cup final`, `${s.end_year} UEFA Cup Final`], titles: (s) => [`${span(s)} UEFA Europa League knockout phase`, `${span(s)} UEFA Europa League knockout stage`, `${span(s)} UEFA Cup knockout stage`, `${span(s)} UEFA Cup`] },
+  "cup-winners-cup": { anyCountry: true, complete: false, defaultRound: "Final", finals: (s) => [`${s.end_year} European Cup Winners' Cup final`, `${s.end_year} European Cup Winners' Cup Final`, `${s.end_year} UEFA Cup Winners' Cup final`, `${s.end_year} UEFA Cup Winners' Cup Final`], titles: (s) => [`${span(s)} European Cup Winners' Cup`, `${span(s)} UEFA Cup Winners' Cup`] },
+  "copa-libertadores": { anyCountry: true, complete: false, defaultRound: "Final", finals: (s) => [`${s.start_year} Copa Libertadores finals`, `${s.start_year} Copa Libertadores Finals`, `${s.start_year} Copa Libertadores final`, `${s.start_year} Copa Libertadores Final`], titles: (s) => [`${s.start_year} Copa Libertadores final stages`, `${s.start_year} Copa Libertadores knockout stages`, `${s.start_year} Copa Libertadores knockout stage`, `${s.start_year} Copa Libertadores`, `${s.start_year} Copa Libertadores de América`] },
+  "copa-do-brasil": { anyCountry: true, complete: false, defaultRound: "Final", finals: (s) => [`${s.start_year} Copa do Brasil finals`, `${s.start_year} Copa do Brasil Finals`], titles: (s) => [`${s.start_year} Copa do Brasil`] },
+  "europa-league": { anyCountry: true, complete: false, defaultRound: "Final", finals: (s) => [`${s.end_year} UEFA Europa League final`, `${s.end_year} UEFA Europa League Final`, `${s.end_year} UEFA Cup final`, `${s.end_year} UEFA Cup Final`], titles: (s) => [`${span(s)} UEFA Europa League knockout phase`, `${span(s)} UEFA Europa League knockout stage`, `${span(s)} UEFA Cup knockout stage`, `${span(s)} UEFA Cup`] },
 };
 
 let lastCall = 0, lastRaw = 0;
@@ -232,14 +236,14 @@ runJob("wiki-matches", SOURCE, async () => {
       const teamId = async (side: { title: string | null; label: string }): Promise<number | null> => {
         const q = side.title ? items.get(side.title) : undefined;
         if (q && byItem.has(q)) return byItem.get(q)!;
-        if (!q || !config.countryId) return null;
+        if (!q || !(config.countryId || config.anyCountry)) return null;
         // A club we hold without a Wikidata item, under the same name in the same country.
-        const same = teams.find((t) => t.kind === "club" && !t.wikidata_id && t.country_id === config.countryId && (slugify(t.name) === slugify(side.label) || slugify(t.name) === slugify(side.title!)));
+        const same = !config.countryId ? undefined : teams.find((t) => t.kind === "club" && !t.wikidata_id && t.country_id === config.countryId && (slugify(t.name) === slugify(side.label) || slugify(t.name) === slugify(side.title!)));
         if (same) { if (!process.argv.includes("--dry-run")) await db().from("teams").update({ wikidata_id: q }).eq("id", same.id); same.wikidata_id = q; byItem.set(q, same.id); return same.id; }
         if (process.argv.includes("--dry-run")) { stats.clubsCreated++; byItem.set(q, -stats.clubsCreated); return byItem.get(q)!; }
         let teamSlug = slugify(side.label);
         if (!teamSlug || slugs.has(teamSlug)) teamSlug = `${teamSlug || "club"}-${q.toLowerCase()}`;
-        const { data, error } = await db().from("teams").insert({ kind: "club", slug: teamSlug, name: side.label, official_name: side.title, country_id: config.countryId, detail_level: "basic", gradable: false, wikidata_id: q, source: SOURCE }).select("id").single();
+        const { data, error } = await db().from("teams").insert({ kind: "club", slug: teamSlug, name: side.label, official_name: side.title, country_id: config.countryId ?? null, detail_level: "basic", gradable: false, wikidata_id: q, source: SOURCE }).select("id").single();
         if (error) throw new Error(`insert club ${side.label}: ${error.message}`);
         slugs.add(teamSlug); byItem.set(q, data.id as number); stats.clubsCreated++;
         return data.id as number;
