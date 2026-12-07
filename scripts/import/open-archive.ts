@@ -408,6 +408,10 @@ runJob("open-archive", "github-datasets", async () => {
     const shootoutWinner = new Map(shootouts.map((x) => [`${x.date}|${x.home_team}|${x.away_team}`, x.winner]));
     // Only teams we already hold: the dataset also has island, regional and unrecognised sides, which would each need a page.
     const known = (name: string) => nationByName.get(NATION_ALIASES[name.toLowerCase()] ?? name.toLowerCase());
+    // UEFA Nations League matches go to that competition's own editions, by the cycle their date falls in.
+    const { data: nationsLeague } = await db().from("competitions").select("id").eq("slug", "nations-league").maybeSingle();
+    const cycles = new Map((nationsLeague ? ((await db().from("seasons").select("id, slug").eq("competition_id", nationsLeague.id)).data ?? []) as { id: number; slug: string }[] : []).map((x) => [x.slug, x.id]));
+    const cycleOf = (date: string) => cycles.get(date < "2019-07-01" ? "2018-19" : date < "2022-01-01" ? "2020-21" : date < "2024-07-01" ? "2022-23" : date < "2026-08-01" ? "2024-25" : "2026-27");
     for (const bucket of BUCKETS) {
       await upsert("competitions", [{ slug: bucket.slug, name: bucket.name, kind: "international", team_kind: "national", sort_order: bucket.sort, format_summary: "Results only." }], "slug");
       const { data: competition } = await db().from("competitions").select("id").eq("slug", bucket.slug).single();
@@ -419,7 +423,7 @@ runJob("open-archive", "github-datasets", async () => {
       const rows = mine.map((r) => {
         const winner = shootoutWinner.get(`${r.date}|${r.home_team}|${r.away_team}`);
         return {
-          season_id: seasonId.get(Number(r.date.slice(0, 4)))!, stage_id: null, round: r.tournament === "Friendly" ? null : r.tournament, match_date: r.date, home_team_id: known(r.home_team)!, away_team_id: known(r.away_team)!, status: "finished",
+          season_id: (r.tournament === "UEFA Nations League" ? cycleOf(r.date) : undefined) ?? seasonId.get(Number(r.date.slice(0, 4)))!, stage_id: null, round: r.tournament === "Friendly" || (r.tournament === "UEFA Nations League" && cycleOf(r.date)) ? null : r.tournament, match_date: r.date, home_team_id: known(r.home_team)!, away_team_id: known(r.away_team)!, status: "finished",
           home_score: Number(r.home_score), away_score: Number(r.away_score), home_pens: winner ? (winner === r.home_team ? 1 : 0) : null, away_pens: winner ? (winner === r.home_team ? 0 : 1) : null,
           venue: r.city ? `${r.city}, ${r.country}` : null, source: SOURCE, source_key: `oa/${bucket.slug}/${r.date}/${slugify(r.home_team)}-${slugify(r.away_team)}`,
         };
