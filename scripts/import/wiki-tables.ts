@@ -83,6 +83,8 @@ function tables(text: string): { heading: string; rows: Row[] }[] {
     const win = num("winpoints") ?? 3, draw = num("drawpoints") ?? 1, loss = num("losspoints") ?? 0;
     const rows: Row[] = [];
     let whole = true;
+    // Newer tables list the order on one line ("team_order=CEL, MAR, …") instead of team1, team2, …
+    if (!p.has("team1") && p.has("team_order")) p.get("team_order")!.split(",").map((c) => c.trim()).filter(Boolean).forEach((c, i) => p.set(`team${i + 1}`, c));
     for (let n = 1; p.has(`team${n}`); n++) {
       const code = p.get(`team${n}`)!.trim().toLowerCase();
       const team = parseTeam(p.get(`name_${code}`) ?? "");
