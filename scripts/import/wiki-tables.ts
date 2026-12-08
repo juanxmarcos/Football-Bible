@@ -30,6 +30,12 @@ const TITLES: Record<string, (s: Season) => string[]> = {
   "danish-superliga": (s) => span(s).flatMap((y) => [`${y} Danish Superliga`]),
   allsvenskan: (s) => [`${s.start_year} Allsvenskan`],
   eliteserien: (s) => [`${s.start_year} Eliteserien`, `${s.start_year} Tippeligaen`, `${s.start_year} 1. divisjon`, `${s.start_year} Norwegian First Division`],
+  "russian-premier-league": (s) => span(s).flatMap((y) => [`${y} Russian Premier League`, `${y} Russian Top Division`, `${y} Russian Top League`]),
+  ekstraklasa: (s) => span(s).flatMap((y) => [`${y} Ekstraklasa`]),
+  "czech-first-league": (s) => span(s).flatMap((y) => [`${y} Czech First League`]),
+  hnl: (s) => span(s).flatMap((y) => [`${y} Croatian Football League`, `${y} Croatian First Football League`, `${y} Prva HNL`]),
+  "liga-1-romania": (s) => span(s).flatMap((y) => [`${y} Liga I`, `${y} Divizia A`]),
+  "serbian-superliga": (s) => span(s).flatMap((y) => [`${y} Serbian SuperLiga`]),
   "ligue-1": (s) => span(s).flatMap((y) => [`${y} French Division 1`, `${y} Ligue 1`]),
 };
 /**
@@ -37,9 +43,11 @@ const TITLES: Record<string, (s: Season) => string[]> = {
  * only when the champion named in the article's summary box is the club at the top of its one league table.
  */
 const ADD: Record<string, [number, number]> = { "scottish-premiership": [1890, 1993], "belgian-pro-league": [1895, 1994], "super-lig": [1959, 1993], "super-league-greece": [1959, 1993],
-  "austrian-bundesliga": [1974, 2024], "swiss-super-league": [1944, 2024], "ukrainian-premier-league": [1992, 2024], "danish-superliga": [1991, 2024], allsvenskan: [1959, 2025], eliteserien: [1963, 2025] };
+  "austrian-bundesliga": [1974, 2024], "swiss-super-league": [1944, 2024], "ukrainian-premier-league": [1992, 2024], "danish-superliga": [1991, 2024], allsvenskan: [1959, 2025], eliteserien: [1963, 2025],
+  "russian-premier-league": [1992, 2024], ekstraklasa: [1962, 2024], "czech-first-league": [1993, 2024], hnl: [1992, 2024], "liga-1-romania": [1946, 2024], "serbian-superliga": [2006, 2024] };
 /** Leagues played within one calendar year. */
-const CALENDAR = new Set(["allsvenskan", "eliteserien"]);
+/** Russia switched from calendar years to autumn-spring seasons with 2011/12. */
+const calendar = (slug: string, y: number) => slug === "allsvenskan" || slug === "eliteserien" || (slug === "russian-premier-league" && y <= 2010);
 /** Headings under which an article with several tables keeps the one that decided the title. */
 const FINAL = /^(final (standings|table|classification|round|stage|group|phase)|league (table|standings)|table|standings|overall (table|standings)|(national )?championship (play-?offs?|round|group|stage)|champions'? (competition|play-?off|group)|classification|aggregate table)$/i;
 
@@ -88,7 +96,7 @@ runJob("wiki-tables", SOURCE, async () => {
     const { data } = await db().from("seasons").select("id, slug, start_year, end_year, winner_team_id, runner_up_team_id").eq("competition_id", competition.id).gte("start_year", FROM).lte("start_year", TO).order("start_year");
     const held = (data ?? []) as Season[];
     const [addFrom, addTo] = ADD[slug] ?? [1, 0];
-    for (let y = Math.max(addFrom, FROM); y <= Math.min(addTo, TO); y++) if (!held.some((h) => h.start_year === y)) held.push({ id: 0, slug: CALENDAR.has(slug) ? String(y) : `${y}-${String((y + 1) % 100).padStart(2, "0")}`, start_year: y, end_year: CALENDAR.has(slug) ? y : y + 1, winner_team_id: null, runner_up_team_id: null, fresh: true });
+    for (let y = Math.max(addFrom, FROM); y <= Math.min(addTo, TO); y++) if (!held.some((h) => h.start_year === y)) held.push({ id: 0, slug: calendar(slug, y) ? String(y) : `${y}-${String((y + 1) % 100).padStart(2, "0")}`, start_year: y, end_year: calendar(slug, y) ? y : y + 1, winner_team_id: null, runner_up_team_id: null, fresh: true });
     held.sort((a, b) => a.start_year - b.start_year);
     for (const season of held) {
       if (!season.winner_team_id && !season.fresh) continue;
