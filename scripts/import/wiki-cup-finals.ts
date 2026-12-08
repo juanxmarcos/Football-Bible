@@ -7,6 +7,7 @@
 import { db, runJob, selectAll } from "./lib/db";
 import { slugify } from "./lib/slug";
 import { clean, itemsOf, parseTeam, wikitext } from "./lib/wikibox";
+import { SECOND, WINNER, tablesOf } from "./lib/wikitable";
 
 const ONLY = process.argv.find((a) => a.startsWith("--only="))?.split("=")[1]?.split(","), DRY = process.argv.includes("--dry-run");
 const lists = (name: string, ...more: string[]) => [`List of ${name} finals`, `List of ${name} winners`, ...more, name];
@@ -22,48 +23,6 @@ const PAGES: Record<string, string[]> = {
   "scottish-cup": lists("Scottish Cup"), "scottish-league-cup": lists("Scottish League Cup"), "belgian-cup": lists("Belgian Cup"), "turkish-cup": lists("Turkish Cup"),
   "greek-cup": lists("Greek Football Cup", "Greek Cup"), "taca-de-portugal": lists("Taça de Portugal"), "copa-do-brasil": lists("Copa do Brasil"),
 };
-
-/** A cell's text without its attributes, and how many columns it spans. */
-function cell(raw: string): { text: string; span: number; tall: boolean } {
-  let depth = 0, bar = -1;
-  for (let i = 0; i < raw.length; i++) {
-    const two = raw.slice(i, i + 2);
-    if (two === "[[" || two === "{{") { depth++; i++; } else if (two === "]]" || two === "}}") { depth--; i++; } else if (raw[i] === "|" && depth === 0) { bar = i; break; }
-  }
-  const attrs = bar > 0 && /^[^[\]{}]*=/.test(raw.slice(0, bar)) ? raw.slice(0, bar) : "";
-  return { text: (attrs ? raw.slice(bar + 1) : raw).trim(), span: Number(attrs.match(/colspan\s*=\s*"?(\d+)/i)?.[1] ?? 1), tall: Number(attrs.match(/rowspan\s*=\s*"?(\d+)/i)?.[1] ?? 1) > 1 };
-}
-const plain = (c: string) => clean(c).replace(/\{\{abbr\|[^|}]*\|([^}]*)\}\}/gi, "$1").replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1").replace(/<[^>]+>/g, "").replace(/\{\{[^}]*\}\}/g, "").trim().toLowerCase();
-const WINNER = /^(winners?|champions?|cup winners?)\b/, SECOND = /^(runners?\s*[-– ]\s*up|finalists?|losing finalists?|second place)\b/;
-/** Every table on a page: its column headings (wherever the heading row is, and whether or not it is marked as one) and the rows under them. */
-function tablesOf(text: string): { head: string[]; rows: string[][] }[] {
-  const out: { head: string[]; rows: string[][] }[] = [];
-  for (const block of text.split(/^\{\|/m).slice(1)) {
-    const body = block.split(/^\|\}/m)[0];
-    const rows: { cells: string[]; tall: boolean[] }[] = [];
-    for (const part of body.split(/^\|-.*$/m)) {
-      const cells: string[] = [], tall: boolean[] = [];
-      for (const line of part.split(/\n(?=[!|])/)) {
-        const mark = line.trimStart()[0];
-        if ((mark !== "!" && mark !== "|") || /^\s*\|\+/.test(line)) continue;
-        for (const piece of line.trimStart().slice(1).split(mark === "!" ? /!!|\|\|/ : /\|\|/)) {
-          const c = cell(piece);
-          for (let n = 0; n < c.span; n++) { cells.push(c.text); tall.push(c.tall); }
-        }
-      }
-      if (cells.length) rows.push({ cells, tall });
-    }
-    for (let i = 0; i < Math.min(4, rows.length); i++) {
-      const names = rows[i].cells.map(plain);
-      if (!names.some((h) => WINNER.test(h)) || !names.some((h) => SECOND.test(h))) continue;
-      // A second heading row sits under the columns of the first that do not span both rows (the season, usually).
-      const above = i > 0 ? rows[i - 1].cells.map(plain).filter((_, j) => rows[i - 1].tall[j]) : [];
-      out.push({ head: [...above, ...names], rows: rows.slice(i + 1).map((r) => r.cells) });
-      break;
-    }
-  }
-  return out;
-}
 
 runJob("wiki-cup-finals", "wikipedia", async () => {
   const stats = { cups: 0, noTable: 0, distrusted: 0, winners: 0, runnersUp: 0, unread: 0, clubsCreated: 0 };
