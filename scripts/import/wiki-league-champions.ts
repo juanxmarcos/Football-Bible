@@ -13,15 +13,15 @@ import { clean, itemsOf, parseTeam, wikitext } from "./lib/wikibox";
 import { SECOND, WINNER, sectionsOf, tablesOf } from "./lib/wikitable";
 
 const ONLY = process.argv.find((a) => a.startsWith("--only="))?.split("=")[1]?.split(","), DRY = process.argv.includes("--dry-run");
-/** Pages tried in order; `sections` keeps only tables under matching headings; `unchecked` allows a league we hold no champions for; `winner` names the champion's column where the page calls it something else. */
-type League = { pages: string[]; sections?: RegExp; unchecked?: boolean; winner?: RegExp };
+/** Pages tried in order; `sections` keeps only tables under matching headings; `unchecked` allows a league we hold no champions for; `winner` names the champion's column where the page calls it something else; `read` marks a list checked by hand against the record books where we hold too few champions to compare. */
+type League = { pages: string[]; sections?: RegExp; unchecked?: boolean; winner?: RegExp; read?: boolean };
 const fresh = (people: string, ...articles: string[]): League => ({ pages: [`List of ${people} football champions`, ...articles], unchecked: true });
 const LEAGUES: Record<string, League> = {
   "liga-mx": { pages: ["List of Mexican football champions"], sections: /^Liga MX champions/i, unchecked: true },
   "categoria-primera-a": { pages: ["List of Colombian football champions", "Categoría Primera A"], unchecked: true },
   "argentine-primera-division": { pages: ["List of Argentine Primera División champions"], sections: /professional|champions|era/i },
   "chilean-primera-division": { pages: ["List of Chilean football champions", "Chilean Primera División", "Liga de Primera"] },
-  "paraguayan-primera-division": { pages: ["List of Paraguayan football champions", "Paraguayan Primera División"] },
+  "paraguayan-primera-division": { pages: ["List of Paraguayan football champions", "Paraguayan Primera División"], read: true },
   "uruguayan-primera-division": { pages: ["List of Uruguayan football champions", "Uruguayan Primera División", "Liga AUF Uruguaya"] },
   "peruvian-primera-division": { pages: ["List of Peruvian football champions"] },
   "ecuadorian-serie-a": { pages: ["List of Ecuadorian football champions", "Ecuadorian Serie A", "LigaPro Serie A"] },
@@ -152,7 +152,7 @@ runJob("wiki-league-champions", "wikipedia", async () => {
       if (!season?.winner_team_id || !item) continue;
       if (byItem.get(item) === season.winner_team_id) agree++; else differ++;
     }
-    if (!(league.unchecked && agree + differ === 0) && (agree < 5 || differ > agree * 0.15)) {
+    if (!(league.unchecked && agree + differ === 0) && !(league.read && differ === 0) && (agree < 5 || differ > agree * 0.15)) {
       stats.distrusted++; console.log(`${slug}: table on "${from}" not trusted (${agree} champions agree, ${differ} differ)`);
       if (!DRY) continue; // a dry run still shows what the table says
     }
