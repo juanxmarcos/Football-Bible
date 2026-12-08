@@ -36,6 +36,18 @@ const TITLES: Record<string, (s: Season) => string[]> = {
   hnl: (s) => span(s).flatMap((y) => [`${y} Croatian Football League`, `${y} Croatian First Football League`, `${y} Prva HNL`]),
   "liga-1-romania": (s) => span(s).flatMap((y) => [`${y} Liga I`, `${y} Divizia A`]),
   "serbian-superliga": (s) => span(s).flatMap((y) => [`${y} Serbian SuperLiga`]),
+  "j1-league": (s) => [`${s.start_year} J1 League`, `${s.start_year} J.League Division 1`, `${s.start_year} J.League`],
+  "k-league-1": (s) => [`${s.start_year} K League 1`, `${s.start_year} K League Classic`, `${s.start_year} K League`, `${s.start_year} K-League`, `${s.start_year} Korean Super League`],
+  "saudi-pro-league": (s) => span(s).flatMap((y) => [`${y} Saudi Pro League`, `${y} Saudi Professional League`, `${y} Saudi Premier League`]),
+  "chinese-super-league": (s) => [`${s.start_year} Chinese Super League`],
+  "bulgarian-first-league": (s) => span(s).flatMap((y) => [`${y} First Professional Football League (Bulgaria)`, `${y} A Group`]),
+  "nb-i": (s) => span(s).flatMap((y) => [`${y} Nemzeti Bajnokság I`]),
+  "israeli-premier-league": (s) => span(s).flatMap((y) => [`${y} Israeli Premier League`, `${y} Liga Leumit`, `${y} Liga Alef`]),
+  "cypriot-first-division": (s) => span(s).flatMap((y) => [`${y} Cypriot First Division`]),
+  veikkausliiga: (s) => [`${s.start_year} Veikkausliiga`],
+  "league-of-ireland": (s) => span(s).flatMap((y) => [`${y} League of Ireland Premier Division`]),
+  "slovak-first-league": (s) => span(s).flatMap((y) => [`${y} Slovak First Football League`, `${y} Slovak Superliga`]),
+  prvaliga: (s) => span(s).flatMap((y) => [`${y} Slovenian PrvaLiga`]),
   "ligue-1": (s) => span(s).flatMap((y) => [`${y} French Division 1`, `${y} Ligue 1`]),
 };
 /**
@@ -44,12 +56,14 @@ const TITLES: Record<string, (s: Season) => string[]> = {
  */
 const ADD: Record<string, [number, number]> = { "scottish-premiership": [1890, 1993], "belgian-pro-league": [1895, 1994], "super-lig": [1959, 1993], "super-league-greece": [1959, 1993],
   "austrian-bundesliga": [1974, 2024], "swiss-super-league": [1944, 2024], "ukrainian-premier-league": [1992, 2024], "danish-superliga": [1991, 2024], allsvenskan: [1959, 2025], eliteserien: [1963, 2025],
-  "russian-premier-league": [1992, 2024], ekstraklasa: [1962, 2024], "czech-first-league": [1993, 2024], hnl: [1992, 2024], "liga-1-romania": [1946, 2024], "serbian-superliga": [2006, 2024] };
+  "russian-premier-league": [1992, 2024], ekstraklasa: [1962, 2024], "czech-first-league": [1993, 2024], hnl: [1992, 2024], "liga-1-romania": [1946, 2024], "serbian-superliga": [2006, 2024],
+  "j1-league": [1993, 2025], "k-league-1": [1983, 2025], "saudi-pro-league": [1976, 2024], "chinese-super-league": [2004, 2025], "bulgarian-first-league": [1948, 2024], "nb-i": [1950, 2024],
+  "israeli-premier-league": [1955, 2024], "cypriot-first-division": [1934, 2024], veikkausliiga: [1990, 2025], "league-of-ireland": [1985, 2025], "slovak-first-league": [1993, 2024], prvaliga: [1991, 2024] };
 /** Leagues played within one calendar year. */
 /** Russia switched from calendar years to autumn-spring seasons with 2011/12. */
-const calendar = (slug: string, y: number) => slug === "allsvenskan" || slug === "eliteserien" || (slug === "russian-premier-league" && y <= 2010);
+const calendar = (slug: string, y: number) => ["allsvenskan", "eliteserien", "j1-league", "k-league-1", "chinese-super-league", "veikkausliiga"].includes(slug) || (slug === "league-of-ireland" && y >= 2003) || (slug === "russian-premier-league" && y <= 2010);
 /** Headings under which an article with several tables keeps the one that decided the title. */
-const FINAL = /^(final (standings|table|classification|round|stage|group|phase)|league (table|standings)|table|standings|overall (table|standings)|(national )?championship (play-?offs?|round|group|stage)|champions'? (competition|play-?off|group)|classification|aggregate table)$/i;
+const FINAL = /^(final (standings|table|classification|round|stage|group|phase)|league (table|standings)|table|standings|overall (table|standings)|(national )?championship (play-?offs?|round|group|stage)( table)?|champions'? (competition|play-?off|group)|classification|aggregate table)$/i;
 
 type Row = { title: string | null; label: string; won: number; drawn: number; lost: number; gf: number; ga: number; points: number; deducted: number };
 /** Every "Sports table" in an article, in the order written, with the heading it sits under. */
@@ -111,6 +125,13 @@ runJob("wiki-tables", SOURCE, async () => {
         const text = await wikitext(title);
         if (!text) continue;
         found = tables(text);
+        // Recent seasons keep the table on a page of its own, included by name: read that page instead.
+        if (!found.length) {
+          for (const m of text.matchAll(/\{\{\s*:?\s*((?:Template:)?\d{4}[^{}|\n]*\b(?:table|standings))\s*(?:\|[^{}]*)?\}\}/gi)) {
+            const included = await wikitext(/^Template:/i.test(m[1]) ? m[1] : `Template:${m[1].trim()}`);
+            if (included) found.push(...tables(included).map((t) => ({ ...t, heading: t.heading || "League table" })));
+          }
+        }
         const raw = ["winners", "champions", "champion", "winner"].map((k) => text.match(new RegExp(`^\\s*\\|\\s*${k}\\s*=[ \\t]*(\\S.*)$`, "mi"))?.[1]).find(Boolean);
         // Older articles leave the box empty and say it in a sentence: "[[Club]] won the championship", "won by [[Club]]".
         const prose = clean(text);
@@ -129,7 +150,7 @@ runJob("wiki-tables", SOURCE, async () => {
         const top = table.rows[0].title ? items.get(table.rows[0].title) : undefined;
         if (season.fresh) {
           const champion = named ? (await itemsOf([named])).get(named) : undefined;
-          if (!top || top !== champion || /play-?off|phase|round|group|stage|competition/i.test(table.heading)) continue;
+          if (!top || top !== champion || (/play-?off|phase|round|group|stage|competition/i.test(table.heading) && !/championship (round|group|stage)/i.test(table.heading))) continue;
         } else if (!top || byItem.get(top) !== season.winner_team_id) continue;
         const ids: (number | null)[] = [];
         for (const row of table.rows) {
