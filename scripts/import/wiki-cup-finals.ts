@@ -24,40 +24,43 @@ const PAGES: Record<string, string[]> = {
 };
 
 /** A cell's text without its attributes, and how many columns it spans. */
-function cell(raw: string): { text: string; span: number } {
+function cell(raw: string): { text: string; span: number; tall: boolean } {
   let depth = 0, bar = -1;
   for (let i = 0; i < raw.length; i++) {
     const two = raw.slice(i, i + 2);
     if (two === "[[" || two === "{{") { depth++; i++; } else if (two === "]]" || two === "}}") { depth--; i++; } else if (raw[i] === "|" && depth === 0) { bar = i; break; }
   }
   const attrs = bar > 0 && /^[^[\]{}]*=/.test(raw.slice(0, bar)) ? raw.slice(0, bar) : "";
-  return { text: (attrs ? raw.slice(bar + 1) : raw).trim(), span: Number(attrs.match(/colspan\s*=\s*"?(\d+)/i)?.[1] ?? 1) };
+  return { text: (attrs ? raw.slice(bar + 1) : raw).trim(), span: Number(attrs.match(/colspan\s*=\s*"?(\d+)/i)?.[1] ?? 1), tall: Number(attrs.match(/rowspan\s*=\s*"?(\d+)/i)?.[1] ?? 1) > 1 };
 }
-/** The rows of every table on a page: each a list of cells, with spanned columns repeated. */
+const plain = (c: string) => clean(c).replace(/\{\{abbr\|[^|}]*\|([^}]*)\}\}/gi, "$1").replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1").replace(/<[^>]+>/g, "").replace(/\{\{[^}]*\}\}/g, "").trim().toLowerCase();
+const WINNER = /^(winners?|champions?|cup winners?)\b/, SECOND = /^(runners?\s*[-– ]\s*up|finalists?|losing finalists?|second place)\b/;
+/** Every table on a page: its column headings (wherever the heading row is, and whether or not it is marked as one) and the rows under them. */
 function tablesOf(text: string): { head: string[]; rows: string[][] }[] {
   const out: { head: string[]; rows: string[][] }[] = [];
   for (const block of text.split(/^\{\|/m).slice(1)) {
     const body = block.split(/^\|\}/m)[0];
-    let head: string[] = [];
-    const rows: string[][] = [];
+    const rows: { cells: string[]; tall: boolean[] }[] = [];
     for (const part of body.split(/^\|-.*$/m)) {
-      const cells: string[] = [];
-      let headings = 0, total = 0;
+      const cells: string[] = [], tall: boolean[] = [];
       for (const line of part.split(/\n(?=[!|])/)) {
         const mark = line.trimStart()[0];
-        if (mark !== "!" && mark !== "|") continue;
-        if (/^\s*\|\+/.test(line)) continue;
+        if ((mark !== "!" && mark !== "|") || /^\s*\|\+/.test(line)) continue;
         for (const piece of line.trimStart().slice(1).split(mark === "!" ? /!!|\|\|/ : /\|\|/)) {
           const c = cell(piece);
-          for (let n = 0; n < c.span; n++) cells.push(c.text);
-          total++; if (mark === "!") headings++;
+          for (let n = 0; n < c.span; n++) { cells.push(c.text); tall.push(c.tall); }
         }
       }
-      if (!cells.length) continue;
-      if (headings === total && !head.length) head = cells.map((c) => clean(c).replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1").replace(/<[^>]+>/g, "").trim().toLowerCase());
-      else if (headings < total || cells.length) rows.push(cells);
+      if (cells.length) rows.push({ cells, tall });
     }
-    if (head.length) out.push({ head, rows });
+    for (let i = 0; i < Math.min(4, rows.length); i++) {
+      const names = rows[i].cells.map(plain);
+      if (!names.some((h) => WINNER.test(h)) || !names.some((h) => SECOND.test(h))) continue;
+      // A second heading row sits under the columns of the first that do not span both rows (the season, usually).
+      const above = i > 0 ? rows[i - 1].cells.map(plain).filter((_, j) => rows[i - 1].tall[j]) : [];
+      out.push({ head: [...above, ...names], rows: rows.slice(i + 1).map((r) => r.cells) });
+      break;
+    }
   }
   return out;
 }
@@ -81,7 +84,7 @@ runJob("wiki-cup-finals", "wikipedia", async () => {
       const text = await wikitext(page);
       if (!text) continue;
       for (const t of tablesOf(text)) {
-        const w = t.head.findIndex((h) => /^(winners?|champions?|cup winners?)\b/.test(h)), r = t.head.findIndex((h) => /^(runners?[- ]up|finalists?|losing finalists?|second place)\b/.test(h));
+        const w = t.head.findIndex((h) => WINNER.test(h)), r = t.head.findIndex((h) => SECOND.test(h));
         if (w < 0 || r < 0) continue;
         const y = Math.max(0, t.head.findIndex((h) => /^(season|year|edition|final)\b/.test(h)));
         const finals: Final[] = [];
@@ -91,6 +94,9 @@ runJob("wiki-cup-finals", "wikipedia", async () => {
           if (!year) continue;
           finals.push({ year: Number(year), winner: parseTeam(clean(row[w])), second: parseTeam(clean(row[r])) });
         }
+        // A club is linked the first time it appears and written plainly after that: give the plain names their article.
+        const linked = new Map(finals.flatMap((f) => [f.winner, f.second]).filter((c) => c.title).map((c) => [c.label, c.title]));
+        for (const c of finals.flatMap((f) => [f.winner, f.second])) if (!c.title && linked.has(c.label)) c.title = linked.get(c.label)!;
         if (finals.length > best.length) { best = finals; from = page; }
       }
       if (best.length >= 10) break;
