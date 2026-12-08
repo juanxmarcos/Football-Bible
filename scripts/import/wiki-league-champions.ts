@@ -208,7 +208,7 @@ runJob("wiki-league-champions", "wikipedia", async () => {
     const seen = new Map<string, number>();
     // A cup final played over two legs, or replayed, fills two rows with the same two clubs: that is one final.
     const once = new Set<string>();
-    const rows = competition.kind !== "cup" ? entries : entries.filter((e) => { const k = `${e.slug}|${e.winner.title ?? e.winner.label}|${e.second.title ?? e.second.label}`; return once.has(k) ? false : Boolean(once.add(k)); });
+    const rows = competition.kind !== "cup" ? entries : entries.filter((e) => { if (e.winner.title && e.winner.title === e.second.title) return false; /* "won 3–1 on aggregate" across the row */ const k = `${e.slug}|${e.winner.title ?? e.winner.label}|${e.second.title ?? e.second.label}`; return once.has(k) ? false : Boolean(once.add(k)); });
     for (const e of rows) seen.set(e.slug, (seen.get(e.slug) ?? 0) + 1);
     const ensure = async (team: Club, item: string): Promise<number | null> => {
       const known = byItem.get(item);
