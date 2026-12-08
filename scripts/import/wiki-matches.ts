@@ -34,7 +34,38 @@ type Config = {
   anyCountry?: boolean;
 };
 const span = (s: Season) => `${s.start_year}–${yy(s.end_year)}`;
+/** A national cup whose season article is "<season> <name>" and whose final, where it has an article, is "<year> <name> final". */
+const cup = (countryId: number, names: string[]): Config => ({
+  complete: false, defaultRound: "Final", countryId,
+  finals: (s) => names.flatMap((n) => [...new Set([s.end_year, s.start_year])].flatMap((y) => [`${y} ${n} final`, `${y} ${n} Final`])),
+  titles: (s) => names.flatMap((n) => (s.start_year === s.end_year ? [`${s.start_year} ${n}`] : [`${span(s)} ${n}`])),
+});
 const CONFIG: Record<string, Config> = {
+  "austrian-cup": cup(21, ["Austrian Cup"]),
+  "swiss-cup": cup(225, ["Swiss Cup"]),
+  "ukrainian-cup": cup(246, ["Ukrainian Cup"]),
+  "danish-cup": cup(65, ["Danish Cup"]),
+  "svenska-cupen": cup(224, ["Svenska Cupen"]),
+  "norwegian-cup": cup(172, ["Norwegian Football Cup"]),
+  "russian-cup": cup(190, ["Russian Cup"]),
+  "polish-cup": cup(184, ["Polish Cup"]),
+  "czech-cup": cup(63, ["Czech Cup"]),
+  "cupa-romaniei": cup(189, ["Cupa României"]),
+  "serbian-cup": cup(206, ["Serbian Cup"]),
+  "emperors-cup": cup(118, ["Emperor's Cup"]),
+  "korea-cup": cup(217, ["Korea Cup", "Korean FA Cup"]),
+  "kings-cup-saudi": cup(203, ["King's Cup (Saudi Arabia)", "King Cup", "King Cup of Champions"]),
+  "chinese-fa-cup": cup(180, ["Chinese FA Cup"]),
+  "bulgarian-cup": cup(40, ["Bulgarian Cup"]),
+  "magyar-kupa": cup(106, ["Magyar Kupa"]),
+  "israel-state-cup": cup(114, ["Israel State Cup"]),
+  "cypriot-cup": cup(62, ["Cypriot Cup"]),
+  "finnish-cup": cup(82, ["Finnish Cup"]),
+  "fai-cup": cup(112, ["FAI Cup"]),
+  "slovak-cup": cup(211, ["Slovak Cup"]),
+  "slovenian-cup": cup(212, ["Slovenian Football Cup", "Slovenian Cup"]),
+  "us-open-cup": cup(249, ["U.S. Open Cup", "Lamar Hunt U.S. Open Cup", "National Challenge Cup"]),
+  "copa-mx": cup(149, ["Copa MX", "Copa México"]),
   "supercopa-de-espana": { complete: true, defaultRound: "Final", finals: (s) => [`${s.start_year} Supercopa de España final`, `${s.start_year} Supercopa de España Final`], titles: (s) => [`${s.start_year - 1}–${yy(s.start_year)} Supercopa de España`, `${s.start_year} Supercopa de España`] },
   "uefa-super-cup": { complete: true, defaultRound: "Final", titles: (s) => [`${s.start_year} UEFA Super Cup`, `${s.start_year} European Super Cup`] },
   "community-shield": { complete: true, defaultRound: "Final", titles: (s) => [`${s.start_year} FA Community Shield`, `${s.start_year} FA Charity Shield`] },
