@@ -83,7 +83,7 @@ export async function getCompetition(locale: Locale, slug: string): Promise<Comp
     await supabasePublic.from("seasons")
       .select(`id, slug, label, start_year, is_current, detail_level, verified_source, verified_url, verified_at,
                winner:teams!seasons_winner_team_id_fkey(${TEAM}), runner_up:teams!seasons_runner_up_team_id_fkey(${TEAM})`)
-      .eq("competition_id", id).order("start_year", { ascending: false }),
+      .eq("competition_id", id).order("start_year", { ascending: false }).order("slug"), // two tournaments in one year: later one first
     "getCompetition seasons",
   );
 

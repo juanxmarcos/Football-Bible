@@ -84,6 +84,12 @@ const TITLES: Record<string, (s: Season) => string[]> = {
   "peruvian-primera-division": (s) => span(s).flatMap((y) => [`${y} Liga 1 (Peru)`, `${y} Torneo Descentralizado`, `${y} Peruvian Primera División`]),
   "ecuadorian-serie-a": (s) => span(s).flatMap((y) => [`${y} Ecuadorian Serie A`, `${y} Campeonato Ecuatoriano de Fútbol Serie A`, `${y} Campeonato Ecuatoriano de Fútbol`]),
   "paraguayan-primera-division": (s) => span(s).flatMap((y) => [`${y} Paraguayan Primera División season`, `${y} Paraguayan Primera División`]),
+  "liga-mx": (s) => span(s).flatMap((y) => [`${y} Mexican Primera División season`, `${y} Liga MX season`]),
+  "categoria-primera-a": (s) => [`${s.start_year} Categoría Primera A season`, `${s.start_year} Campeonato Profesional`],
+  "venezuelan-primera-division": (s) => span(s).flatMap((y) => [`${y} Venezuelan Primera División season`]),
+  "bolivian-primera-division": (s) => span(s).flatMap((y) => [`${y} Bolivian Primera División season`, `${y} Liga de Fútbol Profesional Boliviano season`, `${y} Bolivian Primera División`]),
+  "a-league-men": (s) => span(s).flatMap((y) => [`${y} A-League Men`, `${y} A-League`]),
+  mls: (s) => [`${s.start_year} Major League Soccer season`],
   "ligue-1": (s) => span(s).flatMap((y) => [`${y} French Division 1`, `${y} Ligue 1`]),
 };
 /**
@@ -153,6 +159,7 @@ runJob("wiki-tables", SOURCE, async () => {
     held.sort((a, b) => a.start_year - b.start_year);
     for (const season of held) {
       if (!season.winner_team_id && !season.fresh) continue;
+      if (!/^\d{4}(-\d{2})?$/.test(season.slug)) continue; // an Apertura or Clausura: the year's article holds several tables
       if (!season.fresh) {
         const { count } = await db().from("standings").select("team_id", { count: "exact", head: true }).eq("season_id", season.id);
         if (count) continue;

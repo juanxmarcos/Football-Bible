@@ -1,7 +1,8 @@
 /**
  * Winners and runners-up of national cups, read from the table of finals on the cup's Wikipedia page (CC BY-SA).
  * The columns are found from the table's own headings. The table is trusted only when its winners agree with the
- * winners already on record; then empty winners and empty runners-up are filled. Nothing on record is replaced.
+ * winners already on record; then empty winners and empty runners-up are filled. Where too many winners differ,
+ * only runners-up are filled, and only on rows whose winner is the one on record. Nothing on record is replaced.
  * Usage: npm run import:wiki-cup-finals -- [--only=austrian-cup] [--dry-run]
  */
 import { db, runJob, selectAll } from "./lib/db";
@@ -76,7 +77,10 @@ runJob("wiki-cup-finals", "wikipedia", async () => {
     };
     const a = score(false), b = score(true);
     const byEnd = b.agree > a.agree, chosen = byEnd ? b : a;
-    if (chosen.agree < 5 || chosen.differ > chosen.agree * 0.15) { stats.distrusted++; console.log(`${slug}: table on "${from}" not trusted (${chosen.agree} winners agree, ${chosen.differ} differ)`); continue; }
+    if (chosen.agree < 5) { stats.distrusted++; console.log(`${slug}: table on "${from}" not trusted (${chosen.agree} winners agree, ${chosen.differ} differ)`); continue; }
+    // Too many winners differ to take new winners from this table; a row whose winner is the one on record is still that final.
+    const rowsOnly = chosen.differ > chosen.agree * 0.15;
+    if (rowsOnly) stats.distrusted++;
     const seen = new Map<number, number>();
     for (const f of best) seen.set(f.year, (seen.get(f.year) ?? 0) + 1);
     const ensure = async (team: { title: string | null; label: string }, q: string): Promise<number | null> => {
@@ -99,13 +103,14 @@ runJob("wiki-cup-finals", "wikipedia", async () => {
       if (!wq) { stats.unread++; continue; }
       if (season.winner_team_id && byItem.get(wq) !== season.winner_team_id) continue;
       const patch: Record<string, number> = {};
+      if (!season.winner_team_id && rowsOnly) continue;
       if (!season.winner_team_id) { const id = await ensure(f.winner, wq); if (!id) continue; patch.winner_team_id = id; winners++; }
       if (!season.runner_up_team_id && rq && rq !== wq) { const id = await ensure(f.second, rq); if (id) { patch.runner_up_team_id = id; seconds++; } }
       if (!Object.keys(patch).length) { stats.unread++; continue; }
       if (!DRY) { const { error } = await db().from("seasons").update(patch).eq("id", season.id); if (error) throw new Error(error.message); }
     }
     stats.winners += winners; stats.runnersUp += seconds;
-    console.log(`${slug}: "${from}" (${byEnd ? "year of the final" : "season's first year"}; ${chosen.agree} agree, ${chosen.differ} differ) → ${winners} winners, ${seconds} runners-up`);
+    console.log(`${slug}: "${from}" (${byEnd ? "year of the final" : "season's first year"}; ${chosen.agree} agree, ${chosen.differ} differ${rowsOnly ? "; runners-up only" : ""}) → ${winners} winners, ${seconds} runners-up`);
   }
   return stats;
 });
