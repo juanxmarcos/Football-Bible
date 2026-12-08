@@ -103,7 +103,7 @@ runJob("wiki-league-champions", "wikipedia", async () => {
         if (DRY) console.log(`  [${page}] section "${t.section}": ${t.rows.length} rows; columns ${t.head.join(" | ").slice(0, 110)}`);
         for (const row of t.rows) {
           if (row.length <= Math.max(w, r)) continue;
-          const season = seasonOf(row[y] ?? "", row);
+          const season = seasonOf(row[y] ?? "", row.filter((_, i) => i !== w && i !== r && i !== third)); // a club may be called "Nacional"
           if (!season) continue;
           read.push({ raw: row.slice(0, 3).join(" ¦ ").slice(0, 90), ...season, winner: club(clean(row[w])), second: r >= 0 ? club(clean(row[r])) : { title: null, label: "" }, third: third >= 0 && row[third] ? club(clean(row[third])) : null });
         }
