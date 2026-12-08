@@ -50,6 +50,7 @@
     "import:wiki-matches": "tsx --env-file=.env.local scripts/import/wiki-matches.ts",
     "import:wiki-rounds": "tsx --env-file=.env.local scripts/import/wiki-rounds.ts",
     "import:wiki-finalists": "tsx --env-file=.env.local scripts/import/wiki-finalists.ts",
+    "import:wiki-cup-finals": "tsx --env-file=.env.local scripts/import/wiki-cup-finals.ts",
     "fix:league-clubs": "tsx --env-file=.env.local scripts/import/fix-league-clubs.ts",
     "import:wiki-champions": "tsx --env-file=.env.local scripts/import/wiki-champions.ts",
     "import:wiki-podium": "tsx --env-file=.env.local scripts/import/wiki-podium.ts",
