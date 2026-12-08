@@ -13,8 +13,8 @@ import { clean, itemsOf, parseTeam, wikitext } from "./lib/wikibox";
 import { SECOND, WINNER, sectionsOf, tablesOf } from "./lib/wikitable";
 
 const ONLY = process.argv.find((a) => a.startsWith("--only="))?.split("=")[1]?.split(","), DRY = process.argv.includes("--dry-run");
-/** Pages tried in order; `sections` keeps only tables under matching headings; `unchecked` allows a league we hold no champions for. */
-type League = { pages: string[]; sections?: RegExp; unchecked?: boolean };
+/** Pages tried in order; `sections` keeps only tables under matching headings; `unchecked` allows a league we hold no champions for; `winner` names the champion's column where the page calls it something else. */
+type League = { pages: string[]; sections?: RegExp; unchecked?: boolean; winner?: RegExp };
 const fresh = (people: string, ...articles: string[]): League => ({ pages: [`List of ${people} football champions`, ...articles], unchecked: true });
 const LEAGUES: Record<string, League> = {
   "liga-mx": { pages: ["List of Mexican football champions"], sections: /^Liga MX champions/i, unchecked: true },
@@ -51,7 +51,7 @@ const LEAGUES: Record<string, League> = {
   "elite-one": fresh("Cameroonian", "Elite One"),
   "senegal-ligue-1": fresh("Senegalese", "Ligue 1 (Senegal)", "Senegal Premier League"),
   linafoot: fresh("Congolese", "Linafoot"),
-  girabola: fresh("Angolan", "Girabola"),
+  girabola: { pages: ["Girabola"], sections: /^Since independence/i, winner: /^club$/, unchecked: true },
   "zambia-super-league": fresh("Zambian", "Zambia Super League"),
   "tanzanian-premier-league": fresh("Tanzanian", "Tanzanian Premier League"),
   "kenyan-premier-league": fresh("Kenyan", "Kenyan Premier League"),
@@ -94,9 +94,10 @@ runJob("wiki-league-champions", "wikipedia", async () => {
       const text = await wikitext(page);
       if (!text) continue;
       const read: Entry[] = [];
-      for (const t of tablesOf(text)) {
-        if ((league.sections && !league.sections.test(t.section)) || /by club|performance|half-year|short tournament/i.test(t.section) || t.head.some((h) => /^(rank|club|team)\b/.test(h))) continue;
-        const w = t.head.findIndex((h) => WINNER.test(h)), r = t.head.findIndex((h) => SECOND.test(h)), third = t.head.findIndex((h) => /^(third|3rd)\b/.test(h));
+      const winnerColumn = league.winner ?? WINNER;
+      for (const t of tablesOf(text, winnerColumn)) {
+        if ((league.sections && !league.sections.test(t.section)) || /by club|performance|half-year|short tournament/i.test(t.section) || (!league.winner && t.head.some((h) => /^(rank|club|team)\b/.test(h)))) continue;
+        const w = t.head.findIndex((h) => winnerColumn.test(h)), r = t.head.findIndex((h) => SECOND.test(h)), third = t.head.findIndex((h) => /^(third|3rd)\b/.test(h));
         let y = t.head.findIndex((h) => /^(seasons?|years?|année)/.test(h));
         if (y < 0) y = Math.max(0, t.head.findIndex((h) => /^(edition|ed\.?|tournament|championship)\b/.test(h)));
         if (DRY) console.log(`  [${page}] section "${t.section}": ${t.rows.length} rows; columns ${t.head.join(" | ").slice(0, 110)}`);
@@ -117,6 +118,23 @@ runJob("wiki-league-champions", "wikipedia", async () => {
           if (season) read.push({ raw: line[0].slice(0, 90), ...season, winner: club(clean(line[2])), second: { title: null, label: "" }, third: null });
         }
         if (DRY && read.length) console.log(`  [${page}] plain list: ${read.length} lines`);
+      }
+      // Or only as a table of clubs with the seasons each one won: turn it round.
+      if (read.length < 5) {
+        for (const t of tablesOf(text, /^(club|team)\b/)) {
+          const c = t.head.findIndex((h) => /^(club|team)\b/.test(h)), won = t.head.findIndex((h) => /^(winning (seasons|years)|(seasons|years?\(?s?\)?) won|championship (seasons|years))/.test(h)), lost = t.head.findIndex((h) => /^runners?-up (seasons|years)/.test(h));
+          if (c < 0 || won < 0 || (league.sections && !league.sections.test(t.section))) continue;
+          const byYear = new Map<string, Entry>();
+          for (const row of t.rows) {
+            const team = club(clean(row[c] ?? ""));
+            if (!team.label) continue;
+            const pieces = (cellText: string) => clean(cellText).replace(/\{\{nowrap\|([^}]*)\}\}/gi, "$1").split(/,|<br\s*\/?>/).map((x) => seasonOf(x, [])).filter((x): x is NonNullable<typeof x> => Boolean(x));
+            for (const season of pieces(row[won] ?? "")) byYear.set(season.slug, { raw: `${team.label}: ${season.label}`, ...season, winner: team, second: byYear.get(season.slug)?.second ?? { title: null, label: "" }, third: null });
+            if (lost >= 0) for (const season of pieces(row[lost] ?? "")) { const e = byYear.get(season.slug); if (e) e.second = team; else byYear.set(season.slug, { raw: "", ...season, winner: { title: null, label: "" }, second: team, third: null }); }
+          }
+          read.push(...[...byYear.values()].filter((e) => e.winner.label));
+          if (DRY && byYear.size) console.log(`  [${page}] table of clubs under "${t.section}": ${byYear.size} seasons`);
+        }
       }
       if (read.length > entries.length) { entries = read; from = page; }
       if (entries.length >= 10) break;

@@ -31,7 +31,7 @@ export function sectionsOf(text: string): (at: number) => string {
  * its column headings (wherever the heading row is, and whether or not it is marked as one) and the rows under
  * them. Cells that span several rows or columns are repeated, so every row has its cells under the right heading.
  */
-export function tablesOf(text: string): Table[] {
+export function tablesOf(text: string, winner: RegExp = WINNER): Table[] {
   const sectionAt = sectionsOf(text);
   const out: Table[] = [];
   for (const start of text.matchAll(/^\{\|/gm)) {
@@ -58,7 +58,7 @@ export function tablesOf(text: string): Table[] {
     }
     for (let i = 0; i < Math.min(4, grid.length); i++) {
       const names = grid[i].map(plain);
-      if (!names.some((h) => WINNER.test(h))) continue;
+      if (!names.some((h) => winner.test(h))) continue;
       out.push({ section: sectionAt(start.index!), head: names, rows: grid.slice(i + 1) });
       break;
     }

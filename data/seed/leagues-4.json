@@ -11,7 +11,7 @@
   "strength": 0.6,
   "summary": "Mexico's top division, professional since 1943.",
   "es_summary": "Máxima categoría de México, profesional desde 1943.",
-  "sort_order": 124
+  "sort_order": 165
  },
  {
   "slug": "categoria-primera-a",
@@ -25,7 +25,7 @@
   "strength": 0.5,
   "summary": "Colombia's top division, since 1948.",
   "es_summary": "Máxima categoría de Colombia, desde 1948.",
-  "sort_order": 125
+  "sort_order": 166
  },
  {
   "slug": "bolivian-primera-division",
@@ -39,7 +39,7 @@
   "strength": 0.3,
   "summary": "Bolivia's top division, professional since 1977.",
   "es_summary": "Máxima categoría de Bolivia, profesional desde 1977.",
-  "sort_order": 126
+  "sort_order": 167
  },
  {
   "slug": "venezuelan-primera-division",
@@ -53,7 +53,7 @@
   "strength": 0.3,
   "summary": "Venezuela's top division, professional since 1957.",
   "es_summary": "Máxima categoría de Venezuela, profesional desde 1957.",
-  "sort_order": 127
+  "sort_order": 168
  },
  {
   "slug": "costa-rican-primera-division",
@@ -67,7 +67,7 @@
   "strength": 0.3,
   "summary": "Costa Rica's top division, since 1921.",
   "es_summary": "Máxima categoría de Costa Rica, desde 1921.",
-  "sort_order": 128
+  "sort_order": 169
  },
  {
   "slug": "honduran-liga-nacional",
@@ -81,7 +81,7 @@
   "strength": 0.25,
   "summary": "Honduras's top division, since 1965.",
   "es_summary": "Máxima categoría de Honduras, desde 1965.",
-  "sort_order": 129
+  "sort_order": 170
  },
  {
   "slug": "guatemalan-liga-nacional",
@@ -95,7 +95,7 @@
   "strength": 0.25,
   "summary": "Guatemala's top division, since 1942.",
   "es_summary": "Máxima categoría de Guatemala, desde 1942.",
-  "sort_order": 130
+  "sort_order": 171
  },
  {
   "slug": "salvadoran-primera-division",
@@ -109,7 +109,7 @@
   "strength": 0.2,
   "summary": "El Salvador's top division, since 1969.",
   "es_summary": "Máxima categoría de El Salvador, desde 1969.",
-  "sort_order": 131
+  "sort_order": 172
  },
  {
   "slug": "liga-panamena",
@@ -123,7 +123,7 @@
   "strength": 0.2,
   "summary": "Panama's top division, since 1988.",
   "es_summary": "Máxima categoría de Panamá, desde 1988.",
-  "sort_order": 132
+  "sort_order": 173
  },
  {
   "slug": "canadian-premier-league",
@@ -137,7 +137,7 @@
   "strength": 0.25,
   "summary": "Canada's top division, since 2019.",
   "es_summary": "Máxima categoría de Canadá, desde 2019.",
-  "sort_order": 133
+  "sort_order": 174
  },
  {
   "slug": "jamaica-premier-league",
@@ -151,7 +151,7 @@
   "strength": 0.15,
   "summary": "Jamaica's top division, since 1973.",
   "es_summary": "Máxima categoría de Jamaica, desde 1973.",
-  "sort_order": 134
+  "sort_order": 175
  },
  {
   "slug": "a-league-men",
@@ -165,7 +165,7 @@
   "strength": 0.35,
   "summary": "Australia's top division, since 2005.",
   "es_summary": "Máxima categoría de Australia, desde 2005.",
-  "sort_order": 135
+  "sort_order": 176
  },
  {
   "slug": "indian-super-league",
@@ -179,7 +179,7 @@
   "strength": 0.2,
   "summary": "India's top division, since 2014.",
   "es_summary": "Máxima categoría de la India, desde 2014.",
-  "sort_order": 136
+  "sort_order": 177
  },
  {
   "slug": "liga-1-indonesia",
@@ -193,7 +193,7 @@
   "strength": 0.2,
   "summary": "Indonesia's top division, since 1994.",
   "es_summary": "Máxima categoría de Indonesia, desde 1994.",
-  "sort_order": 137
+  "sort_order": 178
  },
  {
   "slug": "malaysia-super-league",
@@ -207,7 +207,7 @@
   "strength": 0.2,
   "summary": "Malaysia's top division, since 2004.",
   "es_summary": "Máxima categoría de Malasia, desde 2004.",
-  "sort_order": 138
+  "sort_order": 179
  },
  {
   "slug": "v-league-1",
@@ -221,7 +221,7 @@
   "strength": 0.2,
   "summary": "Vietnam's top division, since 1980.",
   "es_summary": "Máxima categoría de Vietnam, desde 1980.",
-  "sort_order": 139
+  "sort_order": 180
  },
  {
   "slug": "iraq-stars-league",
@@ -235,7 +235,7 @@
   "strength": 0.25,
   "summary": "Iraq's top division, since 1974.",
   "es_summary": "Máxima categoría de Irak, desde 1974.",
-  "sort_order": 140
+  "sort_order": 181
  },
  {
   "slug": "jordanian-pro-league",
@@ -249,7 +249,7 @@
   "strength": 0.2,
   "summary": "Jordan's top division, since 1944.",
   "es_summary": "Máxima categoría de Jordania, desde 1944.",
-  "sort_order": 141
+  "sort_order": 182
  },
  {
   "slug": "kuwait-premier-league",
@@ -263,7 +263,7 @@
   "strength": 0.2,
   "summary": "Kuwait's top division, since 1961.",
   "es_summary": "Máxima categoría de Kuwait, desde 1961.",
-  "sort_order": 142
+  "sort_order": 183
  },
  {
   "slug": "nigeria-premier-football-league",
@@ -277,7 +277,7 @@
   "strength": 0.25,
   "summary": "Nigeria's top division, since 1972.",
   "es_summary": "Máxima categoría de Nigeria, desde 1972.",
-  "sort_order": 143
+  "sort_order": 184
  },
  {
   "slug": "ghana-premier-league",
@@ -291,7 +291,7 @@
   "strength": 0.25,
   "summary": "Ghana's top division, since 1956.",
   "es_summary": "Máxima categoría de Ghana, desde 1956.",
-  "sort_order": 144
+  "sort_order": 185
  },
  {
   "slug": "ivorian-ligue-1",
@@ -305,7 +305,7 @@
   "strength": 0.25,
   "summary": "Ivory Coast's top division, since 1960.",
   "es_summary": "Máxima categoría de Costa de Marfil, desde 1960.",
-  "sort_order": 145
+  "sort_order": 186
  },
  {
   "slug": "elite-one",
@@ -319,7 +319,7 @@
   "strength": 0.25,
   "summary": "Cameroon's top division, since 1961.",
   "es_summary": "Máxima categoría de Camerún, desde 1961.",
-  "sort_order": 146
+  "sort_order": 187
  },
  {
   "slug": "senegal-ligue-1",
@@ -333,7 +333,7 @@
   "strength": 0.2,
   "summary": "Senegal's top division, since 1960.",
   "es_summary": "Máxima categoría de Senegal, desde 1960.",
-  "sort_order": 147
+  "sort_order": 188
  },
  {
   "slug": "linafoot",
@@ -347,7 +347,7 @@
   "strength": 0.25,
   "summary": "Top division of the DR Congo, since 1958.",
   "es_summary": "Máxima categoría de la República Democrática del Congo, desde 1958.",
-  "sort_order": 148
+  "sort_order": 189
  },
  {
   "slug": "girabola",
@@ -361,7 +361,7 @@
   "strength": 0.2,
   "summary": "Angola's top division, since 1979.",
   "es_summary": "Máxima categoría de Angola, desde 1979.",
-  "sort_order": 149
+  "sort_order": 190
  },
  {
   "slug": "zambia-super-league",
@@ -375,7 +375,7 @@
   "strength": 0.2,
   "summary": "Zambia's top division, since 1962.",
   "es_summary": "Máxima categoría de Zambia, desde 1962.",
-  "sort_order": 150
+  "sort_order": 191
  },
  {
   "slug": "tanzanian-premier-league",
@@ -389,7 +389,7 @@
   "strength": 0.2,
   "summary": "Tanzania's top division, since 1965.",
   "es_summary": "Máxima categoría de Tanzania, desde 1965.",
-  "sort_order": 151
+  "sort_order": 192
  },
  {
   "slug": "kenyan-premier-league",
@@ -403,7 +403,7 @@
   "strength": 0.15,
   "summary": "Kenya's top division, since 1963.",
   "es_summary": "Máxima categoría de Kenia, desde 1963.",
-  "sort_order": 152
+  "sort_order": 193
  },
  {
   "slug": "sudan-premier-league",
@@ -417,6 +417,6 @@
   "strength": 0.2,
   "summary": "Sudan's top division, since 1962.",
   "es_summary": "Máxima categoría de Sudán, desde 1962.",
-  "sort_order": 153
+  "sort_order": 194
  }
 ]
