@@ -55,6 +55,7 @@
     "import:wiki-champions": "tsx --env-file=.env.local scripts/import/wiki-champions.ts",
     "import:wiki-podium": "tsx --env-file=.env.local scripts/import/wiki-podium.ts",
     "import:wiki-tables": "tsx --env-file=.env.local scripts/import/wiki-tables.ts",
+    "import:add-leagues": "tsx --env-file=.env.local scripts/import/add-leagues.ts",
     "import:archive": "tsx --env-file=.env.local scripts/import/tournament-archive.ts",
     "test:compare": "tsx --test scripts/checks/compare-summary.test.ts",
     "check:claims": "node scripts/checks/claims.cjs",

@@ -48,6 +48,42 @@ const TITLES: Record<string, (s: Season) => string[]> = {
   "league-of-ireland": (s) => span(s).flatMap((y) => [`${y} League of Ireland Premier Division`]),
   "slovak-first-league": (s) => span(s).flatMap((y) => [`${y} Slovak First Football League`, `${y} Slovak Superliga`]),
   prvaliga: (s) => span(s).flatMap((y) => [`${y} Slovenian PrvaLiga`]),
+  "nifl-premiership": (s) => span(s).flatMap((y) => [`${y} NIFL Premiership`, `${y} IFA Premiership`, `${y} Irish Premier League`, `${y} Irish League`]),
+  "cymru-premier": (s) => span(s).flatMap((y) => [`${y} Cymru Premier`, `${y} Welsh Premier League`, `${y} League of Wales`]),
+  "besta-deild": (s) => span(s).flatMap((y) => [`${y} Besta deild karla`, `${y} Úrvalsdeild`, `${y} Úrvalsdeild karla`]),
+  "belarusian-premier-league": (s) => span(s).flatMap((y) => [`${y} Belarusian Premier League`]),
+  "kazakhstan-premier-league": (s) => span(s).flatMap((y) => [`${y} Kazakhstan Premier League`, `${y} Kazakhstan Super League`, `${y} Kazakhstan Top Division`]),
+  "bosnian-premier-league": (s) => span(s).flatMap((y) => [`${y} Premier League of Bosnia and Herzegovina`]),
+  "macedonian-first-league": (s) => span(s).flatMap((y) => [`${y} Macedonian First Football League`, `${y} Macedonian First League`]),
+  "kategoria-superiore": (s) => span(s).flatMap((y) => [`${y} Kategoria Superiore`, `${y} Albanian Superliga`, `${y} Albanian National Championship`]),
+  "erovnuli-liga": (s) => span(s).flatMap((y) => [`${y} Erovnuli Liga`, `${y} Umaglesi Liga`]),
+  "armenian-premier-league": (s) => span(s).flatMap((y) => [`${y} Armenian Premier League`]),
+  "azerbaijan-premier-league": (s) => span(s).flatMap((y) => [`${y} Azerbaijan Premier League`, `${y} Azerbaijan Top League`, `${y} Azerbaijan Top Division`]),
+  "virsliga": (s) => span(s).flatMap((y) => [`${y} Latvian Higher League`]),
+  "a-lyga": (s) => span(s).flatMap((y) => [`${y} A Lyga`, `${y} LFF Lyga`]),
+  "meistriliiga": (s) => span(s).flatMap((y) => [`${y} Meistriliiga`]),
+  "luxembourg-national-division": (s) => span(s).flatMap((y) => [`${y} Luxembourg National Division`]),
+  "maltese-premier-league": (s) => span(s).flatMap((y) => [`${y} Maltese Premier League`, `${y} Maltese First Division`]),
+  "moldovan-super-liga": (s) => span(s).flatMap((y) => [`${y} Moldovan Super Liga`, `${y} Moldovan National Division`]),
+  "montenegrin-first-league": (s) => span(s).flatMap((y) => [`${y} Montenegrin First League`]),
+  "kosovo-superleague": (s) => span(s).flatMap((y) => [`${y} Football Superleague of Kosovo`, `${y} Kosovo Superleague`, `${y} Raiffeisen Superliga`]),
+  "faroe-islands-premier-league": (s) => span(s).flatMap((y) => [`${y} Faroe Islands Premier League`, `${y} 1. deild`]),
+  "egyptian-premier-league": (s) => span(s).flatMap((y) => [`${y} Egyptian Premier League`]),
+  "south-african-premiership": (s) => span(s).flatMap((y) => [`${y} South African Premiership`, `${y} South African Premier Division`, `${y} Premier Soccer League`]),
+  "botola": (s) => span(s).flatMap((y) => [`${y} Botola Pro`, `${y} Botola`]),
+  "tunisian-ligue-1": (s) => span(s).flatMap((y) => [`${y} Tunisian Ligue Professionnelle 1`, `${y} Tunisian National Championship`]),
+  "algerian-ligue-1": (s) => span(s).flatMap((y) => [`${y} Algerian Ligue Professionnelle 1`, `${y} Algerian Championnat National`, `${y} Algerian Ligue 1`]),
+  "qatar-stars-league": (s) => span(s).flatMap((y) => [`${y} Qatar Stars League`]),
+  "uae-pro-league": (s) => span(s).flatMap((y) => [`${y} UAE Pro League`, `${y} UAE Pro-League`, `${y} UAE Football League`]),
+  "persian-gulf-pro-league": (s) => span(s).flatMap((y) => [`${y} Persian Gulf Pro League`, `${y} Persian Gulf Cup`, `${y} Iran Pro League`]),
+  "thai-league-1": (s) => span(s).flatMap((y) => [`${y} Thai League 1`, `${y} Thai Premier League`, `${y} Thai League`]),
+  "uzbekistan-super-league": (s) => span(s).flatMap((y) => [`${y} Uzbekistan Super League`, `${y} Uzbek League`, `${y} Uzbekistan Professional Football League`]),
+  "argentine-primera-division": (s) => span(s).flatMap((y) => [`${y} Argentine Primera División`]),
+  "uruguayan-primera-division": (s) => span(s).flatMap((y) => [`${y} Uruguayan Primera División season`, `${y} Uruguayan Primera División`, `${y} Campeonato Uruguayo Primera División`]),
+  "chilean-primera-division": (s) => span(s).flatMap((y) => [`${y} Chilean Primera División season`, `${y} Campeonato Nacional Primera División`, `${y} Primera División de Chile`]),
+  "peruvian-primera-division": (s) => span(s).flatMap((y) => [`${y} Liga 1 (Peru)`, `${y} Torneo Descentralizado`, `${y} Peruvian Primera División`]),
+  "ecuadorian-serie-a": (s) => span(s).flatMap((y) => [`${y} Ecuadorian Serie A`, `${y} Campeonato Ecuatoriano de Fútbol Serie A`, `${y} Campeonato Ecuatoriano de Fútbol`]),
+  "paraguayan-primera-division": (s) => span(s).flatMap((y) => [`${y} Paraguayan Primera División season`, `${y} Paraguayan Primera División`]),
   "ligue-1": (s) => span(s).flatMap((y) => [`${y} French Division 1`, `${y} Ligue 1`]),
 };
 /**
@@ -58,10 +94,11 @@ const ADD: Record<string, [number, number]> = { "scottish-premiership": [1890, 1
   "austrian-bundesliga": [1974, 2024], "swiss-super-league": [1944, 2024], "ukrainian-premier-league": [1992, 2024], "danish-superliga": [1991, 2024], allsvenskan: [1959, 2025], eliteserien: [1963, 2025],
   "russian-premier-league": [1992, 2024], ekstraklasa: [1962, 2024], "czech-first-league": [1993, 2024], hnl: [1992, 2024], "liga-1-romania": [1946, 2024], "serbian-superliga": [2006, 2024],
   "j1-league": [1993, 2025], "k-league-1": [1983, 2025], "saudi-pro-league": [1976, 2024], "chinese-super-league": [2004, 2025], "bulgarian-first-league": [1948, 2024], "nb-i": [1950, 2024],
-  "israeli-premier-league": [1955, 2024], "cypriot-first-division": [1934, 2024], veikkausliiga: [1990, 2025], "league-of-ireland": [1985, 2025], "slovak-first-league": [1993, 2024], prvaliga: [1991, 2024] };
+  "israeli-premier-league": [1955, 2024], "cypriot-first-division": [1934, 2024], veikkausliiga: [1990, 2025], "league-of-ireland": [1985, 2025], "slovak-first-league": [1993, 2024], prvaliga: [1991, 2024],
+  "nifl-premiership": [1890, 2024], "cymru-premier": [1992, 2024], "besta-deild": [1955, 2025], "belarusian-premier-league": [1992, 2025], "kazakhstan-premier-league": [1992, 2025], "bosnian-premier-league": [2000, 2024], "macedonian-first-league": [1992, 2024], "kategoria-superiore": [1945, 2024], "erovnuli-liga": [1990, 2025], "armenian-premier-league": [1992, 2024], "azerbaijan-premier-league": [1992, 2024], "virsliga": [1992, 2025], "a-lyga": [1999, 2025], "meistriliiga": [1998, 2025], "luxembourg-national-division": [1945, 2024], "maltese-premier-league": [1945, 2024], "moldovan-super-liga": [1992, 2024], "montenegrin-first-league": [2006, 2024], "kosovo-superleague": [1999, 2024], "faroe-islands-premier-league": [1976, 2025], "egyptian-premier-league": [1948, 2024], "south-african-premiership": [1996, 2024], "botola": [1956, 2024], "tunisian-ligue-1": [1956, 2024], "algerian-ligue-1": [1964, 2024], "qatar-stars-league": [1995, 2024], "uae-pro-league": [1990, 2024], "persian-gulf-pro-league": [2001, 2024], "thai-league-1": [2004, 2024], "uzbekistan-super-league": [1992, 2025], "argentine-primera-division": [1931, 1966], "uruguayan-primera-division": [1932, 2025], "chilean-primera-division": [1933, 2001], "peruvian-primera-division": [1966, 2025], "ecuadorian-serie-a": [1957, 2025], "paraguayan-primera-division": [1950, 2007] };
 /** Leagues played within one calendar year. */
 /** Russia switched from calendar years to autumn-spring seasons with 2011/12. */
-const calendar = (slug: string, y: number) => ["allsvenskan", "eliteserien", "j1-league", "k-league-1", "chinese-super-league", "veikkausliiga"].includes(slug) || (slug === "league-of-ireland" && y >= 2003) || (slug === "russian-premier-league" && y <= 2010);
+const calendar = (slug: string, y: number) => ["allsvenskan", "eliteserien", "j1-league", "k-league-1", "chinese-super-league", "veikkausliiga", "besta-deild", "kazakhstan-premier-league", "virsliga", "a-lyga", "meistriliiga", "faroe-islands-premier-league", "uzbekistan-super-league", "argentine-primera-division", "uruguayan-primera-division", "chilean-primera-division", "peruvian-primera-division", "ecuadorian-serie-a", "paraguayan-primera-division"].includes(slug) || (slug === "belarusian-premier-league" && y >= 1995) || (slug === "erovnuli-liga" && y >= 2017) || (slug === "armenian-premier-league" && y <= 2011) || (slug === "thai-league-1" && y <= 2019) || (slug === "league-of-ireland" && y >= 2003) || (slug === "russian-premier-league" && y <= 2010);
 /** Headings under which an article with several tables keeps the one that decided the title. */
 const FINAL = /^(final (standings|table|classification|round|stage|group|phase)|league (table|standings)|table|standings|overall (table|standings)|(national )?championship (play-?offs?|round|group|stage)( table)?|champions'? (competition|play-?off|group)|classification|aggregate table)$/i;
 
