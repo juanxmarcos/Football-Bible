@@ -15,7 +15,7 @@ const SOURCE = "wikipedia";
 const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=")[1];
 const ONLY = arg("only")?.split(","), FROM = Number(arg("from") ?? 0), TO = Number(arg("to") ?? 9999), DRY = process.argv.includes("--dry-run");
 type Season = { id: number; slug: string; start_year: number; end_year: number; winner_team_id: number | null; runner_up_team_id: number | null; fresh?: boolean };
-const span = (s: Season) => [`${s.start_year}–${String(s.end_year).slice(2)}`, ...(s.end_year % 100 === 0 ? [`${s.start_year}–${s.end_year}`] : [])];
+const span = (s: Season) => s.start_year === s.end_year ? [String(s.start_year)] : [`${s.start_year}–${String(s.end_year).slice(2)}`, ...(s.end_year % 100 === 0 ? [`${s.start_year}–${s.end_year}`] : [])];
 const TITLES: Record<string, (s: Season) => string[]> = {
   "primeira-liga": (s) => span(s).flatMap((y) => [`${y} Primeira Divisão`, `${y} Campeonato da Liga`, `${y} Primeira Liga`]),
   brasileirao: (s) => [`${s.start_year} Campeonato Brasileiro Série A`, `${s.start_year} Torneio Roberto Gomes Pedrosa`, `${s.start_year} Campeonato Nacional de Clubes`, `${s.start_year} Copa Brasil`],
@@ -24,13 +24,22 @@ const TITLES: Record<string, (s: Season) => string[]> = {
   "belgian-pro-league": (s) => span(s).flatMap((y) => [`${y} Belgian First Division`]),
   "super-lig": (s) => span(s).flatMap((y) => [`${y} 1.Lig`, `${y} Milli Lig`, `${y} Süper Lig`]),
   "super-league-greece": (s) => span(s).flatMap((y) => [`${y} Alpha Ethniki`]),
+  "austrian-bundesliga": (s) => span(s).flatMap((y) => [`${y} Austrian Football Bundesliga`, `${y} Austrian Bundesliga`]),
+  "swiss-super-league": (s) => span(s).flatMap((y) => [`${y} Swiss Super League`, `${y} Nationalliga A`]),
+  "ukrainian-premier-league": (s) => span(s).flatMap((y) => [`${y} Ukrainian Premier League`, `${y} Vyshcha Liha`]),
+  "danish-superliga": (s) => span(s).flatMap((y) => [`${y} Danish Superliga`]),
+  allsvenskan: (s) => [`${s.start_year} Allsvenskan`],
+  eliteserien: (s) => [`${s.start_year} Eliteserien`, `${s.start_year} Tippeligaen`, `${s.start_year} 1. divisjon`, `${s.start_year} Norwegian First Division`],
   "ligue-1": (s) => span(s).flatMap((y) => [`${y} French Division 1`, `${y} Ligue 1`]),
 };
 /**
  * Leagues whose earlier seasons we do not hold at all: first and last starting year to add. A season is added
  * only when the champion named in the article's summary box is the club at the top of its one league table.
  */
-const ADD: Record<string, [number, number]> = { "scottish-premiership": [1890, 1993], "belgian-pro-league": [1895, 1994], "super-lig": [1959, 1993], "super-league-greece": [1959, 1993] };
+const ADD: Record<string, [number, number]> = { "scottish-premiership": [1890, 1993], "belgian-pro-league": [1895, 1994], "super-lig": [1959, 1993], "super-league-greece": [1959, 1993],
+  "austrian-bundesliga": [1974, 2024], "swiss-super-league": [1944, 2024], "ukrainian-premier-league": [1992, 2024], "danish-superliga": [1991, 2024], allsvenskan: [1959, 2025], eliteserien: [1963, 2025] };
+/** Leagues played within one calendar year. */
+const CALENDAR = new Set(["allsvenskan", "eliteserien"]);
 /** Headings under which an article with several tables keeps the one that decided the title. */
 const FINAL = /^(final (standings|table|classification|round|stage|group|phase)|league (table|standings)|table|standings|overall (table|standings)|(national )?championship (play-?offs?|round|group|stage)|champions'? (competition|play-?off|group)|classification|aggregate table)$/i;
 
@@ -79,7 +88,7 @@ runJob("wiki-tables", SOURCE, async () => {
     const { data } = await db().from("seasons").select("id, slug, start_year, end_year, winner_team_id, runner_up_team_id").eq("competition_id", competition.id).gte("start_year", FROM).lte("start_year", TO).order("start_year");
     const held = (data ?? []) as Season[];
     const [addFrom, addTo] = ADD[slug] ?? [1, 0];
-    for (let y = Math.max(addFrom, FROM); y <= Math.min(addTo, TO); y++) if (!held.some((h) => h.start_year === y)) held.push({ id: 0, slug: `${y}-${String((y + 1) % 100).padStart(2, "0")}`, start_year: y, end_year: y + 1, winner_team_id: null, runner_up_team_id: null, fresh: true });
+    for (let y = Math.max(addFrom, FROM); y <= Math.min(addTo, TO); y++) if (!held.some((h) => h.start_year === y)) held.push({ id: 0, slug: CALENDAR.has(slug) ? String(y) : `${y}-${String((y + 1) % 100).padStart(2, "0")}`, start_year: y, end_year: CALENDAR.has(slug) ? y : y + 1, winner_team_id: null, runner_up_team_id: null, fresh: true });
     held.sort((a, b) => a.start_year - b.start_year);
     for (const season of held) {
       if (!season.winner_team_id && !season.fresh) continue;
@@ -136,7 +145,7 @@ runJob("wiki-tables", SOURCE, async () => {
         const missing = table.rows.filter((_, i) => ids[i] === null);
         if (missing.length || new Set(ids).size !== ids.length) { stats.unmatchedTeams += missing.length; console.log(`${slug} ${season.slug}: left out, clubs not identified: ${missing.map((r) => r.label).join(", ") || "a club listed twice"}`); written = true; break; }
         if (season.fresh && !DRY) {
-          const { data: made, error } = await db().from("seasons").insert({ competition_id: competition.id, slug: season.slug, label: `${season.start_year}/${String(season.end_year % 100).padStart(2, "0")}`, start_year: season.start_year, end_year: season.end_year, is_current: false, format: "league", detail_level: "summary", winner_team_id: ids[0], runner_up_team_id: ids[1], third_team_id: ids[2], source: SOURCE }).select("id").single();
+          const { data: made, error } = await db().from("seasons").insert({ competition_id: competition.id, slug: season.slug, label: season.start_year === season.end_year ? String(season.start_year) : `${season.start_year}/${String(season.end_year % 100).padStart(2, "0")}`, start_year: season.start_year, end_year: season.end_year, is_current: false, format: "league", detail_level: "summary", winner_team_id: ids[0], runner_up_team_id: ids[1], third_team_id: ids[2], source: SOURCE }).select("id").single();
           if (error) throw new Error(`season ${slug} ${season.slug}: ${error.message}`);
           season.id = made.id as number; season.runner_up_team_id = ids[1]; stats.added++;
         }
