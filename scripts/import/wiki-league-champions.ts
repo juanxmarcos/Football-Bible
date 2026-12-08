@@ -15,6 +15,7 @@ import { SECOND, WINNER, sectionsOf, tablesOf } from "./lib/wikitable";
 const ONLY = process.argv.find((a) => a.startsWith("--only="))?.split("=")[1]?.split(","), DRY = process.argv.includes("--dry-run");
 /** Pages tried in order; `sections` keeps only tables under matching headings; `unchecked` allows a league we hold no champions for; `winner` names the champion's column where the page calls it something else; `read` marks a list checked by hand against the record books where we hold too few champions to compare. */
 type League = { pages: string[]; sections?: RegExp; unchecked?: boolean; winner?: RegExp; read?: boolean };
+const cup = (...articles: string[]): League => ({ pages: [...articles.flatMap((a) => [`List of ${a} finals`, `List of ${a} winners`]), ...articles], unchecked: true });
 const fresh = (people: string, ...articles: string[]): League => ({ pages: [`List of ${people} football champions`, ...articles], unchecked: true });
 const LEAGUES: Record<string, League> = {
   "liga-mx": { pages: ["List of Mexican football champions"], sections: /^Liga MX champions/i, unchecked: true },
@@ -56,6 +57,54 @@ const LEAGUES: Record<string, League> = {
   "tanzanian-premier-league": fresh("Tanzanian", "Tanzanian Premier League"),
   "kenyan-premier-league": fresh("Kenyan", "Kenyan Premier League"),
   "sudan-premier-league": fresh("Sudanese", "Sudan Premier League"),
+  // National cups: the same reading, of the table of finals.
+  "croatian-cup": cup("Croatian Football Cup"),
+  "irish-cup": cup("Irish Cup"),
+  "welsh-cup": cup("Welsh Cup"),
+  "icelandic-cup": cup("Icelandic Men's Football Cup", "Icelandic Cup"),
+  "belarusian-cup": cup("Belarusian Cup"),
+  "kazakhstan-cup": cup("Kazakhstan Cup"),
+  "bosnian-cup": { ...cup("Bosnia and Herzegovina Football Cup", "Bosnian Cup"), sections: /^Football Cup finals/i },
+  "macedonian-cup": { ...cup("Macedonian Football Cup"), sections: /^Winners/i },
+  "albanian-cup": cup("Albanian Cup", "Kupa e Shqipërisë"),
+  "georgian-cup": cup("Georgian Cup"),
+  "armenian-cup": cup("Armenian Cup"),
+  "azerbaijan-cup": cup("Azerbaijan Cup"),
+  "latvian-cup": cup("Latvian Football Cup", "Latvian Cup"),
+  "lithuanian-cup": cup("Lithuanian Football Cup", "Lithuanian Cup"),
+  "estonian-cup": { ...cup("Estonian Cup"), sections: /^Finals/i },
+  "luxembourg-cup": cup("Luxembourg Cup"),
+  "maltese-fa-trophy": cup("Maltese FA Trophy"),
+  "moldovan-cup": cup("Moldovan Cup"),
+  "montenegrin-cup": cup("Montenegrin Cup"),
+  "kosovar-cup": cup("Kosovar Cup"),
+  "faroe-islands-cup": cup("Faroe Islands Cup"),
+  "egypt-cup": cup("Egypt Cup"),
+  "nedbank-cup": cup("Nedbank Cup"),
+  "moroccan-throne-cup": { ...cup("Moroccan Throne Cup"), sections: /Royal Moroccan/i },
+  "tunisian-cup": cup("Tunisian Cup"),
+  "algerian-cup": cup("Algerian Cup"),
+  "nigeria-fa-cup": cup("Nigeria Federation Cup", "Nigerian FA Cup", "Nigeria FA Cup"),
+  "ghana-fa-cup": cup("Ghana FA Cup", "Ghanaian FA Cup"),
+  "coupe-de-cote-divoire": cup("Coupe de Côte d'Ivoire", "Côte d'Ivoire Cup"),
+  "cameroonian-cup": cup("Cameroonian Cup"),
+  "emir-of-qatar-cup": cup("Emir of Qatar Cup", "Amir Cup (Qatar)"),
+  "uae-presidents-cup": cup("UAE President's Cup"),
+  "hazfi-cup": { ...cup("Hazfi Cup"), sections: /^Finals/i },
+  "thai-fa-cup": cup("Thai FA Cup"),
+  "uzbekistan-cup": cup("Uzbekistan Cup"),
+  "malaysia-fa-cup": cup("Malaysia FA Cup"),
+  "australia-cup": cup("Australia Cup"),
+  "iraq-fa-cup": cup("Iraq FA Cup"),
+  "jordan-fa-cup": cup("Jordan FA Cup"),
+  "kuwait-emir-cup": cup("Kuwait Emir Cup"),
+  "vietnamese-cup": { ...cup("Vietnamese Cup", "Vietnamese National Cup"), sections: /^Winners/i },
+  "copa-argentina": cup("Copa Argentina"),
+  "copa-chile": cup("Copa Chile"),
+  "copa-colombia": cup("Copa Colombia"),
+  "copa-venezuela": cup("Copa Venezuela"),
+  "copa-paraguay": cup("Copa Paraguay"),
+  "canadian-championship": cup("Canadian Championship"),
 };
 const TAGS: [RegExp, string][] = [[/\bape(rtura)?\b/i, "Apertura"], [/\bcla(usura)?\b/i, "Clausura"], [/\binv(ierno)?\b/i, "Invierno"], [/\bver(ano)?\b/i, "Verano"], [/\bfinalizaci[oó]n\b/i, "Finalización"],
   [/\bmetropolitano\b/i, "Metropolitano"], [/\bnacional\b/i, "Nacional"], [/\binicial\b/i, "Inicial"], [/\btransici[oó]n\b/i, "Transición"], [/\bfinal\b/i, "Final"], [/\d\s+A\b/, "Apertura"], [/\d\s+C\b/, "Clausura"], [/\d\s*[–-]\s*II\b|\bII\b/, "II"], [/\d\s*[–-]\s*I\b|\bI\b/, "I"]];
@@ -84,7 +133,7 @@ runJob("wiki-league-champions", "wikipedia", async () => {
   const slugs = new Set(teams.filter((t) => t.kind === "club").map((t) => t.slug));
   for (const [slug, league] of Object.entries(LEAGUES)) {
     if (ONLY && !ONLY.includes(slug)) continue;
-    const { data: competition } = await db().from("competitions").select("id, country_id").eq("slug", slug).single();
+    const { data: competition } = await db().from("competitions").select("id, country_id, kind").eq("slug", slug).single();
     if (!competition) { console.log(`${slug}: no such competition`); continue; }
     const { data } = await db().from("seasons").select("id, slug, winner_team_id, runner_up_team_id, third_team_id").eq("competition_id", competition.id);
     const held = new Map((data ?? []).map((s) => [s.slug as string, s]));
@@ -103,7 +152,7 @@ runJob("wiki-league-champions", "wikipedia", async () => {
         if (DRY) console.log(`  [${page}] section "${t.section}": ${t.rows.length} rows; columns ${t.head.join(" | ").slice(0, 110)}`);
         for (const row of t.rows) {
           if (row.length <= Math.max(w, r)) continue;
-          const season = seasonOf(row[y] ?? "", row.filter((_, i) => i !== w && i !== r && i !== third)); // a club may be called "Nacional"
+          const season = seasonOf(row[y] ?? "", competition.kind === "cup" ? [] : row.filter((_, i) => i !== w && i !== r && i !== third)); // a club may be called "Nacional", and a cup final is played at an "Estadio Nacional"
           if (!season) continue;
           read.push({ raw: row.slice(0, 3).join(" ¦ ").slice(0, 90), ...season, winner: club(clean(row[w])), second: r >= 0 ? club(clean(row[r])) : { title: null, label: "" }, third: third >= 0 && row[third] ? club(clean(row[third])) : null });
         }
@@ -157,7 +206,10 @@ runJob("wiki-league-champions", "wikipedia", async () => {
       if (!DRY) continue; // a dry run still shows what the table says
     }
     const seen = new Map<string, number>();
-    for (const e of entries) seen.set(e.slug, (seen.get(e.slug) ?? 0) + 1);
+    // A cup final played over two legs, or replayed, fills two rows with the same two clubs: that is one final.
+    const once = new Set<string>();
+    const rows = competition.kind !== "cup" ? entries : entries.filter((e) => { const k = `${e.slug}|${e.winner.title ?? e.winner.label}|${e.second.title ?? e.second.label}`; return once.has(k) ? false : Boolean(once.add(k)); });
+    for (const e of rows) seen.set(e.slug, (seen.get(e.slug) ?? 0) + 1);
     const ensure = async (team: Club, item: string): Promise<number | null> => {
       const known = byItem.get(item);
       if (known) return known;
@@ -174,7 +226,7 @@ runJob("wiki-league-champions", "wikipedia", async () => {
       return made.id as number;
     };
     let added = 0, winners = 0, seconds = 0;
-    for (const e of entries) {
+    for (const e of rows) {
       if (seen.get(e.slug) !== 1) { if (DRY) console.log(`  = ${e.slug} listed more than once: ${e.raw}`); continue; } // shared titles and seasons listed in two tables are left alone
       const wq = q(e.winner), rq = q(e.second), tq = q(e.third);
       if (e.winner.title && e.winner.title === e.second.title) continue; // a note across the whole row ("not held"), not a result
@@ -186,7 +238,7 @@ runJob("wiki-league-champions", "wikipedia", async () => {
         const second = rq && rq !== wq ? await ensure(e.second, rq) : null, thirdId = tq && tq !== wq && tq !== rq ? await ensure(e.third!, tq) : null;
         if (DRY) console.log(`  + ${e.label}: ${e.winner.label} / ${e.second.label}`);
         else {
-          const { error } = await db().from("seasons").insert({ competition_id: competition.id, slug: e.slug, label: e.label, start_year: e.start, end_year: e.end, is_current: false, format: "league", detail_level: "summary", winner_team_id: winner, runner_up_team_id: second, third_team_id: thirdId, source: "wikipedia" });
+          const { error } = await db().from("seasons").insert({ competition_id: competition.id, slug: e.slug, label: e.label, start_year: e.start, end_year: e.end, is_current: false, format: competition.kind === "cup" ? "knockout" : "league", detail_level: "summary", winner_team_id: winner, runner_up_team_id: second, third_team_id: thirdId, source: "wikipedia" });
           if (error) throw new Error(`season ${slug} ${e.slug}: ${error.message}`);
         }
         added++; if (second) seconds++;

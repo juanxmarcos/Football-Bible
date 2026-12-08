@@ -1,12 +1,12 @@
 /**
- * Adds top divisions listed in a seed file (name, country, Spanish name), without seasons: those come from
+ * Adds top divisions and national cups listed in a seed file (name, country, Spanish name), without seasons: those come from
  * the table reader afterwards. A league already held is left alone. Safe to run again.
  * Usage: npm run import:add-leagues -- data/seed/leagues-3.json
  */
 import { readFileSync } from "node:fs";
 import { db, runJob } from "./lib/db";
 
-type Seed = { slug: string; name: string; short_name: string; es_name: string; es_slug: string; country: string; confederation: string; founded_year: number; strength: number; summary: string; es_summary: string; sort_order: number };
+type Seed = { slug: string; name: string; short_name?: string; kind?: "league" | "cup"; es_name: string; es_slug: string; country: string; confederation: string; founded_year: number; strength?: number; summary: string; es_summary: string; sort_order: number };
 const file = process.argv.slice(2).find((a) => a.endsWith(".json"));
 
 runJob("add-leagues", "manual", async () => {
@@ -20,7 +20,7 @@ runJob("add-leagues", "manual", async () => {
     if (held) { stats.held++; continue; }
     const country = countryId.get(s.country);
     if (!country) throw new Error(`no country ${s.country}`);
-    const { data: made, error } = await db().from("competitions").insert({ slug: s.slug, name: s.name, short_name: s.short_name, kind: "league", team_kind: "club", country_id: country, confederation: s.confederation, tier: 1, founded_year: s.founded_year, format_summary: s.summary, sort_order: s.sort_order, strength: s.strength }).select("id").single();
+    const { data: made, error } = await db().from("competitions").insert({ slug: s.slug, name: s.name, short_name: s.short_name ?? null, kind: s.kind ?? "league", team_kind: "club", country_id: country, confederation: s.confederation, tier: 1, founded_year: s.founded_year, format_summary: s.summary, sort_order: s.sort_order, ...(s.strength === undefined ? {} : { strength: s.strength }) }).select("id").single();
     if (error) throw new Error(`${s.slug}: ${error.message}`);
     const { error: failed } = await db().from("translations").insert({ entity_type: "competition", entity_id: made.id, locale: "es", name: s.es_name, slug: s.es_slug, description: s.es_summary });
     if (failed) throw new Error(`${s.slug} (es): ${failed.message}`);
