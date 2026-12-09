@@ -384,6 +384,7 @@ runJob("wiki-matches", SOURCE, async () => {
   const byItem = new Map(teams.filter((t) => t.kind === "club" && t.wikidata_id).map((t) => [t.wikidata_id!, t.id]));
   const personByArticle = new Map((await selectAll<{ id: number; wikipedia_en: string | null }>("people", "id, wikipedia_en")).filter((p) => p.wikipedia_en).map((p) => [p.wikipedia_en!.replace(/_/g, " "), p.id]));
   const slugs = new Set(teams.filter((t) => t.kind === "club").map((t) => t.slug));
+  const otherItems = new Set(teams.filter((t) => t.kind !== "club" && t.wikidata_id).map((t) => t.wikidata_id!));
 
   for (const [slug, config] of Object.entries(CONFIG)) {
     if (!ONLY || !ONLY.split(",").includes(slug)) continue;
@@ -443,6 +444,8 @@ runJob("wiki-matches", SOURCE, async () => {
         const q = side.title ? items.get(side.title) : undefined;
         if (q && byItem.has(q)) return byItem.get(q)!;
         if (!q || !(config.countryId || config.anyCountry)) return null;
+        // Linked to something we hold that is not a club (a national team's nickname, say): not a club to create.
+        if (otherItems.has(q)) return null;
         // A club we hold without a Wikidata item, under the same name in the same country.
         const same = !config.countryId ? undefined : teams.find((t) => t.kind === "club" && !t.wikidata_id && t.country_id === config.countryId && (slugify(t.name) === slugify(side.label) || slugify(t.name) === slugify(side.title!)));
         if (same) { if (!process.argv.includes("--dry-run")) await db().from("teams").update({ wikidata_id: q }).eq("id", same.id); same.wikidata_id = q; byItem.set(q, same.id); return same.id; }
