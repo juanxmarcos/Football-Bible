@@ -57,6 +57,63 @@ const LEAGUES: Record<string, League> = {
   "tanzanian-premier-league": fresh("Tanzanian", "Tanzanian Premier League"),
   "kenyan-premier-league": fresh("Kenyan", "Kenyan Premier League"),
   "sudan-premier-league": fresh("Sudanese", "Sudan Premier League"),
+  "andorran-primera-divisio": fresh("Andorran", "Primera Divisió"),
+  "gibraltar-football-league": fresh("Gibraltarian", "Gibraltar Football League", "Gibraltar Premier Division"),
+  "campionato-sammarinese": fresh("Sammarinese", "Campionato Sammarinese di Calcio"),
+  "bahraini-premier-league": fresh("Bahraini", "Bahraini Premier League"),
+  "oman-professional-league": fresh("Omani", "Oman Professional League"),
+  "lebanese-premier-league": fresh("Lebanese", "Lebanese Premier League"),
+  "syrian-premier-league": fresh("Syrian", "Syrian Premier League"),
+  "hong-kong-premier-league": fresh("Hong Kong", "Hong Kong Premier League", "Hong Kong First Division League"),
+  "singapore-premier-league": fresh("Singaporean", "Singapore Premier League"),
+  "philippines-football-league": fresh("Philippine", "Philippines Football League"),
+  "bangladesh-football-league": fresh("Bangladeshi", "Bangladesh Football League", "Bangladesh Premier League (football)"),
+  "myanmar-national-league": fresh("Burmese", "Myanmar National League"),
+  "cambodian-premier-league": fresh("Cambodian", "Cambodian Premier League"),
+  "tajikistan-higher-league": fresh("Tajik", "Tajikistan Higher League"),
+  "kyrgyz-premier-league": fresh("Kyrgyz", "Kyrgyz Premier League"),
+  "yokary-liga": fresh("Turkmen", "Ýokary Liga"),
+  "west-bank-premier-league": fresh("Palestinian", "West Bank Premier League"),
+  "yemeni-league": fresh("Yemeni", "Yemeni League"),
+  "dhivehi-premier-league": fresh("Maldivian", "Dhivehi Premier League", "Dhivehi League"),
+  "dpr-korea-premier-league": fresh("North Korean", "DPR Korea Premier Football League"),
+  "taiwan-football-premier-league": fresh("Taiwanese", "Taiwan Football Premier League", "Chinese Taipei National Football League"),
+  "mongolian-premier-league": fresh("Mongolian", "Mongolian Premier League"),
+  "new-zealand-national-league": fresh("New Zealand", "New Zealand National League", "New Zealand Football Championship"),
+  "fiji-premier-league": fresh("Fijian", "Fiji Premier League", "National Football League (Fiji)"),
+  "tt-premier-football-league": fresh("Trinidad and Tobago", "TT Premier Football League", "TT Pro League"),
+  "ligue-haitienne": fresh("Haitian", "Ligue Haïtienne"),
+  "liga-primera-de-nicaragua": fresh("Nicaraguan", "Liga Primera de Nicaragua", "Nicaraguan Primera División"),
+  "liga-dominicana-de-futbol": fresh("Dominican", "Liga Dominicana de Fútbol"),
+  "cuban-campeonato-nacional": fresh("Cuban", "Campeonato Nacional de Fútbol de Cuba"),
+  "suriname-major-league": fresh("Surinamese", "Suriname Major League", "SVB Eerste Divisie", "SVB Topklasse"),
+  "ethiopian-premier-league": fresh("Ethiopian", "Ethiopian Premier League"),
+  "uganda-premier-league": fresh("Ugandan", "Uganda Premier League"),
+  "zimbabwe-premier-soccer-league": fresh("Zimbabwean", "Zimbabwe Premier Soccer League"),
+  "mocambola": fresh("Mozambican", "Moçambola"),
+  "malian-premiere-division": fresh("Malian", "Malian Première Division"),
+  "burkinabe-premier-league": fresh("Burkinabé", "Burkinabé Premier League"),
+  "guinee-championnat-national": fresh("Guinean", "Guinée Championnat National"),
+  "libyan-premier-league": fresh("Libyan", "Libyan Premier League"),
+  "togolese-championnat-national": fresh("Togolese", "Togolese Championnat National"),
+  "benin-premier-league": fresh("Beninese", "Benin Premier League"),
+  "gabon-championnat-national-d1": fresh("Gabonese", "Gabon Championnat National D1"),
+  "congo-ligue-1": fresh("Congolese", "Congo Ligue 1", "Congo Premier League"),
+  "rwanda-premier-league": fresh("Rwandan", "Rwanda Premier League"),
+  "botswana-premier-league": fresh("Botswana", "Botswana Premier League"),
+  "namibia-premiership": fresh("Namibian", "Namibia Premiership", "Namibia Premier League", "Namibia Premier Football League"),
+  "super-league-of-malawi": fresh("Malawian", "Super League of Malawi"),
+  "ligue-1-mauritania": fresh("Mauritanian", "Ligue 1 Mauritania", "Super D1"),
+  "niger-premier-league": fresh("Nigerien", "Niger Premier League", "Super Ligue (Niger)"),
+  "sierra-leone-premier-league": fresh("Sierra Leonean", "Sierra Leone National Premier League"),
+  "liberian-first-division": fresh("Liberian", "Liberian First Division", "LFA First Division"),
+  "gfa-league-first-division": fresh("Gambian", "GFA League First Division"),
+  "burundi-ligue-a": fresh("Burundian", "Burundi Ligue A", "Burundi Premier League"),
+  "lesotho-premier-league": fresh("Lesotho", "Lesotho Premier League"),
+  "premier-league-of-eswatini": fresh("Eswatini", "Premier League of Eswatini", "Swazi Premier League"),
+  "mauritian-premier-league": fresh("Mauritian", "Mauritian Premier League", "Mauritian League"),
+  "malagasy-pro-league": fresh("Malagasy", "Malagasy Pro League", "THB Champions League"),
+  "cape-verdean-football-championship": fresh("Cape Verdean", "Cape Verdean Football Championship"),
   // National cups: the same reading, of the table of finals.
   "croatian-cup": cup("Croatian Football Cup"),
   "irish-cup": cup("Irish Cup"),
@@ -105,6 +162,46 @@ const LEAGUES: Record<string, League> = {
   "copa-venezuela": cup("Copa Venezuela"),
   "copa-paraguay": cup("Copa Paraguay"),
   "canadian-championship": cup("Canadian Championship"),
+  // Cups we already hold: only read where the winners on record agree with the table.
+  "austrian-cup": { ...cup("Austrian Cup"), unchecked: false },
+  "swiss-cup": { ...cup("Swiss Cup"), unchecked: false },
+  "ukrainian-cup": { ...cup("Ukrainian Cup"), unchecked: false },
+  "danish-cup": { ...cup("Danish Cup"), unchecked: false },
+  "svenska-cupen": { ...cup("Svenska Cupen"), unchecked: false },
+  "norwegian-cup": { ...cup("Norwegian Football Cup"), unchecked: false },
+  "russian-cup": { ...cup("Russian Cup", "Russian Cup (football)"), unchecked: false },
+  "polish-cup": { ...cup("Polish Cup"), unchecked: false },
+  "czech-cup": { ...cup("Czech Cup"), unchecked: false },
+  "cupa-romaniei": { ...cup("Cupa României"), unchecked: false },
+  "serbian-cup": { ...cup("Serbian Cup"), unchecked: false },
+  "emperors-cup": { ...cup("Emperor's Cup"), unchecked: false },
+  "korea-cup": { ...cup("Korea Cup", "Korean FA Cup"), unchecked: false },
+  "kings-cup-saudi": { ...cup("King's Cup (Saudi Arabia)", "King Cup"), unchecked: false },
+  "chinese-fa-cup": { ...cup("Chinese FA Cup"), unchecked: false },
+  "bulgarian-cup": { ...cup("Bulgarian Cup"), unchecked: false },
+  "magyar-kupa": { ...cup("Magyar Kupa"), unchecked: false },
+  "israel-state-cup": { ...cup("Israel State Cup"), unchecked: false },
+  "cypriot-cup": { ...cup("Cypriot Cup"), unchecked: false },
+  "finnish-cup": { ...cup("Finnish Cup"), unchecked: false },
+  "fai-cup": { ...cup("FAI Cup"), unchecked: false },
+  "slovak-cup": { ...cup("Slovak Cup"), unchecked: false },
+  "slovenian-cup": { ...cup("Slovenian Football Cup", "Slovenian Cup"), unchecked: false },
+  "us-open-cup": { ...cup("U.S. Open Cup", "Lamar Hunt U.S. Open Cup"), unchecked: false },
+  "copa-mx": { ...cup("Copa MX"), unchecked: false },
+  "scottish-cup": { ...cup("Scottish Cup"), unchecked: false },
+  "scottish-league-cup": { ...cup("Scottish League Cup"), unchecked: false },
+  "belgian-cup": { ...cup("Belgian Cup"), unchecked: false },
+  "turkish-cup": { ...cup("Turkish Cup"), unchecked: false },
+  "greek-cup": { ...cup("Greek Football Cup", "Greek Cup"), unchecked: false },
+  "taca-de-portugal": { ...cup("Taça de Portugal"), unchecked: false },
+  "copa-do-brasil": { ...cup("Copa do Brasil"), unchecked: false },
+  "knvb-cup": { ...cup("KNVB Cup"), unchecked: false },
+  "dfb-pokal": { ...cup("DFB-Pokal"), unchecked: false },
+  "coupe-de-france": { ...cup("Coupe de France"), unchecked: false },
+  "coppa-italia": { ...cup("Coppa Italia"), unchecked: false },
+  "copa-del-rey": { ...cup("Copa del Rey"), unchecked: false },
+  "fa-cup": { ...cup("FA Cup"), unchecked: false },
+  "efl-cup": { ...cup("EFL Cup", "Football League Cup"), unchecked: false },
 };
 const TAGS: [RegExp, string][] = [[/\bape(rtura)?\b/i, "Apertura"], [/\bcla(usura)?\b/i, "Clausura"], [/\binv(ierno)?\b/i, "Invierno"], [/\bver(ano)?\b/i, "Verano"], [/\bfinalizaci[oó]n\b/i, "Finalización"],
   [/\bmetropolitano\b/i, "Metropolitano"], [/\bnacional\b/i, "Nacional"], [/\binicial\b/i, "Inicial"], [/\btransici[oó]n\b/i, "Transición"], [/\bfinal\b/i, "Final"], [/\d\s+A\b/, "Apertura"], [/\d\s+C\b/, "Clausura"], [/\d\s*[–-]\s*II\b|\bII\b/, "II"], [/\d\s*[–-]\s*I\b|\bI\b/, "I"]];
@@ -135,8 +232,10 @@ runJob("wiki-league-champions", "wikipedia", async () => {
     if (ONLY && !ONLY.includes(slug)) continue;
     const { data: competition } = await db().from("competitions").select("id, country_id, kind").eq("slug", slug).single();
     if (!competition) { console.log(`${slug}: no such competition`); continue; }
-    const { data } = await db().from("seasons").select("id, slug, winner_team_id, runner_up_team_id, third_team_id").eq("competition_id", competition.id);
+    const { data } = await db().from("seasons").select("id, slug, start_year, end_year, winner_team_id, runner_up_team_id, third_team_id").eq("competition_id", competition.id);
     const held = new Map((data ?? []).map((s) => [s.slug as string, s]));
+    // The same edition may be on record under another year ("1930" for "1929-30"): same club, same year, is the same cup.
+    const wonIn = new Set((data ?? []).flatMap((s) => [`${s.start_year}|${s.winner_team_id}`, `${s.end_year}|${s.winner_team_id}`]));
     stats.leagues++;
     let entries: Entry[] = [], from = "";
     for (const page of league.pages) {
@@ -233,6 +332,8 @@ runJob("wiki-league-champions", "wikipedia", async () => {
       if (!wq) { stats.unread++; if (DRY) console.log(`  ${e.slug}: champion not read (${e.winner.label.slice(0, 40)})`); continue; }
       const season = held.get(e.slug);
       if (!season) {
+        const known = byItem.get(wq);
+        if (competition.kind === "cup" && known && (wonIn.has(`${e.start}|${known}`) || wonIn.has(`${e.end}|${known}`))) { if (DRY) console.log(`  ~ ${e.label}: on record under another year`); continue; }
         const winner = await ensure(e.winner, wq);
         if (!winner) continue;
         const second = rq && rq !== wq ? await ensure(e.second, rq) : null, thirdId = tq && tq !== wq && tq !== rq ? await ensure(e.third!, tq) : null;
