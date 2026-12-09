@@ -28,12 +28,17 @@ function titlesFor(names: string[], s: Season): string[] {
     : s.end_year > s.start_year ? [`${y}–${yy(s.end_year)}`] : [String(y)];
   return spans.flatMap((span) => names.map((n) => `${span} ${n}`));
 }
-const LEAGUES: Record<string, { names: string[]; countryId: number }> = {
+/** A league names its season articles; a continental cup lists the articles that hold its group tables. */
+type Config = { names?: string[]; countryId?: number; groups?: (s: Season) => string[] };
+const continental = (name: string) => (s: Season) => ["", " de América", " group stage", " first stage", " second stage", " first round", " second round", " semi-finals"].map((p) => `${s.start_year} ${name}${p}`);
+const CONFIG: Record<string, Config> = {
   "liga-mx": { names: ["Liga MX season", "Mexican Primera División season"], countryId: 149 },
   "argentine-primera-division": { names: ["Argentine Primera División", "Argentine Primera División season"], countryId: 16 },
   brasileirao: { names: ["Campeonato Brasileiro Série A"], countryId: 36 },
   mls: { names: ["Major League Soccer season"], countryId: 249 },
   "primeira-liga": { names: ["Primeira Liga", "Primeira Divisão"], countryId: 185 },
+  "copa-libertadores": { groups: continental("Copa Libertadores") },
+  "copa-sudamericana": { groups: continental("Copa Sudamericana") },
 };
 /** Words a heading uses for each tournament tag. */
 const HEADING: Record<string, RegExp> = {
@@ -42,11 +47,11 @@ const HEADING: Record<string, RegExp> = {
 };
 
 type Grid = { at: number; heading: string; teams: string[]; names: Map<string, string>; cells: Map<string, string> };
-/** Every "Sports results" grid in an article, with the headings above it. */
+/** Every results grid in an article ("Sports results", or a "Sports table" that shows its matches), with the headings above it. */
 function grids(text: string): Grid[] {
   const headings = [...text.matchAll(/^(={2,5})\s*(.+?)\s*\1\s*$/gm)].map((h) => ({ at: h.index!, level: h[1].length, name: clean(h[2]) }));
   const out: Grid[] = [];
-  for (const start of text.matchAll(/\{\{\s*#invoke:\s*sports results\s*\|/gi)) {
+  for (const start of text.matchAll(/\{\{\s*#invoke:\s*sports (?:results|table)\s*\|/gi)) {
     let depth = 0, end = -1;
     for (let i = start.index!; i < text.length - 1; i++) {
       const two = text.slice(i, i + 2);
@@ -70,6 +75,7 @@ function grids(text: string): Grid[] {
     if (teams.length < 4) continue;
     const names = new Map(teams.map((t) => [t, params.get(`name_${t}`) ?? ""]));
     const cells = new Map([...params.entries()].filter(([k]) => k.startsWith("match_")).map(([k, v]) => [k.slice(6), v]));
+    if (!cells.size) continue; // a league table without its results
     // The headings that hold this grid: the nearest one of each level above it.
     const chain: string[] = [];
     let level = 9;
@@ -87,12 +93,15 @@ function scoresOf(raw: string): [number, number][] {
 }
 
 runJob("wiki-grids", SOURCE, async () => {
-  const stats = { seasons: 0, matches: 0, noGrid: 0, held: 0, unmatched: 0, thin: 0, clubsCreated: 0 };
-  const teams = await selectAll<{ id: number; kind: string; slug: string; wikidata_id: string | null }>("teams", "id, kind, slug, wikidata_id");
+  const stats = { seasons: 0, groups: 0, matches: 0, noGrid: 0, held: 0, unmatched: 0, thin: 0, clubsCreated: 0 };
+  const teams = await selectAll<{ id: number; kind: string; slug: string; name: string; wikidata_id: string | null; country_id: number | null }>("teams", "id, kind, slug, name, wikidata_id, country_id");
+  // A club written without a link is known by its name, when exactly one club of that country has it.
+  const byName = new Map<string, number | null>();
+  for (const t of teams.filter((x) => x.kind === "club" && x.country_id)) { const k = `${t.country_id}|${slugify(t.name)}`; byName.set(k, byName.has(k) ? null : t.id); }
   const byItem = new Map(teams.filter((t) => t.kind === "club" && t.wikidata_id).map((t) => [t.wikidata_id!, t.id]));
   const slugs = new Set(teams.filter((t) => t.kind === "club").map((t) => t.slug));
 
-  for (const [slug, league] of Object.entries(LEAGUES)) {
+  for (const [slug, config] of Object.entries(CONFIG)) {
     if (ONLY && !ONLY.includes(slug)) continue;
     const { data: competition } = await db().from("competitions").select("id").eq("slug", slug).single();
     if (!competition) continue;
@@ -100,63 +109,86 @@ runJob("wiki-grids", SOURCE, async () => {
     for (const season of seasons) {
       if (season.start_year < FROM || season.start_year > TO || season.is_current) continue;
       const { count } = await db().from("matches").select("id", { count: "exact", head: true }).eq("season_id", season.id);
-      if (count) { stats.held++; continue; }
-      const tag = tagOf(season);
-      let grid: Grid | undefined, used = "";
-      for (const title of titlesFor(league.names, season)) {
-        const text = await wikitext(title);
-        if (!text) continue;
-        const found = grids(text).filter((g) => !/relegation|promedio|play-?off|liguilla|final(s| stage| phase)|championship round|second (stage|phase)|copa|cup/i.test(g.heading));
-        // A tournament of its own (Apertura, Clausura) takes the grid under its heading; a whole season takes a lone grid.
-        const pick = tag ? found.filter((g) => (HEADING[tag] ?? new RegExp(tag, "i")).test(g.heading)) : found;
-        if (pick.length === 1) { grid = pick[0]; used = title; break; }
-        if (pick.length > 1) { console.log(`${slug} ${season.slug}: ${pick.length} grids in "${title}" (${pick.map((g) => g.heading).join("; ")}), left out`); used = "x"; break; }
-      }
-      if (!grid) { if (!used) { stats.noGrid++; console.log(`${slug} ${season.slug}: no results grid`); } continue; }
-
-      // Every club must be identified, or the season is left out whole.
-      const sides = new Map(grid.teams.map((code) => [code, parseTeam(clean(grid!.names.get(code) ?? ""))]));
-      const items = await itemsOf([...new Set([...sides.values()].map((s) => s.title).filter((t): t is string => Boolean(t)))]);
-      const ids = new Map<string, number>();
-      let missing = "";
-      for (const [code, side] of sides) {
-        const q = side.title ? items.get(side.title) : undefined;
-        if (!q) { missing = side.label || code; break; }
-        let id = byItem.get(q);
-        if (!id) {
-          if (DRY) { stats.clubsCreated++; id = -stats.clubsCreated; }
-          else {
-            let teamSlug = slugify(side.label);
-            if (!teamSlug || slugs.has(teamSlug)) teamSlug = `${teamSlug || "club"}-${q.toLowerCase()}`;
-            const { data, error } = await db().from("teams").insert({ kind: "club", slug: teamSlug, name: side.label, official_name: side.title, country_id: league.countryId, detail_level: "basic", gradable: false, wikidata_id: q, source: SOURCE }).select("id").single();
-            if (error) { missing = `${side.label} (${error.message})`; break; }
-            id = data.id as number; slugs.add(teamSlug); stats.clubsCreated++;
+      // A league season is read only when it holds nothing; a continental edition when it holds only its knockout rounds.
+      if (config.groups ? (count ?? 0) >= 40 : count) { stats.held++; continue; }
+      const chosen: { grid: Grid; round: string }[] = [];
+      let used = "";
+      if (config.groups) {
+        const seen = new Set<string>();
+        for (const title of config.groups(season)) {
+          const text = await wikitext(title);
+          if (!text) continue;
+          for (const g of grids(text)) {
+            const key = [...g.teams].sort().join(",");
+            if (seen.has(key) || !/group|round|stage|phase|semi/i.test(g.heading)) continue;
+            seen.add(key);
+            const chain = g.heading.split(" / "), last = chain.at(-1)!, above = chain.at(-2);
+            const round = /^group\b/i.test(last) && above && !/^(group (stage|phase)|first (stage|round|phase))$/i.test(above) ? `${above} – ${last}` : last;
+            chosen.push({ grid: g, round: round.slice(0, 80) });
+            if (!used.includes(title)) used = used ? `${used} + ${title.replace(/^\d{4} /, "")}` : title;
           }
-          byItem.set(q, id);
         }
-        ids.set(code, id);
+      } else {
+        const tag = tagOf(season);
+        for (const title of titlesFor(config.names!, season)) {
+          const text = await wikitext(title);
+          if (!text) continue;
+          const twice = new Set<string>();
+          const found = grids(text).filter((g) => { const k = `${g.heading}|${[...g.teams].sort().join(",")}`; return twice.has(k) ? false : Boolean(twice.add(k)); }).filter((g) => !/relegation|promedio|play-?off|liguilla|final(s| stage| phase)|championship round|second (stage|phase)|copa|cup/i.test(g.heading));
+          // A tournament of its own (Apertura, Clausura) takes the grid under its heading; a whole season takes a lone grid.
+          const pick = tag ? found.filter((g) => (HEADING[tag] ?? new RegExp(tag, "i")).test(g.heading)) : found;
+          if (pick.length === 1) { chosen.push({ grid: pick[0], round: "Regular season" }); used = title; break; }
+          if (pick.length > 1) { console.log(`${slug} ${season.slug}: ${pick.length} grids in "${title}" (${pick.map((g) => g.heading).join("; ")}), left out`); used = "x"; break; }
+        }
       }
-      if (missing) { stats.unmatched++; console.log(`${slug} ${season.slug}: no club for ${missing}; left out`); continue; }
+      if (!chosen.length) { if (!used) { stats.noGrid++; console.log(`${slug} ${season.slug}: no results grid`); } continue; }
 
-      const rows: Record<string, unknown>[] = [];
-      for (const home of grid.teams) for (const away of grid.teams) {
-        if (home === away) continue;
-        scoresOf(grid.cells.get(`${home}_${away}`) ?? "").forEach(([h, a], i) => rows.push({
-          season_id: season.id, round: "Regular season", match_date: null, home_team_id: ids.get(home), away_team_id: ids.get(away), status: "finished", home_score: h, away_score: a,
-          source: SOURCE, source_key: `wpgrid/${slug}/${season.slug}/${ids.get(home)}-${ids.get(away)}/${i + 1}`,
-        }));
+      const all = new Map(chosen.flatMap(({ grid }) => grid.teams.map((code) => [`${grid.at}|${code}`, parseTeam(clean(grid.names.get(code) ?? ""))] as const)));
+      const items = await itemsOf([...new Set([...all.values()].map((s) => s.title).filter((t): t is string => Boolean(t)))]);
+      const clubOf = async (side: { title: string | null; label: string }): Promise<number | string> => {
+        const q = side.title ? items.get(side.title) : undefined;
+        if (!q) return (!side.title && config.countryId && byName.get(`${config.countryId}|${slugify(side.label)}`)) || side.label || "?";
+        const known = byItem.get(q);
+        if (known) return known;
+        if (DRY) { stats.clubsCreated++; byItem.set(q, -stats.clubsCreated); return -stats.clubsCreated; }
+        let teamSlug = slugify(side.label);
+        if (!teamSlug || slugs.has(teamSlug)) teamSlug = `${teamSlug || "club"}-${q.toLowerCase()}`;
+        const { data, error } = await db().from("teams").insert({ kind: "club", slug: teamSlug, name: side.label, official_name: side.title, country_id: config.countryId ?? null, detail_level: "basic", gradable: false, wikidata_id: q, source: SOURCE }).select("id").single();
+        if (error) return `${side.label} (${error.message})`;
+        slugs.add(teamSlug); stats.clubsCreated++; byItem.set(q, data.id as number);
+        return data.id as number;
+      };
+
+      const rows: Record<string, unknown>[] = [], rounds: string[] = [];
+      let skipped = 0;
+      for (const { grid, round } of chosen) {
+        // Every club of a grid must be identified, or the grid is left out whole.
+        const ids = new Map<string, number>();
+        let missing = "";
+        for (const code of grid.teams) { const id = await clubOf(all.get(`${grid.at}|${code}`)!); if (typeof id === "string") { missing = id; break; } ids.set(code, id); }
+        if (missing) { stats.unmatched++; skipped++; console.log(`${slug} ${season.slug}: no club for ${missing} (${round}); left out`); continue; }
+        const mine: Record<string, unknown>[] = [];
+        for (const home of grid.teams) for (const away of grid.teams) {
+          if (home === away) continue;
+          scoresOf(grid.cells.get(`${home}_${away}`) ?? "").forEach(([h, a], i) => mine.push({
+            season_id: season.id, round, match_date: null, home_team_id: ids.get(home), away_team_id: ids.get(away), status: "finished", home_score: h, away_score: a,
+            source: SOURCE, source_key: `wpgrid/${slug}/${season.slug}/${config.groups ? `${slugify(round)}/` : ""}${ids.get(home)}-${ids.get(away)}/${i + 1}`,
+          }));
+        }
+        // A grid not yet filled in (or mostly blank) is not a set of results.
+        const n = grid.teams.length;
+        if (mine.length < (n * (n - 1)) / 2 * 0.9) { stats.thin++; skipped++; console.log(`${slug} ${season.slug}: only ${mine.length} results for ${n} clubs (${round}); left out`); continue; }
+        rows.push(...mine); rounds.push(round);
       }
-      // A grid not yet filled in (or mostly blank) is not a season's results.
-      const n = grid.teams.length;
-      if (rows.length < (n * (n - 1)) / 2 * 0.9) { stats.thin++; console.log(`${slug} ${season.slug}: only ${rows.length} results for ${n} clubs in "${used}"; left out`); continue; }
+      if (!rows.length || (!config.groups && skipped)) continue;
       if (!DRY) {
-        await upsert("stages", [{ season_id: season.id, slug: "regular-season", name: "Regular season", kind: "league", sort_order: 1 }], "season_id,slug");
-        const { data: stage } = await db().from("stages").select("id").eq("season_id", season.id).eq("slug", "regular-season").single();
-        for (const r of rows) r.stage_id = stage?.id ?? null;
+        await upsert("stages", [...new Set(rounds)].map((name, i) => ({ season_id: season.id, slug: slugify(name), name, kind: config.groups ? "group" : "league", sort_order: i + 1 })), "season_id,slug");
+        const { data: stageRows } = await db().from("stages").select("id, slug").eq("season_id", season.id);
+        for (const r of rows) r.stage_id = (stageRows ?? []).find((x) => x.slug === slugify(r.round as string))?.id ?? null;
       }
       stats.matches += await upsert("matches", rows, "source,source_key");
-      stats.seasons++;
-      console.log(`${slug} ${season.slug}: ${rows.length} matches, ${n} clubs, from "${used}"${grid.heading ? ` (${grid.heading})` : ""}`);
+      stats.seasons++; stats.groups += rounds.length;
+      console.log(`${slug} ${season.slug}: ${rows.length} matches in ${rounds.length} ${config.groups ? "groups" : "table"} from "${used}"${!config.groups && chosen[0].grid.heading ? ` (${chosen[0].grid.heading})` : ""}${skipped ? `, ${skipped} left out` : ""}`);
     }
   }
   return stats;
