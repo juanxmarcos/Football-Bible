@@ -17,7 +17,7 @@ export async function listCurrentClubs(locale: Locale): Promise<ClubListGroup[]>
   const seasons = unwrap(
     await supabasePublic.from("seasons")
       .select("id, label, competitions!inner(id, slug, name, kind, sort_order), season_teams(teams(id, slug, name, kind, city))")
-      .eq("is_current", true).eq("competitions.team_kind", "club"),
+      .eq("is_current", true).eq("competitions.team_kind", "club").eq("competitions.hidden", false),
     "listCurrentClubs",
   );
   const comps = seasons.map((s) => s.competitions as unknown as { id: number; slug: string; name: string; sort_order: number });
@@ -75,14 +75,14 @@ export async function getClub(locale: Locale, slug: string): Promise<ClubDetail 
       .select("id, slug, name, kind, official_name, founded_year, city, website, countries(id, name, iso2), stadiums(name, capacity)").eq("id", id).single(),
     supabasePublic.from("standings")
       .select("position, played, won, drawn, lost, goals_for, goals_against, points, seasons!inner(slug, label, is_current, start_year, competitions!inner(id, slug, name, kind))")
-      .eq("team_id", id),
-    supabasePublic.from("seasons").select("label, start_year, competitions!inner(id, slug, name, kind, sort_order)").eq("winner_team_id", id).limit(1000),
-    supabasePublic.from("seasons").select("label, start_year, competitions!inner(id, slug, name, kind, sort_order)").eq("runner_up_team_id", id).limit(1000),
+      .eq("team_id", id).eq("seasons.competitions.hidden", false),
+    supabasePublic.from("seasons").select("label, start_year, competitions!inner(id, slug, name, kind, sort_order)").eq("winner_team_id", id).eq("competitions.hidden", false).limit(1000),
+    supabasePublic.from("seasons").select("label, start_year, competitions!inner(id, slug, name, kind, sort_order)").eq("runner_up_team_id", id).eq("competitions.hidden", false).limit(1000),
     // Latest results: home and away are looked up separately so each uses its own index.
     Promise.all((["home_team_id", "away_team_id"] as const).map((side) => supabasePublic.from("matches")
       .select(`id, match_date, home_score, away_score, seasons!inner(competitions!inner(id, name)),
                home:teams!matches_home_team_id_fkey(id, slug, name, kind), away:teams!matches_away_team_id_fkey(id, slug, name, kind)`)
-      .eq(side, id).eq("status", "finished").not("match_date", "is", null).order("match_date", { ascending: false }).limit(10)))
+      .eq(side, id).eq("status", "finished").eq("seasons.competitions.hidden", false).not("match_date", "is", null).order("match_date", { ascending: false }).limit(10)))
       .then(([home, away]) => ({ error: home.error ?? away.error, data: home.error || away.error ? null : [...(home.data ?? []), ...(away.data ?? [])].sort((a, b) => String(b.match_date).localeCompare(String(a.match_date))).slice(0, 10) })),
   ]);
 
@@ -122,7 +122,7 @@ export async function getClub(locale: Locale, slug: string): Promise<ClubDetail 
   // Added up in the database: a club with a long history has thousands of matches.
   const records = unwrap(await supabasePublic.rpc("team_season_records", { p_team: id }), "club season records") as { season_id: number; played: number; won: number; drawn: number; lost: number; goals_for: number; goals_against: number }[];
   const seasonIds = records.map((r) => r.season_id);
-  const seasonRows = seasonIds.length === 0 ? [] : unwrap(await supabasePublic.from("seasons").select("id, slug, label, start_year, is_current, competitions!inner(id, slug, name, sort_order)").in("id", seasonIds), "club seasons");
+  const seasonRows = seasonIds.length === 0 ? [] : unwrap(await supabasePublic.from("seasons").select("id, slug, label, start_year, is_current, competitions!inner(id, slug, name, sort_order)").in("id", seasonIds).eq("competitions.hidden", false), "club seasons");
   const seasonCompTr = await getTranslations("competition", seasonRows.map((r) => (r.competitions as unknown as Comp).id), locale);
   const standingBySeasonSlug = new Map(standings.map((r) => { const se = seasonOf(r); return [`${se.competitions.id}:${se.slug}`, r]; }));
   const bySeasonId = new Map<number, ClubCompetitionSeason & { startYear: number; label: string; isCurrent: boolean; order: number }>();

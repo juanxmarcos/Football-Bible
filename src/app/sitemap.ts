@@ -71,7 +71,7 @@ export default async function sitemap(props: { id: Promise<string> }): Promise<M
   // In pages: the API returns at most 1,000 rows and there are more teams than that.
   const teams: { id: number; slug: string; kind: string }[] = [];
   for (let from = 0; ; from += 1000) {
-    const rows = unwrap(await supabasePublic.from("teams").select("id, slug, kind").order("id").range(from, from + 999), "sitemap teams");
+    const rows = unwrap(await supabasePublic.from("teams").select("id, slug, kind").eq("hidden", false).order("id").range(from, from + 999), "sitemap teams");
     teams.push(...rows);
     if (rows.length < 1000) break;
   }

@@ -26,7 +26,7 @@ export async function listCompetitions(locale: Locale): Promise<CompetitionListI
   const data = unwrap(
     await supabasePublic.from("competitions")
       .select("id, slug, name, kind, team_kind, country_id, founded_year, sort_order, logo_url, seasons(label, slug, is_current)")
-      .eq("seasons.is_current", true).lt("sort_order", 900).order("sort_order"),
+      .eq("seasons.is_current", true).eq("hidden", false).lt("sort_order", 900).order("sort_order"),
     "listCompetitions",
   );
   const tr = await getTranslations("competition", data.map((c) => c.id), locale);

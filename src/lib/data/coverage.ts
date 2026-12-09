@@ -14,8 +14,8 @@ export async function getCoverage(locale: Locale): Promise<{ rows: CoverageRow[]
   // is built from the season records alone (cheap to read) and shown without match counts until the next refresh.
   const [summaryResult, competitions, clubs, people] = await Promise.all([
     supabasePublic.rpc("coverage_tiers_v2").abortSignal(AbortSignal.timeout(8000)),
-    supabasePublic.from("competitions").select("id, slug, name, kind, sort_order").order("sort_order"),
-    supabasePublic.from("teams").select("id", { count: "exact", head: true }).eq("kind", "club"),
+    supabasePublic.from("competitions").select("id, slug, name, kind, sort_order").eq("hidden", false).order("sort_order"),
+    supabasePublic.from("teams").select("id", { count: "exact", head: true }).eq("kind", "club").eq("hidden", false),
     supabasePublic.from("people").select("id", { count: "exact", head: true }),
   ]);
   type Summary = { competition_id: number; seasons: number; full_results: number; partial_results: number; winners_only: number; no_data: number; not_awarded: number; scorer_matches: number; scorer_first: number | null; scorer_last: number | null; first_year: number | null; last_year: number | null; first_full: number | null; last_full: number | null; matches: number; verified: number };

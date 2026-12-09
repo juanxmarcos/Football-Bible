@@ -547,6 +547,10 @@ runJob("grades", "computed", async () => {
     if (process.env.GRADES_FAIL_BEFORE_PUBLISH) throw new Error("stopped before publishing (GRADES_FAIL_BEFORE_PUBLISH is set)");
     const { data: published, error: publishError } = await db().rpc("publish_grade_run", { p_run: runId, p_expected_staged: plan.staged.length, p_expected_stale: plan.stale.length, p_counts: counts, p_force: process.argv.includes("--force") });
     if (publishError) throw new Error(`publish: ${publishError.message}`);
+    // Clubs added by imports since the last run are shown only once they have played in a competition the site covers.
+    const { data: shown, error: shownError } = await db().rpc("refresh_team_visibility");
+    if (shownError) console.warn(`grades: club visibility not refreshed: ${shownError.message}`);
+    else console.log(`grades: club visibility refreshed (${shown} changed)`);
     console.log(`grades: run ${runId} published: ${(published as { changed: number }).changed} of ${rows.length} written, ${(published as { removed: number }).removed} stale removed, ${plan.staged.length - plan.changed} fingerprints recorded`);
   } catch (error) {
     // Nothing was published. Clear the staging rows so the next run starts clean, and say so.

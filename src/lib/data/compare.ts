@@ -58,7 +58,7 @@ async function getHeadToHead(locale: Locale, type: EntityType, first: { id: numb
   const found = new Map<number, Row & { side0: number; sure: boolean }>();
   for (const w of windows.slice(0, 40)) {
     let query = supabasePublic.from("matches").select("id, match_date, home_team_id, away_team_id, home_score, away_score, home_score_et, away_score_et, home_pens, away_pens, seasons!inner(label, slug, competitions!inner(id, name, slug))")
-      .eq("status", "finished").not("home_score", "is", null).not("away_score", "is", null)
+      .eq("status", "finished").eq("seasons.competitions.hidden", false).not("home_score", "is", null).not("away_score", "is", null)
       .or(`and(home_team_id.eq.${w.a},away_team_id.eq.${w.b}),and(home_team_id.eq.${w.b},away_team_id.eq.${w.a})`);
     if (w.span) query = query.gte("match_date", w.span.from).lte("match_date", w.span.to);
     for (const row of unwrap(await query.not("match_date", "is", null).order("match_date", { ascending: false }).limit(1000), "head to head matches") as unknown as Row[]) {

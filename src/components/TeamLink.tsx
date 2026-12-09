@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Locale } from "@/lib/i18n";
 import { siteConfig } from "../../site.config";
-import { getNationalFlags, getTeamCrests, type TeamRef } from "@/lib/data/shared";
+import { getHiddenTeamIds, getNationalFlags, getTeamCrests, type TeamRef } from "@/lib/data/shared";
 import { Flag } from "./Flag";
 import { Photo } from "./Photo";
 import { urls } from "@/lib/urls";
@@ -30,6 +30,15 @@ export async function TeamBadge({ team, size = "md" }: { team: { id: number; nam
 
 /** Team name linking to its club or national team page, with a small crest or flag in front. */
 export async function TeamLink({ team, locale, className = "" }: { team: TeamRef; locale: Locale; className?: string }) {
+  // A club outside the site's scope has no page: its name is shown as plain text.
+  if ((await getHiddenTeamIds()).includes(team.id)) {
+    return (
+      <span className={className}>
+        <TeamBadge team={team} size="sm" />{" "}
+        {team.name}
+      </span>
+    );
+  }
   return (
     <Link href={urls.team(locale, team)} className={`hover:underline ${className}`}>
       <TeamBadge team={team} size="sm" />{" "}

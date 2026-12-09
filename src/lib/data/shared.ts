@@ -44,7 +44,15 @@ export async function localizeTeams<T extends TeamRef | null>(teams: T[], locale
 }
 
 /** Finds a row id by its slug in the given locale: translated slug first, then the default one, then a merged entity's old one, then another language's. */
+/** Competitions and clubs outside the site's scope are kept in the database but do not resolve. */
 export async function resolveSlug(entityType: "competition" | "team", table: "competitions" | "teams", slug: string, locale: Locale, kind?: string): Promise<number | null> {
+  const id = await resolveAnySlug(entityType, table, slug, locale, kind);
+  if (id === null) return null;
+  const row = unwrap(await supabasePublic.from(table).select("hidden").eq("id", id).limit(1), "resolveSlug hidden")[0];
+  return row && !row.hidden ? id : null;
+}
+
+async function resolveAnySlug(entityType: "competition" | "team", table: "competitions" | "teams", slug: string, locale: Locale, kind?: string): Promise<number | null> {
   if (locale !== "en") {
     const tr = unwrap(
       await supabasePublic.from("translations").select("entity_id").eq("entity_type", entityType).eq("locale", locale).eq("slug", slug).limit(1),
@@ -81,6 +89,20 @@ export async function getNationalFlags(): Promise<Record<number, string>> {
   // Only codes we hold a flag file for: a territory without one shows no flag rather than a broken image.
   const held = new Set(flagCodes as string[]);
   return Object.fromEntries(rows.map((r) => [r.id, ((r.countries as unknown as { iso2: string | null } | null)?.iso2 ?? "").toLowerCase()]).filter(([, code]) => code && held.has(code as string)));
+}
+
+/** Ids of the clubs kept in the database but outside the site's scope: their names show without a link. Cached, so any component can use it. */
+export async function getHiddenTeamIds(): Promise<number[]> {
+  "use cache";
+  cacheLife("days");
+  cacheTag("clubs");
+  const ids: number[] = [];
+  for (let from = 0; ; from += 1000) {
+    const page = unwrap(await supabasePublic.from("teams").select("id").eq("hidden", true).order("id").range(from, from + 999), "hidden teams");
+    ids.push(...page.map((r) => r.id as number));
+    if (page.length < 1000) break;
+  }
+  return ids;
 }
 
 /** Crest link of every team that has one, keyed by team id. Small and cached, so any component can use it. */

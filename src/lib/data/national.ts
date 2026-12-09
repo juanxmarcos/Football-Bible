@@ -43,9 +43,9 @@ export async function getNationalTeam(locale: Locale, slug: string): Promise<Nat
   const [teamRes, managerRes, wonRes, runnerRes, playedRes, squadSeasonRes, scorersRes, cappedRes] = await Promise.all([
     supabasePublic.from("teams").select("id, slug, name, kind, short_name, confederation, countries(iso2)").eq("id", id).eq("kind", "national").single(),
     supabasePublic.from("manager_spells").select("people!inner(slug, name)").eq("team_id", id).eq("is_current", true).limit(1),
-    supabasePublic.from("seasons").select("label, start_year, competitions!inner(id, slug, name, sort_order)").eq("winner_team_id", id),
-    supabasePublic.from("seasons").select("label, start_year, competitions!inner(id, slug, name, sort_order)").eq("runner_up_team_id", id),
-    supabasePublic.from("season_teams").select("stage_reached, seasons!inner(slug, label, start_year, detail_level, competitions!inner(id, slug, name, sort_order))").eq("team_id", id),
+    supabasePublic.from("seasons").select("label, start_year, competitions!inner(id, slug, name, sort_order)").eq("winner_team_id", id).eq("competitions.hidden", false),
+    supabasePublic.from("seasons").select("label, start_year, competitions!inner(id, slug, name, sort_order)").eq("runner_up_team_id", id).eq("competitions.hidden", false),
+    supabasePublic.from("season_teams").select("stage_reached, seasons!inner(slug, label, start_year, detail_level, competitions!inner(id, slug, name, sort_order))").eq("team_id", id).eq("seasons.competitions.hidden", false),
     supabasePublic.from("season_squads").select("season_id, seasons!inner(label, start_year, competitions!inner(id, name))").eq("team_id", id).order("season_id", { ascending: false }).limit(1),
     supabasePublic.from("player_spells").select("appearances, goals, people!inner(slug, name)").eq("team_id", id).eq("is_national", true).eq("is_youth", false).gt("goals", 0).order("goals", { ascending: false }).limit(10),
     supabasePublic.from("player_spells").select("appearances, goals, people!inner(slug, name)").eq("team_id", id).eq("is_national", true).eq("is_youth", false).gt("appearances", 0).order("appearances", { ascending: false }).limit(10),

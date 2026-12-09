@@ -130,7 +130,7 @@ export async function getRanking(locale: Locale, type: EntityType, sortKey: stri
   if (!sortCat) return null;
 
   // Competitions this type can be filtered by.
-  const comps = unwrap(await supabasePublic.from("competitions").select("id, slug, name, team_kind, sort_order, seasons!inner(is_current)").eq("seasons.is_current", true).order("sort_order"), "ranking competitions")
+  const comps = unwrap(await supabasePublic.from("competitions").select("id, slug, name, team_kind, sort_order, seasons!inner(is_current)").eq("seasons.is_current", true).eq("hidden", false).order("sort_order"), "ranking competitions")
     .filter((c) => (type === "national_team" ? c.team_kind === "national" : type === "club" || type === "manager" ? c.team_kind === "club" : true));
   const compTr = await getTranslations("competition", comps.map((c) => c.id), locale);
   const competitions = comps.map((c) => ({ slug: c.slug, name: compTr.get(c.id)?.name ?? c.name }));
@@ -144,6 +144,11 @@ export async function getRanking(locale: Locale, type: EntityType, sortKey: stri
     // Narrowed in the database, so a filter still fills the table.
     const [from, to] = parsed.era ? ERAS[parsed.era] : [null, null];
     top = unwrap(await supabasePublic.rpc("ranked_players", { p_category: sortCat.id, p_position: parsed.position, p_retired: parsed.status ? parsed.status === "retired" : null, p_born_from: from, p_born_to: to, p_limit: limit }), "ranking players");
+  } else if (type === "club") {
+    // Clubs outside the site's scope keep their grades but are left out of the table, in the database so the table still fills.
+    const ids = competition ? await entitiesInCompetition(type, competition) : null;
+    if (competition && (!ids || ids.length === 0)) return { categories: mine, sortKey, labels, rows: [], competitions, competition, playerFilter };
+    top = unwrap(await supabasePublic.rpc("ranked_clubs", { p_category: sortCat.id, p_ids: ids, p_limit: limit }), "ranking clubs");
   } else {
     let query = supabasePublic.from("grades").select("entity_id, value").eq("entity_type", type).eq("category_id", sortCat.id).not("value", "is", null)
       .order("value", { ascending: false }).order("entity_id").limit(limit);
