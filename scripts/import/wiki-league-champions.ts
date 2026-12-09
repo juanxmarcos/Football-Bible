@@ -14,7 +14,8 @@ import { SECOND, WINNER, sectionsOf, tablesOf } from "./lib/wikitable";
 
 const ONLY = process.argv.find((a) => a.startsWith("--only="))?.split("=")[1]?.split(","), DRY = process.argv.includes("--dry-run");
 /** Pages tried in order; `sections` keeps only tables under matching headings; `unchecked` allows a league we hold no champions for; `winner` names the champion's column where the page calls it something else; `read` marks a list checked by hand against the record books where we hold too few champions to compare. */
-type League = { pages: string[]; sections?: RegExp; unchecked?: boolean; winner?: RegExp; read?: boolean };
+type League = { pages: string[]; sections?: RegExp; unchecked?: boolean; winner?: RegExp; read?: boolean; pair?: [RegExp, RegExp]; from?: number };
+// `pair` names the two team columns of a table that lists both sides and marks the winner in bold (super cups); `from` is the first official edition.
 const cup = (...articles: string[]): League => ({ pages: [...articles.flatMap((a) => [`List of ${a} finals`, `List of ${a} winners`]), ...articles], unchecked: true });
 const fresh = (people: string, ...articles: string[]): League => ({ pages: [`List of ${people} football champions`, ...articles], unchecked: true });
 const LEAGUES: Record<string, League> = {
@@ -162,6 +163,15 @@ const LEAGUES: Record<string, League> = {
   "copa-venezuela": cup("Copa Venezuela"),
   "copa-paraguay": cup("Copa Paraguay"),
   "canadian-championship": cup("Canadian Championship"),
+  // Continental cups and national super cups, new to the site.
+  "copa-sudamericana": cup("Copa Sudamericana"),
+  "recopa-sudamericana": cup("Recopa Sudamericana"),
+  "dfl-supercup": { ...cup("DFL-Supercup"), sections: /^Matches/, pair: [/champions$/, /winners$/] },
+  "supertaca-candido-de-oliveira": { ...cup("Supertaça Cândido de Oliveira"), sections: /^Performance/, from: 1979 },
+  "johan-cruyff-shield": cup("Johan Cruyff Shield"),
+  "supercopa-do-brasil": cup("Supercopa do Brasil"),
+  "campeon-de-campeones": { ...cup("Campeón de Campeones"), sections: /^Results/, pair: [/^(league|apertura) champion/, /^(cup|clausura) champion/] },
+  "supercopa-argentina": cup("Supercopa Argentina"),
   // Cups we already hold: only read where the winners on record agree with the table.
   "austrian-cup": { ...cup("Austrian Cup"), unchecked: false },
   "swiss-cup": { ...cup("Swiss Cup"), unchecked: false },
@@ -242,17 +252,26 @@ runJob("wiki-league-champions", "wikipedia", async () => {
       const text = await wikitext(page);
       if (!text) continue;
       const read: Entry[] = [];
-      const winnerColumn = league.winner ?? WINNER;
+      const winnerColumn = league.pair?.[0] ?? league.winner ?? WINNER;
       for (const t of tablesOf(text, winnerColumn)) {
-        if ((league.sections && !league.sections.test(t.section)) || /by club|performance|half-year|short tournament/i.test(t.section) || (!league.winner && t.head.some((h) => /^(rank|club|team)\b/.test(h)))) continue;
-        const w = t.head.findIndex((h) => winnerColumn.test(h)), r = t.head.findIndex((h) => SECOND.test(h)), third = t.head.findIndex((h) => /^(third|3rd)\b/.test(h));
+        if ((league.sections && !league.sections.test(t.section)) || /by club|performance|half-year|short tournament|unofficial/i.test(t.section) || (!league.winner && !league.pair && t.head.some((h) => /^(rank|club|team)\b/.test(h)))) continue;
+        const w = t.head.findIndex((h) => winnerColumn.test(h)), r = t.head.findIndex((h) => (league.pair?.[1] ?? SECOND).test(h)), third = t.head.findIndex((h) => /^(third|3rd)\b/.test(h));
         let y = t.head.findIndex((h) => /^(seasons?|years?|année)/.test(h));
         if (y < 0) y = Math.max(0, t.head.findIndex((h) => /^(edition|ed\.?|tournament|championship)\b/.test(h)));
         if (DRY) console.log(`  [${page}] section "${t.section}": ${t.rows.length} rows; columns ${t.head.join(" | ").slice(0, 110)}`);
         for (const row of t.rows) {
           if (row.length <= Math.max(w, r)) continue;
           const season = seasonOf(row[y] ?? "", competition.kind === "cup" ? [] : row.filter((_, i) => i !== w && i !== r && i !== third)); // a club may be called "Nacional", and a cup final is played at an "Estadio Nacional"
-          if (!season) continue;
+          if (!season || season.start < (league.from ?? 0)) continue;
+          if (league.pair) {
+            // Both sides are listed; the winner is the one in bold.
+            const bold = (cell: string) => /'''/.test(cell);
+            const first = bold(row[w]) && !bold(row[r]), second = bold(row[r]) && !bold(row[w]);
+            if (first === second) continue;
+            const [a, b] = first ? [row[w], row[r]] : [row[r], row[w]];
+            read.push({ raw: row.slice(0, 4).join(" ¦ ").slice(0, 90), ...season, winner: club(clean(a)), second: club(clean(b)), third: null });
+            continue;
+          }
           read.push({ raw: row.slice(0, 3).join(" ¦ ").slice(0, 90), ...season, winner: club(clean(row[w])), second: r >= 0 ? club(clean(row[r])) : { title: null, label: "" }, third: third >= 0 && row[third] ? club(clean(row[third])) : null });
         }
       }
@@ -284,6 +303,7 @@ runJob("wiki-league-champions", "wikipedia", async () => {
           if (DRY && byYear.size) console.log(`  [${page}] table of clubs under "${t.section}": ${byYear.size} seasons`);
         }
       }
+      if (league.from) read.splice(0, read.length, ...read.filter((e) => e.start >= league.from!));
       if (read.length > entries.length) { entries = read; from = page; }
       if (entries.length >= 10) break;
     }

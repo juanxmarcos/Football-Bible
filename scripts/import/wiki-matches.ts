@@ -32,7 +32,11 @@ type Config = {
   countryId?: number;
   /** International cups: clubs we do not hold are created without a country, to be filled in from Wikidata. */
   anyCountry?: boolean;
+  /** Articles that each hold one stage of the edition (qualifying, group stage, knockout): all are read and merged. */
+  parts?: (s: Season) => string[];
 };
+const stagesOf = (name: string) => (s: Season) => ["qualifying stages", "qualifying stage", "preliminary round", "first stage", "second stage", "group stage", "knockout stage", "knockout stages", "final stages", "round of 16", "finals", "final"]
+  .flatMap((p) => [`${s.start_year} ${name} ${p}`, `${s.start_year} ${name} ${p.replace(/^./, (c) => c.toUpperCase())}`]);
 const span = (s: Season) => `${s.start_year}–${yy(s.end_year)}`;
 /** A national cup whose season article is "<season> <name>" and whose final, where it has an article, is "<year> <name> final". */
 const cup = (countryId: number, names: string[]): Config => ({
@@ -132,7 +136,15 @@ const CONFIG: Record<string, Config> = {
   "greek-cup": { complete: false, defaultRound: "Final", countryId: 92, finals: (s) => [`${s.end_year} Greek Football Cup final`, `${s.end_year} Greek Cup final`, `${s.end_year} Greek Football Cup Final`, `${s.end_year} Greek Cup Final`], titles: (s) => [`${span(s)} Greek Football Cup`, `${span(s)} Greek Cup`] },
   "knvb-cup": { complete: false, defaultRound: "Final", countryId: 123, finals: (s) => [`${s.end_year} KNVB Cup final`, `${s.end_year} KNVB Cup Final`], titles: (s) => [`${span(s)} KNVB Cup`] },
   "cup-winners-cup": { anyCountry: true, complete: false, defaultRound: "Final", finals: (s) => [`${s.end_year} European Cup Winners' Cup final`, `${s.end_year} European Cup Winners' Cup Final`, `${s.end_year} UEFA Cup Winners' Cup final`, `${s.end_year} UEFA Cup Winners' Cup Final`], titles: (s) => [`${span(s)} European Cup Winners' Cup`, `${span(s)} UEFA Cup Winners' Cup`] },
-  "copa-libertadores": { anyCountry: true, complete: false, defaultRound: "Final", finals: (s) => [`${s.start_year} Copa Libertadores finals`, `${s.start_year} Copa Libertadores Finals`, `${s.start_year} Copa Libertadores final`, `${s.start_year} Copa Libertadores Final`], titles: (s) => [`${s.start_year} Copa Libertadores final stages`, `${s.start_year} Copa Libertadores knockout stages`, `${s.start_year} Copa Libertadores knockout stage`, `${s.start_year} Copa Libertadores`, `${s.start_year} Copa Libertadores de América`] },
+  "copa-libertadores": { anyCountry: true, complete: false, defaultRound: "Final", parts: stagesOf("Copa Libertadores"), finals: (s) => [`${s.start_year} Copa Libertadores finals`, `${s.start_year} Copa Libertadores Finals`, `${s.start_year} Copa Libertadores final`, `${s.start_year} Copa Libertadores Final`], titles: (s) => [`${s.start_year} Copa Libertadores`, `${s.start_year} Copa Libertadores de América`] },
+  "copa-sudamericana": { anyCountry: true, complete: false, defaultRound: "Final", parts: stagesOf("Copa Sudamericana"), finals: (s) => [`${s.start_year} Copa Sudamericana final`, `${s.start_year} Copa Sudamericana finals`, `${s.start_year} Copa Sudamericana Final`, `${s.start_year} Copa Sudamericana Finals`], titles: (s) => [`${s.start_year} Copa Sudamericana`] },
+  "recopa-sudamericana": { anyCountry: true, complete: true, defaultRound: "Final", titles: (s) => [`${s.start_year} Recopa Sudamericana`] },
+  "dfl-supercup": { complete: true, defaultRound: "Final", countryId: 4, titles: (s) => [`${s.start_year} DFL-Supercup`, `${s.start_year} DFB-Supercup`] },
+  "supertaca-candido-de-oliveira": { complete: true, defaultRound: "Final", countryId: 185, titles: (s) => [`${s.start_year} Supertaça Cândido de Oliveira`] },
+  "johan-cruyff-shield": { complete: true, defaultRound: "Final", countryId: 123, titles: (s) => [`${s.start_year} Johan Cruyff Shield`, `${s.start_year} Dutch Super Cup`] },
+  "supercopa-do-brasil": { complete: true, defaultRound: "Final", countryId: 36, titles: (s) => [`${s.start_year} Supercopa do Brasil`, `${s.start_year} Supercopa Rei`] },
+  "campeon-de-campeones": { complete: true, defaultRound: "Final", countryId: 149, titles: (s) => [`${s.start_year} Campeón de Campeones`] },
+  "supercopa-argentina": { complete: true, defaultRound: "Final", countryId: 16, titles: (s) => [`${s.start_year} Supercopa Argentina`] },
   "copa-do-brasil": { anyCountry: true, complete: false, defaultRound: "Final", finals: (s) => [`${s.start_year} Copa do Brasil finals`, `${s.start_year} Copa do Brasil Finals`], titles: (s) => [`${s.start_year} Copa do Brasil`] },
   "europa-league": { anyCountry: true, complete: false, defaultRound: "Final", finals: (s) => [`${s.end_year} UEFA Europa League final`, `${s.end_year} UEFA Europa League Final`, `${s.end_year} UEFA Cup final`, `${s.end_year} UEFA Cup Final`], titles: (s) => [`${span(s)} UEFA Europa League knockout phase`, `${span(s)} UEFA Europa League knockout stage`, `${span(s)} UEFA Cup knockout stage`, `${span(s)} UEFA Cup`] },
 };
@@ -296,6 +308,13 @@ runJob("wiki-matches", SOURCE, async () => {
         // A two-year title must really be about this edition: the first candidate for a super cup can be the year before.
         found = boxes(text, config.defaultRound).filter((b) => b.date && b.score && Number(b.date.slice(0, 4)) >= season.start_year - 1 && Number(b.date.slice(0, 4)) <= season.end_year + 1);
         if (found.length) { used = title; page = text; break; }
+      }
+      // An edition told across several articles: read every stage and merge (the same match in two articles counts once).
+      if (config.parts) for (const title of config.parts(season)) {
+        if (title === used) continue;
+        const text = await wikitext(title);
+        const extra = text ? boxes(text, config.defaultRound).filter((b) => b.date && b.score && Number(b.date.slice(0, 4)) >= season.start_year - 1 && Number(b.date.slice(0, 4)) <= season.end_year + 1) : [];
+        if (extra.length) { found = [...found, ...extra]; used = used ? `${used} + ${title.replace(/^\d{4} /, "")}` : title; if (!page) page = text!; }
       }
       // The final often has an article of its own and is left out of the edition's: read it when the winner is not in the last match held.
       const inRange = (b: Box) => Boolean(b.date && b.score && Number(b.date.slice(0, 4)) >= season.start_year - 1 && Number(b.date.slice(0, 4)) <= season.end_year + 1);
