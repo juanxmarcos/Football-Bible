@@ -56,6 +56,7 @@
     "import:wiki-podium": "tsx --env-file=.env.local scripts/import/wiki-podium.ts",
     "import:wiki-tables": "tsx --env-file=.env.local scripts/import/wiki-tables.ts",
     "import:wiki-league-champions": "tsx --env-file=.env.local scripts/import/wiki-league-champions.ts",
+    "import:wiki-grids": "tsx --env-file=.env.local scripts/import/wiki-grids.ts",
     "import:add-leagues": "tsx --env-file=.env.local scripts/import/add-leagues.ts",
     "import:archive": "tsx --env-file=.env.local scripts/import/tournament-archive.ts",
     "test:compare": "tsx --test scripts/checks/compare-summary.test.ts",

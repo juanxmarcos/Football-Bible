@@ -82,7 +82,7 @@ export async function getClub(locale: Locale, slug: string): Promise<ClubDetail 
     Promise.all((["home_team_id", "away_team_id"] as const).map((side) => supabasePublic.from("matches")
       .select(`id, match_date, home_score, away_score, seasons!inner(competitions!inner(id, name)),
                home:teams!matches_home_team_id_fkey(id, slug, name, kind), away:teams!matches_away_team_id_fkey(id, slug, name, kind)`)
-      .eq(side, id).eq("status", "finished").order("match_date", { ascending: false }).limit(10)))
+      .eq(side, id).eq("status", "finished").not("match_date", "is", null).order("match_date", { ascending: false }).limit(10)))
       .then(([home, away]) => ({ error: home.error ?? away.error, data: home.error || away.error ? null : [...(home.data ?? []), ...(away.data ?? [])].sort((a, b) => String(b.match_date).localeCompare(String(a.match_date))).slice(0, 10) })),
   ]);
 
