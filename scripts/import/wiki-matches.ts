@@ -285,6 +285,45 @@ function legResults(text: string): Box[] {
   return out;
 }
 
+/**
+ * Results kept in plain tables, one match a row: home team, score, away team, with a row holding only a date above
+ * the matches played that day (the older DFB-Pokal and Coppa Italia articles). Both teams must be linked.
+ */
+function tableResults(text: string): Box[] {
+  const out: Box[] = [];
+  let round = "", date: string | null = null;
+  const cellText = (c: string) => { const bar = c.replace(/\[\[[^\]]*\]\]|\{\{[^}]*\}\}/g, (x) => "x".repeat(x.length)).lastIndexOf("|"); return (bar >= 0 && !/\[\[/.test(c.slice(0, bar)) ? c.slice(bar + 1) : c).trim(); };
+  for (const block of text.split(/\n(?=={2,4}[^=])/)) {
+    const h = block.match(/^(={2,4})\s*([^=].*?)\s*\1/);
+    if (h) { const name = clean(h[2]).replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1"); if (!IGNORED_HEADINGS.test(name)) { round = name; date = null; } }
+    if (!round || /group|standings|table|top ?scorers|statistics/i.test(round)) continue;
+    for (const table of block.match(/\{\|[\s\S]*?\n\|\}/g) ?? []) {
+      for (const row of table.split(/\n\|-[^\n]*/)) {
+        const cells = row.split("\n").filter((l) => /^[|!]/.test(l) && !/^\{\||^\|\}/.test(l)).flatMap((l) => l.slice(1).split(/\|\||!!/)).map(cellText).filter((c) => c !== "");
+        if (cells.length === 1) { const d = parseDate(clean(cells[0])); if (d) date = d; continue; }
+        for (let i = 1; i + 1 < cells.length; i++) {
+          const raw = cells[i].replace(/\{\{\s*pso\s*\|[^}]*\}\}/i, "").replace(/\(([^)]*)\)/g, "");
+          if (!/^\s*\d+\s*[–—−:-]\s*\d+\s*(?:a\.?e\.?t\.?|aet)?\s*$/i.test(clean(raw).replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1"))) continue;
+          const home = parseTeam(cells[i - 1]), away = parseTeam(cells[i + 1]);
+          const score = pairOf(clean(raw).replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1").replace(":", "–"));
+          if (!home.title || !away.title || !score) continue;
+          const pens = cells[i].match(/\{\{\s*pso\s*\|([^}]*)\}\}/i)?.[1] ?? cells[i].match(/\((\d+\s*[–-]\s*\d+)\s*(?:p|pen|on pen)/i)?.[1];
+          out.push({ goals: [], date, home, away, score, aet: /a\.?e\.?t|extra time/i.test(cells[i]), pens: pens ? pairOf(pens) : null, round, leg: null, venue: null });
+          break;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** Leg tables and plain tables together; a tie in both counts once. */
+function extraResults(text: string): Box[] {
+  const legs = legResults(text);
+  const seen = new Set(legs.map((b) => [b.home.title ?? b.home.label, b.away.title ?? b.away.label].sort().join("|")));
+  return [...legs, ...tableResults(text).filter((b) => !seen.has([b.home.title ?? b.home.label, b.away.title ?? b.away.label].sort().join("|")))];
+}
+
 const clean = (v: string) => v.replace(/<!--[\s\S]*?-->/g, "").replace(/<ref[^>]*\/>/g, "").replace(/<ref[\s\S]*?<\/ref>/g, "").replace(/'''?/g, "").replace(/&ndash;|&minus;|&mdash;/g, "–").replace(/&nbsp;/g, " ").trim();
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 function parseDate(raw: string): string | null {
@@ -363,7 +402,7 @@ runJob("wiki-matches", SOURCE, async () => {
         // A two-year title must really be about this edition: the first candidate for a super cup can be the year before.
         found = boxes(text, config.defaultRound).filter((b) => b.date && b.score && Number(b.date.slice(0, 4)) >= season.start_year - 1 && Number(b.date.slice(0, 4)) <= season.end_year + 1);
         if (found.length) { used = title; page = text; break; }
-        if (!page && legResults(text).length) { page = text; used = title; }
+        if (!page && extraResults(text).length) { page = text; used = title; }
       }
       // An edition told across several articles: read every stage and merge (the same match in two articles counts once).
       if (config.parts) for (const title of config.parts(season)) {
@@ -391,10 +430,10 @@ runJob("wiki-matches", SOURCE, async () => {
       // Rounds kept in result tables rather than match boxes: added for ties the boxes leave out.
       if (page) {
         const boxed = new Set(found.map((b) => [b.home.title ?? b.home.label, b.away.title ?? b.away.label].sort().join("|")));
-        found = [...found, ...legResults(page).filter((b) => !boxed.has([b.home.title ?? b.home.label, b.away.title ?? b.away.label].sort().join("|")))];
+        found = [...found, ...extraResults(page).filter((b) => !boxed.has([b.home.title ?? b.home.label, b.away.title ?? b.away.label].sort().join("|")))];
       } else for (const title of config.titles(season)) {
         const text = await wikitext(title);
-        const legs = text ? legResults(text) : [];
+        const legs = text ? extraResults(text) : [];
         if (legs.length) { found = [...found, ...legs]; used = used ? `${used} + ${title}` : title; page = text!; break; }
       }
       if (!found.length) { stats.noArticle++; console.log(`${slug} ${season.slug}: no match boxes found`); continue; }
