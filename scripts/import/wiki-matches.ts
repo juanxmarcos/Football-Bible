@@ -68,7 +68,8 @@ const CONFIG: Record<string, Config> = {
   "fai-cup": cup(112, ["FAI Cup"]),
   "slovak-cup": cup(211, ["Slovak Cup"]),
   "slovenian-cup": cup(212, ["Slovenian Football Cup", "Slovenian Cup"]),
-  "us-open-cup": cup(249, ["U.S. Open Cup", "Lamar Hunt U.S. Open Cup", "National Challenge Cup"]),
+  // Since 1999 "National Challenge Cup" is the amateur cup, a different competition: the name is only tried for earlier editions.
+  "us-open-cup": ((base: Config): Config => ({ ...base, titles: (s) => base.titles(s).filter((t) => s.start_year < 1999 || !t.includes("National Challenge Cup")) }))(cup(249, ["U.S. Open Cup", "Lamar Hunt U.S. Open Cup", "National Challenge Cup"])),
   "copa-mx": cup(149, ["Copa MX", "Copa México"]),
   "croatian-cup": cup(59, ["Croatian Football Cup"]),
   "irish-cup": cup(170, ["Irish Cup"]),
@@ -350,7 +351,19 @@ const pairOf = (raw: string | undefined): [number, number] | null => {
 };
 const IGNORED_HEADINGS = /^(match(es)?( details| summary)?|details|summary|road to the final|background|venue|teams|qualified teams|officials|format|results?|overview|fixtures?|bracket|report|first leg|second leg|replay|notes|references)$/i;
 
-function boxes(text: string, defaultRound: string): Box[] {
+/** A date written without its year ("May 11", "11 May"), placed in the edition: in a two-year edition, July onwards is the first year. */
+function yearless(raw: string, years?: { start_year: number; end_year: number }): string | null {
+  if (!years) return null;
+  const v = clean(raw).replace(/\{\{[^}]*\}\}|\[\[|\]\]/g, "").trim();
+  const md = v.match(/^([A-Za-z]+)\.? (\d{1,2})$/)?.slice(1) ?? v.match(/^(\d{1,2}) ([A-Za-z]+)$/)?.slice(1).reverse();
+  if (!md) return null;
+  const month = MONTHS.findIndex((x) => x.startsWith(md[0].toLowerCase().slice(0, 3))) + 1, day = Number(md[1]);
+  if (month < 1 || day < 1 || day > 31) return null;
+  const year = years.start_year === years.end_year ? years.start_year : month >= 7 ? years.start_year : years.end_year;
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+function boxes(text: string, defaultRound: string, years?: { start_year: number; end_year: number }): Box[] {
   const out: Box[] = [];
   const headings = [...text.matchAll(/^(={2,5})\s*(.+?)\s*\1\s*$/gm)].map((h) => ({ at: h.index!, name: h[2].replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1").replace(/'''?/g, "").trim() }));
   const starts = [...text.matchAll(/\{\{\s*(?:#invoke:\s*)?foot ?ball ?box[^|}\n]*/gi)];
@@ -370,7 +383,7 @@ function boxes(text: string, defaultRound: string): Box[] {
     const scoreRaw = p.get("score") ?? "";
     out.push({
       goals: [...scorers(p.get("goals1"), true), ...scorers(p.get("goals2"), false)],
-      date: parseDate(p.get("date") ?? ""), home: parseTeam(p.get("team1")!), away: parseTeam(p.get("team2")!), score: pairOf(scoreRaw),
+      date: parseDate(p.get("date") ?? "") ?? yearless(p.get("date") ?? "", years), home: parseTeam(p.get("team1")!), away: parseTeam(p.get("team2")!), score: pairOf(scoreRaw),
       aet: /^(y|yes|true|1)/i.test(clean(p.get("aet") ?? "")) || /a\.e\.t|\{\{\s*aet/i.test(scoreRaw), pens: pairOf(p.get("penaltyscore")),
       round: /^(match(es)?|details)$/i.test(round) ? defaultRound : round.slice(0, 80), leg, venue: clean(p.get("stadium") ?? "").replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1").replace(/\{\{[^}]*\}\}/g, "").trim().slice(0, 120) || null,
     });
@@ -401,7 +414,7 @@ runJob("wiki-matches", SOURCE, async () => {
         const text = await wikitext(title);
         if (!text) continue;
         // A two-year title must really be about this edition: the first candidate for a super cup can be the year before.
-        found = boxes(text, config.defaultRound).filter((b) => b.date && b.score && Number(b.date.slice(0, 4)) >= season.start_year - 1 && Number(b.date.slice(0, 4)) <= season.end_year + 1);
+        found = boxes(text, config.defaultRound, season).filter((b) => b.date && b.score && Number(b.date.slice(0, 4)) >= season.start_year - 1 && Number(b.date.slice(0, 4)) <= season.end_year + 1);
         if (found.length) { used = title; page = text; break; }
         if (!page && extraResults(text).length) { page = text; used = title; }
       }
@@ -409,7 +422,7 @@ runJob("wiki-matches", SOURCE, async () => {
       if (config.parts) for (const title of config.parts(season)) {
         if (title === used) continue;
         const text = await wikitext(title);
-        const extra = text ? boxes(text, config.defaultRound).filter((b) => b.date && b.score && Number(b.date.slice(0, 4)) >= season.start_year - 1 && Number(b.date.slice(0, 4)) <= season.end_year + 1) : [];
+        const extra = text ? boxes(text, config.defaultRound, season).filter((b) => b.date && b.score && Number(b.date.slice(0, 4)) >= season.start_year - 1 && Number(b.date.slice(0, 4)) <= season.end_year + 1) : [];
         if (extra.length) { found = [...found, ...extra]; used = used ? `${used} + ${title.replace(/^\d{4} /, "")}` : title; if (!page) page = text!; }
       }
       // The final often has an article of its own and is left out of the edition's: read it when the winner is not in the last match held.
@@ -423,7 +436,7 @@ runJob("wiki-matches", SOURCE, async () => {
           const placed = [...page.matchAll(/\{\{:([^}|]*final[^}|]*)\}\}/gi)].map((m) => m[1].trim());
           for (const title of [...placed, ...config.finals(season)]) {
             const text = await wikitext(title);
-            const extra = text ? boxes(text, "Final").filter(inRange).map((b) => ({ ...b, round: "Final" })) : [];
+            const extra = text ? boxes(text, "Final", season).filter(inRange).map((b) => ({ ...b, round: "Final" })) : [];
             if (extra.length) { found = [...found, ...extra]; used = used ? `${used} + ${title}` : title; break; }
           }
         }
