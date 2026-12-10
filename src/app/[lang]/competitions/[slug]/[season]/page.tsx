@@ -97,12 +97,12 @@ export default async function SeasonPage({ params }: Props) {
 
       <div className="mb-5"><AdSlot placement="leaderboard" locale={lang} /></div>
 
-      {season.standings.length === 0 ? (
+      {season.standings.length === 0 && season.matches.length === 0 && scorers.length === 0 && goalLeaders.length === 0 ? (
         <p className="card p-4 text-sm text-muted">{t.competition.summaryOnly}</p>
       ) : (
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
           <div className="min-w-0 space-y-8">
-            {groupTables.length > 0 ? (
+            {season.standings.length === 0 ? null : groupTables.length > 0 ? (
               <section aria-labelledby="standings">
                 <h2 id="standings" className="mb-2 text-xl font-bold tracking-tight">{t.rounds.groups}</h2>
                 <div className="grid gap-4 md:grid-cols-2">
