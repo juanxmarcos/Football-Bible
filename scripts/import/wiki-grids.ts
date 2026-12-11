@@ -147,7 +147,8 @@ runJob("wiki-grids", SOURCE, async () => {
       const items = await itemsOf([...new Set([...all.values()].map((s) => s.title).filter((t): t is string => Boolean(t)))]);
       const clubOf = async (side: { title: string | null; label: string }): Promise<number | string> => {
         const q = side.title ? items.get(side.title) : undefined;
-        if (!q) return (!side.title && config.countryId && byName.get(`${config.countryId}|${slugify(side.label)}`)) || side.label || "?";
+        // Unlinked, or linked to an article that does not exist: the club of that name in the league's country.
+        if (!q) return (config.countryId && byName.get(`${config.countryId}|${slugify(side.label)}`)) || side.label || "?";
         const known = byItem.get(q);
         if (known) return known;
         if (DRY) { stats.clubsCreated++; byItem.set(q, -stats.clubsCreated); return -stats.clubsCreated; }

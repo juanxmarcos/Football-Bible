@@ -34,6 +34,11 @@ type Config = {
   anyCountry?: boolean;
   /** Articles that each hold one stage of the edition (qualifying, group stage, knockout): all are read and merged. */
   parts?: (s: Season) => string[];
+  /** A league: the season's playoffs, finals and any match boxes are read next to results already held (from a grid, say),
+   *  no winner check is made (a league's last match need not involve its champion), and nothing else about the season changes. */
+  league?: boolean;
+  /** The part of an article about this season, for an article that tells two tournaments (Apertura and Clausura); null when none is. */
+  section?: (text: string, s: Season) => string | null;
 };
 const stagesOf = (name: string) => (s: Season) => ["qualifying stages", "qualifying stage", "preliminary round", "first stage", "second stage", "group stage", "knockout stage", "knockout stages", "final stages", "round of 16", "finals", "final"]
   .flatMap((p) => [`${s.start_year} ${name} ${p}`, `${s.start_year} ${name} ${p.replace(/^./, (c) => c.toUpperCase())}`]);
@@ -44,7 +49,43 @@ const cup = (countryId: number, names: string[]): Config => ({
   finals: (s) => names.flatMap((n) => [...new Set([s.end_year, s.start_year])].flatMap((y) => [`${y} ${n} final`, `${y} ${n} Final`])),
   titles: (s) => names.flatMap((n) => (s.start_year === s.end_year ? [`${s.start_year} ${n}`] : [`${span(s)} ${n}`])),
 });
+/** Opening tournaments are told in the article of the season they open, closing ones in the season they close. */
+const OPENING = /^(apertura|invierno|inicial|transicion)$/, CLOSING = /^(clausura|verano|final)$/;
+const tagOf = (s: Season) => s.slug.match(/^\d{4}-([a-z]+)$/)?.[1] ?? null;
+/** Words a heading uses for each tournament tag. */
+const HEADING: Record<string, RegExp> = {
+  apertura: /apertura|opening/i, clausura: /clausura|closing/i, invierno: /invierno|winter/i, verano: /verano|summer/i,
+  inicial: /inicial|initial/i, final: /\bfinal\b(?!s| stage| phase|e)/i, transicion: /transici[oó]n/i, metropolitano: /metropolitano/i, nacional: /nacional/i,
+};
+/** The section whose heading names the season's tournament, down to the next heading of the same level or above. */
+function sectionOf(text: string, s: Season): string | null {
+  const tag = tagOf(s);
+  if (!tag) return text;
+  const re = HEADING[tag];
+  if (!re) return null;
+  const heads = [...text.matchAll(/^(={2,5})\s*(.+?)\s*\1\s*$/gm)].map((h) => ({ at: h.index!, level: h[1].length, name: h[2] }));
+  const start = heads.find((h) => re.test(h.name));
+  if (!start) return null;
+  const end = heads.find((h) => h.at > start.at && h.level <= start.level);
+  return text.slice(start.at, end?.at ?? text.length);
+}
+/** A league whose season articles are "<span> <name>"; split seasons read the article of the year they open or close. */
+const league = (countryId: number, names: string[], parts?: (s: Season) => string[]): Config => ({
+  complete: false, defaultRound: "Final", countryId, league: true, section: sectionOf, parts,
+  titles: (s) => {
+    const tag = tagOf(s), y = s.start_year;
+    const spans = tag && OPENING.test(tag) ? [`${y}–${yy(y + 1)}`, String(y)]
+      : tag && CLOSING.test(tag) ? [`${y - 1}–${yy(y)}`, String(y)]
+      : tag ? [String(y)]
+      : s.end_year > s.start_year ? [`${y}–${yy(s.end_year)}`] : [String(y)];
+    return spans.flatMap((sp) => names.map((n) => `${sp} ${n}`));
+  },
+});
 const CONFIG: Record<string, Config> = {
+  "liga-mx": league(149, ["Liga MX season", "Mexican Primera División season", "Mexican Primera División"]),
+  "argentine-primera-division": league(16, ["Argentine Primera División", "Argentine Primera División season"]),
+  brasileirao: league(36, ["Campeonato Brasileiro Série A"]),
+  mls: league(249, ["Major League Soccer season"], (s) => [`${s.start_year} MLS Cup Playoffs`, `${s.start_year} MLS Cup playoffs`, `MLS Cup ${s.start_year}`]),
   "austrian-cup": cup(21, ["Austrian Cup"]),
   "swiss-cup": cup(225, ["Swiss Cup"]),
   "ukrainian-cup": cup(246, ["Ukrainian Cup"]),
@@ -174,6 +215,7 @@ async function wikitext(title: string, hops = 0): Promise<string | null> {
   const redirect = text.match(/^#REDIRECT\s*\[\[([^\]|#]+)/i);
   return redirect && hops < 3 ? wikitext(redirect[1].trim(), hops + 1) : text;
 }
+const readArticle = wikitext;
 const CACHE = join(process.cwd(), "data", "mappings", "wiki-items.json");
 const known: Record<string, string> = existsSync(CACHE) ? JSON.parse(readFileSync(CACHE, "utf8")) : {};
 /** Wikidata items of articles, following redirects. */
@@ -404,11 +446,15 @@ runJob("wiki-matches", SOURCE, async () => {
     const { data: competition } = await db().from("competitions").select("id").eq("slug", slug).single();
     if (!competition) continue;
     const seasons = ((await db().from("seasons").select("id, slug, start_year, end_year, winner_team_id, runner_up_team_id, detail_level").eq("competition_id", competition.id).order("start_year")).data ?? []) as Season[];
+    // A season told in two tournaments is read in each of them, never again as the whole year.
+    const tagged = config.league ? new Set(seasons.filter((x) => tagOf(x)).flatMap((x) => [x.start_year, x.end_year])) : new Set<number>();
     for (const season of seasons) {
       if (season.start_year < FROM || season.start_year > TO) continue;
+      if (config.league && !tagOf(season) && tagged.has(season.start_year)) continue;
+      const wikitext = async (title: string) => { const text = await readArticle(title); return text && config.section ? config.section(text, season) : text; };
       // An edition holding only its final (or a replayed final) from another source is still read; the final is not added twice.
-      const heldRows = ((await db().from("matches").select("home_team_id, away_team_id, match_date").eq("season_id", season.id).neq("source", SOURCE).limit(10)).data ?? []) as { home_team_id: number; away_team_id: number; match_date: string | null }[];
-      if (heldRows.length > 3) { stats.skippedHeld++; continue; }
+      const heldRows = ((await db().from("matches").select("home_team_id, away_team_id, match_date, round").eq("season_id", season.id).neq("source", SOURCE).limit(config.league ? 5000 : 10)).data ?? []) as { home_team_id: number; away_team_id: number; match_date: string | null; round: string | null }[];
+      if (heldRows.length > 3 && !config.league) { stats.skippedHeld++; continue; }
       let found: Box[] = [], used = "", page = "";
       for (const title of config.titles(season)) {
         const text = await wikitext(title);
@@ -489,9 +535,11 @@ runJob("wiki-matches", SOURCE, async () => {
         });
       }
       stats.unmatchedTeams += unmatched;
-      const samePair = (r: Record<string, unknown>, h: { home_team_id: number; away_team_id: number; match_date: string | null }) =>
+      // In a league the same clubs meet again in the playoffs: an undated result is the same match only in the same round.
+      const samePair = (r: Record<string, unknown>, h: { home_team_id: number; away_team_id: number; match_date: string | null; round?: string | null }) =>
         [r.home_team_id, r.away_team_id].sort().join("-") === [h.home_team_id, h.away_team_id].sort().join("-") &&
-        (!r.match_date || !h.match_date || Math.abs(Date.parse(String(r.match_date)) - Date.parse(h.match_date)) <= 3 * 86400000);
+        (r.match_date && h.match_date ? Math.abs(Date.parse(String(r.match_date)) - Date.parse(h.match_date)) <= 3 * 86400000
+          : !config.league || slugify(String(r.round ?? "")) === slugify(h.round ?? ""));
       const all = [...new Map(rows.map((r) => [r.source_key as string, r])).values()];
       if (!all.length) continue;
 
@@ -499,12 +547,13 @@ runJob("wiki-matches", SOURCE, async () => {
       const involves = (r: Record<string, unknown>) => r.home_team_id === season.winner_team_id || r.away_team_id === season.winner_team_id;
       const dated = all.filter((r) => r.match_date);
       const last = dated.length ? [...dated].sort((a, b) => String(a.match_date).localeCompare(String(b.match_date))).at(-1)! : all.find((r) => /^finals?$/i.test(String(r.round))) ?? all.at(-1)!;
-      if (season.winner_team_id && !involves(last) && !heldRows.some(involves)) { stats.winnerMismatch++; console.log(`${slug} ${season.slug}: last match in "${used}" does not involve the recorded winner; left out`); continue; }
+      if (!config.league && season.winner_team_id && !involves(last) && !heldRows.some(involves)) { stats.winnerMismatch++; console.log(`${slug} ${season.slug}: last match in "${used}" does not involve the recorded winner; left out`); continue; }
       const unique = all.filter((r) => !heldRows.some((h) => samePair(r, h)));
       if (!unique.length) continue;
 
       const stageNames = [...new Map(unique.map((r) => [slugify(r.round as string), r.round as string])).values()];
-      await upsert("stages", stageNames.map((name, i) => ({ season_id: season.id, slug: slugify(name), name, kind: /group/i.test(name) ? "group" : "knockout", sort_order: i + 1 })), "season_id,slug");
+      const kindOf = (name: string) => (/group|zone|zona/i.test(name) ? "group" : config.league && /regular|matchday|fecha|jornada|^round \d+$/i.test(name) ? "league" : "knockout");
+      await upsert("stages", stageNames.map((name, i) => ({ season_id: season.id, slug: slugify(name), name, kind: kindOf(name), sort_order: (config.league ? 20 : 0) + i + 1 })), "season_id,slug");
       const { data: stageRows } = process.argv.includes("--dry-run") ? { data: [] as { id: number; slug: string }[] } : await db().from("stages").select("id, slug").eq("season_id", season.id);
       for (const r of unique) r.stage_id = (stageRows ?? []).find((s) => s.slug === slugify(r.round as string))?.id ?? null;
       stats.matches += await upsert("matches", unique, "source,source_key");
@@ -522,7 +571,7 @@ runJob("wiki-matches", SOURCE, async () => {
       const dates = unique.filter((r) => r.match_date).map((r) => String(r.match_date)).sort();
       const patch: Record<string, unknown> = dates.length ? { start_date: dates[0], end_date: dates.at(-1) } : {};
       if (config.complete && unmatched === 0) patch.detail_level = "full";
-      if (season.winner_team_id && !season.runner_up_team_id) {
+      if (!config.league && season.winner_team_id && !season.runner_up_team_id) {
         const other = last.home_team_id === season.winner_team_id ? last.away_team_id : last.home_team_id;
         if (/final/i.test(String(last.round)) || stageNames.length === 1) patch.runner_up_team_id = other;
       }
