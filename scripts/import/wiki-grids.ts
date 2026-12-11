@@ -29,10 +29,12 @@ function titlesFor(names: string[], s: Season): string[] {
   return spans.flatMap((span) => names.map((n) => `${span} ${n}`));
 }
 /** A league names its season articles; a continental cup lists the articles that hold its group tables. */
-type Config = { names?: string[]; countryId?: number; groups?: (s: Season) => string[] };
+/** own: articles about one tournament alone ("Primera División de México Apertura 2005"), tried after the season articles. */
+type Config = { names?: string[]; countryId?: number; groups?: (s: Season) => string[]; own?: (s: Season) => string[] };
+const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
 const continental = (name: string) => (s: Season) => ["", " de América", " group stage", " first stage", " second stage", " first round", " second round", " semi-finals"].map((p) => `${s.start_year} ${name}${p}`);
 const CONFIG: Record<string, Config> = {
-  "liga-mx": { names: ["Liga MX season", "Mexican Primera División season"], countryId: 149 },
+  "liga-mx": { names: ["Liga MX season", "Mexican Primera División season"], countryId: 149, own: (s) => (tagOf(s) ? [`Primera División de México ${cap(tagOf(s)!)} ${s.start_year}`] : []) },
   "argentine-primera-division": { names: ["Argentine Primera División", "Argentine Primera División season"], countryId: 16 },
   brasileirao: { names: ["Campeonato Brasileiro Série A"], countryId: 36 },
   mls: { names: ["Major League Soccer season"], countryId: 249 },
@@ -130,13 +132,14 @@ runJob("wiki-grids", SOURCE, async () => {
         }
       } else {
         const tag = tagOf(season);
-        for (const title of titlesFor(config.names!, season)) {
+        for (const title of [...titlesFor(config.names!, season), ...(config.own?.(season) ?? [])]) {
           const text = await wikitext(title);
           if (!text) continue;
+          const own = Boolean(tag && (HEADING[tag] ?? new RegExp(tag, "i")).test(title));
           const twice = new Set<string>();
           const found = grids(text).filter((g) => { const k = `${g.heading}|${[...g.teams].sort().join(",")}`; return twice.has(k) ? false : Boolean(twice.add(k)); }).filter((g) => !/relegation|promedio|play-?off|liguilla|final(s| stage| phase)|championship round|second (stage|phase)|copa|cup/i.test(g.heading));
           // A tournament of its own (Apertura, Clausura) takes the grid under its heading; a whole season takes a lone grid.
-          const pick = tag ? found.filter((g) => (HEADING[tag] ?? new RegExp(tag, "i")).test(g.heading)) : found;
+          const pick = tag && !own ? found.filter((g) => (HEADING[tag] ?? new RegExp(tag, "i")).test(g.heading)) : found;
           if (pick.length === 1) { chosen.push({ grid: pick[0], round: "Regular season" }); used = title; break; }
           if (pick.length > 1) { console.log(`${slug} ${season.slug}: ${pick.length} grids in "${title}" (${pick.map((g) => g.heading).join("; ")}), left out`); used = "x"; break; }
         }
@@ -179,6 +182,9 @@ runJob("wiki-grids", SOURCE, async () => {
         // A grid not yet filled in (or mostly blank) is not a set of results.
         const n = grid.teams.length;
         if (mine.length < (n * (n - 1)) / 2 * 0.9) { stats.thin++; skipped++; console.log(`${slug} ${season.slug}: only ${mine.length} results for ${n} clubs (${round}); left out`); continue; }
+        // A grid that gives every match twice, once from each club's side (A–B "0–1" and B–A "1–0"), does not say who was at home.
+        const mirrored = mine.filter((r) => mine.some((o) => o.home_team_id === r.away_team_id && o.away_team_id === r.home_team_id && o.home_score === r.away_score && o.away_score === r.home_score)).length;
+        if (mirrored > mine.length * 0.5) { stats.thin++; skipped++; console.log(`${slug} ${season.slug}: grid gives each match from both sides (${round}); left out`); continue; }
         rows.push(...mine); rounds.push(round);
       }
       if (!rows.length || (!config.groups && skipped)) continue;

@@ -38,7 +38,7 @@ type Config = {
    *  no winner check is made (a league's last match need not involve its champion), and nothing else about the season changes. */
   league?: boolean;
   /** The part of an article about this season, for an article that tells two tournaments (Apertura and Clausura); null when none is. */
-  section?: (text: string, s: Season) => string | null;
+  section?: (text: string, s: Season, title: string) => string | null;
 };
 const stagesOf = (name: string) => (s: Season) => ["qualifying stages", "qualifying stage", "preliminary round", "first stage", "second stage", "group stage", "knockout stage", "knockout stages", "final stages", "round of 16", "finals", "final"]
   .flatMap((p) => [`${s.start_year} ${name} ${p}`, `${s.start_year} ${name} ${p.replace(/^./, (c) => c.toUpperCase())}`]);
@@ -58,11 +58,13 @@ const HEADING: Record<string, RegExp> = {
   inicial: /inicial|initial/i, final: /\bfinal\b(?!s| stage| phase|e)/i, transicion: /transici[oó]n/i, metropolitano: /metropolitano/i, nacional: /nacional/i,
 };
 /** The section whose heading names the season's tournament, down to the next heading of the same level or above. */
-function sectionOf(text: string, s: Season): string | null {
+function sectionOf(text: string, s: Season, title: string): string | null {
   const tag = tagOf(s);
   if (!tag) return text;
   const re = HEADING[tag];
   if (!re) return null;
+  // An article about this tournament alone is read whole.
+  if (re.test(title)) return text;
   const heads = [...text.matchAll(/^(={2,5})\s*(.+?)\s*\1\s*$/gm)].map((h) => ({ at: h.index!, level: h[1].length, name: h[2] }));
   const start = heads.find((h) => re.test(h.name));
   if (!start) return null;
@@ -70,7 +72,9 @@ function sectionOf(text: string, s: Season): string | null {
   return text.slice(start.at, end?.at ?? text.length);
 }
 /** A league whose season articles are "<span> <name>"; split seasons read the article of the year they open or close. */
-const league = (countryId: number, names: string[], parts?: (s: Season) => string[]): Config => ({
+const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
+/** own: articles about one tournament alone, tried after the season articles. */
+const league = (countryId: number, names: string[], parts?: (s: Season) => string[], own?: (s: Season) => string[]): Config => ({
   complete: false, defaultRound: "Final", countryId, league: true, section: sectionOf, parts,
   titles: (s) => {
     const tag = tagOf(s), y = s.start_year;
@@ -78,11 +82,11 @@ const league = (countryId: number, names: string[], parts?: (s: Season) => strin
       : tag && CLOSING.test(tag) ? [`${y - 1}–${yy(y)}`, String(y)]
       : tag ? [String(y)]
       : s.end_year > s.start_year ? [`${y}–${yy(s.end_year)}`] : [String(y)];
-    return spans.flatMap((sp) => names.map((n) => `${sp} ${n}`));
+    return [...spans.flatMap((sp) => names.map((n) => `${sp} ${n}`)), ...(own?.(s) ?? [])];
   },
 });
 const CONFIG: Record<string, Config> = {
-  "liga-mx": league(149, ["Liga MX season", "Mexican Primera División season", "Mexican Primera División"]),
+  "liga-mx": league(149, ["Liga MX season", "Mexican Primera División season", "Mexican Primera División"], undefined, (s) => (tagOf(s) ? [`Primera División de México ${cap(tagOf(s)!)} ${s.start_year}`] : [])),
   "argentine-primera-division": league(16, ["Argentine Primera División", "Argentine Primera División season"]),
   brasileirao: league(36, ["Campeonato Brasileiro Série A"]),
   mls: league(249, ["Major League Soccer season"], (s) => [`${s.start_year} MLS Cup Playoffs`, `${s.start_year} MLS Cup playoffs`, `MLS Cup ${s.start_year}`]),
@@ -435,7 +439,7 @@ function boxes(text: string, defaultRound: string, years?: { start_year: number;
 
 runJob("wiki-matches", SOURCE, async () => {
   const stats = { goals: 0, goalsLinked: 0, editions: 0, matches: 0, noArticle: 0, skippedHeld: 0, unmatchedTeams: 0, clubsCreated: 0, winnerMismatch: 0 };
-  const teams = await selectAll<{ id: number; kind: string; slug: string; name: string; wikidata_id: string | null; country_id: number | null }>("teams", "id, kind, slug, name, wikidata_id, country_id");
+  const teams = await selectAll<{ id: number; kind: string; slug: string; name: string; official_name: string | null; wikidata_id: string | null; country_id: number | null }>("teams", "id, kind, slug, name, official_name, wikidata_id, country_id");
   const byItem = new Map(teams.filter((t) => t.kind === "club" && t.wikidata_id).map((t) => [t.wikidata_id!, t.id]));
   const personByArticle = new Map((await selectAll<{ id: number; wikipedia_en: string | null }>("people", "id, wikipedia_en")).filter((p) => p.wikipedia_en).map((p) => [p.wikipedia_en!.replace(/_/g, " "), p.id]));
   const slugs = new Set(teams.filter((t) => t.kind === "club").map((t) => t.slug));
@@ -451,7 +455,7 @@ runJob("wiki-matches", SOURCE, async () => {
     for (const season of seasons) {
       if (season.start_year < FROM || season.start_year > TO) continue;
       if (config.league && !tagOf(season) && tagged.has(season.start_year)) continue;
-      const wikitext = async (title: string) => { const text = await readArticle(title); return text && config.section ? config.section(text, season) : text; };
+      const wikitext = async (title: string) => { const text = await readArticle(title); return text && config.section ? config.section(text, season, title) : text; };
       // An edition holding only its final (or a replayed final) from another source is still read; the final is not added twice.
       const heldRows = ((await db().from("matches").select("home_team_id, away_team_id, match_date, round").eq("season_id", season.id).neq("source", SOURCE).limit(config.league ? 5000 : 10)).data ?? []) as { home_team_id: number; away_team_id: number; match_date: string | null; round: string | null }[];
       if (heldRows.length > 3 && !config.league) { stats.skippedHeld++; continue; }
@@ -502,6 +506,12 @@ runJob("wiki-matches", SOURCE, async () => {
       const teamId = async (side: { title: string | null; label: string }): Promise<number | null> => {
         const q = side.title ? items.get(side.title) : undefined;
         if (q && byItem.has(q)) return byItem.get(q)!;
+        // Unlinked, or linked to a missing article: the one club in the country carrying exactly that name or official name.
+        if (!q && config.countryId) {
+          const want = slugify(side.label);
+          const hits = [...new Set(teams.filter((t) => t.kind === "club" && t.country_id === config.countryId && (slugify(t.name) === want || (t.official_name && slugify(t.official_name) === want))).map((t) => t.id))];
+          if (want && hits.length === 1) return hits[0];
+        }
         if (!q || !(config.countryId || config.anyCountry)) return null;
         // Linked to something we hold that is not a club (a national team's nickname, say): not a club to create.
         if (otherItems.has(q)) return null;
