@@ -457,7 +457,9 @@ runJob("wiki-matches", SOURCE, async () => {
       if (config.league && !tagOf(season) && tagged.has(season.start_year)) continue;
       const wikitext = async (title: string) => { const text = await readArticle(title); return text && config.section ? config.section(text, season, title) : text; };
       // An edition holding only its final (or a replayed final) from another source is still read; the final is not added twice.
-      const heldRows = ((await db().from("matches").select("home_team_id, away_team_id, match_date, round").eq("season_id", season.id).neq("source", SOURCE).limit(config.league ? 5000 : 10)).data ?? []) as { home_team_id: number; away_team_id: number; match_date: string | null; round: string | null }[];
+      // Results read from a league's grid count as held too: they share this importer's source but not its keys.
+      const heldQuery = db().from("matches").select("home_team_id, away_team_id, match_date, round, home_score, away_score").eq("season_id", season.id);
+      const heldRows = ((await (config.league ? heldQuery.or(`source.neq.${SOURCE},source_key.like.wpgrid/*`) : heldQuery.neq("source", SOURCE)).limit(config.league ? 5000 : 10)).data ?? []) as { home_team_id: number; away_team_id: number; match_date: string | null; round: string | null; home_score: number | null; away_score: number | null }[];
       if (heldRows.length > 3 && !config.league) { stats.skippedHeld++; continue; }
       let found: Box[] = [], used = "", page = "";
       for (const title of config.titles(season)) {
@@ -546,10 +548,13 @@ runJob("wiki-matches", SOURCE, async () => {
       }
       stats.unmatchedTeams += unmatched;
       // In a league the same clubs meet again in the playoffs: an undated result is the same match only in the same round.
-      const samePair = (r: Record<string, unknown>, h: { home_team_id: number; away_team_id: number; match_date: string | null; round?: string | null }) =>
+      // A box outside the playoffs with the grid's home club, away club and score is that grid result.
+      const KNOCKOUT = /final|quarter|semi|repechage|reclasific|play-?off|liguilla|knockout|round of|leg|bracket|championship|tiebreak|desempate/i;
+      const samePair = (r: Record<string, unknown>, h: { home_team_id: number; away_team_id: number; match_date: string | null; round?: string | null; home_score?: number | null; away_score?: number | null }) =>
         [r.home_team_id, r.away_team_id].sort().join("-") === [h.home_team_id, h.away_team_id].sort().join("-") &&
         (r.match_date && h.match_date ? Math.abs(Date.parse(String(r.match_date)) - Date.parse(h.match_date)) <= 3 * 86400000
-          : !config.league || slugify(String(r.round ?? "")) === slugify(h.round ?? ""));
+          : !config.league || slugify(String(r.round ?? "")) === slugify(h.round ?? "")
+            || (!KNOCKOUT.test(String(r.round ?? "")) && r.home_team_id === h.home_team_id && r.home_score === h.home_score && r.away_score === h.away_score));
       const all = [...new Map(rows.map((r) => [r.source_key as string, r])).values()];
       if (!all.length) continue;
 
