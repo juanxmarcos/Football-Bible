@@ -549,12 +549,14 @@ runJob("wiki-matches", SOURCE, async () => {
       stats.unmatchedTeams += unmatched;
       // In a league the same clubs meet again in the playoffs: an undated result is the same match only in the same round.
       // A box outside the playoffs with the grid's home club, away club and score is that grid result.
+      const bare = (round: string) => round.toLowerCase().replace(/[^a-z0-9]/g, "");
       const KNOCKOUT = /final|quarter|semi|repechage|reclasific|play-?off|liguilla|knockout|round of|leg|bracket|championship|tiebreak|desempate/i;
       const samePair = (r: Record<string, unknown>, h: { home_team_id: number; away_team_id: number; match_date: string | null; round?: string | null; home_score?: number | null; away_score?: number | null }) =>
         [r.home_team_id, r.away_team_id].sort().join("-") === [h.home_team_id, h.away_team_id].sort().join("-") &&
         (r.match_date && h.match_date ? Math.abs(Date.parse(String(r.match_date)) - Date.parse(h.match_date)) <= 3 * 86400000
-          : !config.league || slugify(String(r.round ?? "")) === slugify(h.round ?? "")
-            || (!KNOCKOUT.test(String(r.round ?? "")) && r.home_team_id === h.home_team_id && r.home_score === h.home_score && r.away_score === h.away_score));
+          : !config.league || bare(String(r.round ?? "")) === bare(h.round ?? "")
+            // An undated result read from a table is the dated match held with the same home club and score.
+            || ((Boolean(h.match_date) || !KNOCKOUT.test(String(r.round ?? ""))) && r.home_team_id === h.home_team_id && r.home_score === h.home_score && r.away_score === h.away_score));
       const all = [...new Map(rows.map((r) => [r.source_key as string, r])).values()];
       if (!all.length) continue;
 
